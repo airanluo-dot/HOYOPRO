@@ -2,6 +2,7 @@
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8">
+  <title>HOYOPRO</title>
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex">
   <base href="/HOYOPRO/">
@@ -9,9 +10,29 @@
     // Pages also serves this file for missing nested routes. A direct local copy uses its own directory.
     if (location.pathname.endsWith('/404.html')) document.querySelector('base').href = new URL('./', location.href).href;
   </script>
-  <title>HOYOPRO</title>
   <meta property="og:title" content="HOYOPRO">
-  <link rel="icon" href="./brand/favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="./brand/tab-ring-v2/ring.ico" type="image/x-icon" media="(prefers-color-scheme: light)" data-tab-theme="light">
+  <link rel="icon" href="./brand/tab-ring-v2/white.ico" type="image/x-icon" media="(prefers-color-scheme: dark)" data-tab-theme="dark">
+  <link rel="icon" href="./brand/tab-ring-v2/ink-32.png" type="image/png" sizes="32x32" media="(prefers-color-scheme: light)" data-tab-theme="light">
+  <link rel="icon" href="./brand/tab-ring-v2/white-32.png" type="image/png" sizes="32x32" media="(prefers-color-scheme: dark)" data-tab-theme="dark">
+  <link rel="icon" href="./brand/tab-ring-v2/ink.svg" type="image/svg+xml" sizes="any" media="(prefers-color-scheme: light)" data-tab-theme="light">
+  <link rel="icon" href="./brand/tab-ring-v2/white.svg" type="image/svg+xml" sizes="any" media="(prefers-color-scheme: dark)" data-tab-theme="dark">
+  <script>
+    (() => {
+      if (document.documentElement.dataset.build === 'prerender') return;
+      const scheme = matchMedia('(prefers-color-scheme: dark)');
+      const candidates = document.querySelectorAll('link[data-tab-theme]');
+      function selectIcons() {
+        const active = scheme.matches ? 'dark' : 'light';
+        for (const link of candidates) {
+          if (link.dataset.tabTheme === active) link.rel = 'icon';
+          else link.removeAttribute('rel');
+        }
+      }
+      selectIcons();
+      scheme.addEventListener('change', selectIcons);
+    })();
+  </script>
   <link rel="stylesheet" href="./style.css">
 </head>
 <body>

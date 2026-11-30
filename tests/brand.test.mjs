@@ -1,5 +1,5 @@
 import {createHash} from 'node:crypto';
-import {readFile} from 'node:fs/promises';
+import {readFile, readdir} from 'node:fs/promises';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
@@ -23,12 +23,41 @@ test('primary brand artwork and browser icons match the supplied originals', asy
 test('website and installable icon paths resolve inside a GitHub Pages project', async () => {
   const html = await readFile(new URL('index.html',root),'utf8');
   const urls = [...html.matchAll(/(?:href|src|srcset)="(\.\/brand\/[^"]+)"/g)].map(match=>match[1]);
-  assert.ok(urls.includes('./brand/favicon.svg'));
+  assert.ok(urls.includes('./brand/tab-ring-v2/ink.svg'));
   assert.ok(urls.includes('./brand/site.webmanifest'));
   for (const url of urls) assert.ok((await readFile(new URL(url,root))).length);
   const manifest=JSON.parse(await readFile(new URL('brand/site.webmanifest',root),'utf8'));
   assert.equal(manifest.name,'HOYOPRO');
   const publicURL=new URL('https://example.org/HOYOPRO/brand/site.webmanifest');
   for (const field of ['scope','start_url','id']) assert.equal(new URL(manifest[field],publicURL).pathname,'/HOYOPRO/');
-  for (const icon of manifest.icons) assert.ok((await readFile(new URL('brand/'+icon.src,root))).length);
+  for (const icon of manifest.icons) {
+    assert.ok((await readFile(new URL('brand/'+icon.src,root))).length);
+    if(icon.purpose==='any')assert.equal(icon.src,'tab-ring-v2/ring-'+icon.sizes.split('x')[0]+'.png');
+    if(icon.purpose==='maskable')assert.match(icon.src,/^pwa-maskable-/);
+  }
+});
+
+test('each static document declares HOYOPRO and the transparent tab artwork', async () => {
+  const games=await readdir(new URL('games/',root),{withFileTypes:true});
+  const pages=['index.html','404.html',...games.filter(item=>item.isDirectory()).map(item=>'games/'+item.name+'/index.html')];
+  for (const page of pages) {
+    const html=await readFile(new URL(page,root),'utf8');
+    const head=html.slice(0,html.indexOf('</head>'));
+    assert.match(head,/<title>HOYOPRO<\/title>/,page);
+    const links=[...head.matchAll(/<link\b[^>]*>/g)].map(m=>Object.fromEntries(
+      [...m[0].matchAll(/([a-z-]+)="([^"]*)"/g)].map(a=>[a[1],a[2]])));
+    const icons=links.filter(link=>link.rel==='icon');
+    assert.ok(icons.length,page);
+    for(const icon of icons) assert.match(icon.href,/brand\/tab-ring-v2\//,page);
+    for(const [file,scheme] of [['ink.svg','light'],['white.svg','dark'],['ink-32.png','light'],['white-32.png','dark']]) {
+      const entry=icons.find(link=>link.href.endsWith('/'+file));
+      assert.ok(entry,page+' '+file);
+      if (scheme==='dark' || entry.media) assert.match(entry.media,new RegExp('prefers-color-scheme:\\s*'+scheme),page+' '+file);
+    }
+    assert.ok(icons.some(link=>link.href.endsWith('/ring.ico')),page);
+    assert.ok(icons.some(link=>link.href.endsWith('/white.ico') && /prefers-color-scheme:\s*dark/.test(link.media)),page);
+    const touch=links.filter(link=>link.rel==='apple-touch-icon');
+    for(const link of touch)assert.ok(link.href.endsWith('/tab-ring-v2/ring-'+link.sizes.split('x')[0]+'.png'),page);
+    if(page!=='404.html')assert.ok(touch.some(link=>link.sizes==='180x180'),page);
+  }
 });

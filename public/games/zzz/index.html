@@ -1,6 +1,7 @@
 <!doctype html>
 <html lang="zh-CN" data-game="zzz" data-prerendered="1ff88d43d0734d3fcc115df2"><head>
   <meta charset="utf-8">
+  <title>HOYOPRO</title>
   <base href="../../">
   <script>
     (() => {
@@ -26,16 +27,32 @@
   <meta property="og:image:width" content="512">
   <meta property="og:image:height" content="512">
   <meta property="og:image:alt" content="HOYOPRO 徽记">
-  <title>HOYOPRO</title>
-  <link rel="icon" href="./brand/favicon.ico" sizes="any">
-  <link rel="icon" href="./brand/favicon-16x16.png" sizes="16x16" type="image/png">
-  <link rel="icon" href="./brand/favicon-32x32.png" sizes="32x32" type="image/png">
-  <link rel="icon" href="./brand/favicon-48x48.png" sizes="48x48" type="image/png">
-  <link rel="icon" href="./brand/favicon.svg" sizes="any" type="image/svg+xml">
-  <link rel="apple-touch-icon" sizes="120x120" href="./brand/apple-touch-icon-120x120.png">
-  <link rel="apple-touch-icon" sizes="152x152" href="./brand/apple-touch-icon-152x152.png">
-  <link rel="apple-touch-icon" sizes="167x167" href="./brand/apple-touch-icon-167x167.png">
-  <link rel="apple-touch-icon" sizes="180x180" href="./brand/apple-touch-icon.png">
+  <link rel="icon" href="./brand/tab-ring-v2/ring.ico" type="image/x-icon" media="(prefers-color-scheme: light)" data-tab-theme="light">
+  <link rel="icon" href="./brand/tab-ring-v2/white.ico" type="image/x-icon" media="(prefers-color-scheme: dark)" data-tab-theme="dark">
+  <link rel="icon" href="./brand/tab-ring-v2/ink-32.png" type="image/png" sizes="32x32" media="(prefers-color-scheme: light)" data-tab-theme="light">
+  <link rel="icon" href="./brand/tab-ring-v2/white-32.png" type="image/png" sizes="32x32" media="(prefers-color-scheme: dark)" data-tab-theme="dark">
+  <link rel="icon" href="./brand/tab-ring-v2/ink.svg" type="image/svg+xml" sizes="any" media="(prefers-color-scheme: light)" data-tab-theme="light">
+  <link rel="icon" href="./brand/tab-ring-v2/white.svg" type="image/svg+xml" sizes="any" media="(prefers-color-scheme: dark)" data-tab-theme="dark">
+  <script>
+    (() => {
+      if (document.documentElement.dataset.build === 'prerender') return;
+      const scheme = matchMedia('(prefers-color-scheme: dark)');
+      const candidates = document.querySelectorAll('link[data-tab-theme]');
+      function selectIcons() {
+        const active = scheme.matches ? 'dark' : 'light';
+        for (const link of candidates) {
+          if (link.dataset.tabTheme === active) link.rel = 'icon';
+          else link.removeAttribute('rel');
+        }
+      }
+      selectIcons();
+      scheme.addEventListener('change', selectIcons);
+    })();
+  </script>
+  <link rel="apple-touch-icon" sizes="120x120" href="./brand/tab-ring-v2/ring-120.png">
+  <link rel="apple-touch-icon" sizes="152x152" href="./brand/tab-ring-v2/ring-152.png">
+  <link rel="apple-touch-icon" sizes="167x167" href="./brand/tab-ring-v2/ring-167.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="./brand/tab-ring-v2/ring-180.png">
   <link rel="mask-icon" href="./brand/safari-pinned-tab.svg" color="#181818">
   <link rel="manifest" href="./brand/site.webmanifest">
   <link rel="stylesheet" href="./style.css?v=f42337e9336f6653">

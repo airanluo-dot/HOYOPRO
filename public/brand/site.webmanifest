@@ -9,25 +9,25 @@
   "theme_color": "#ffffff",
   "icons": [
     {
-      "src": "pwa-icon-192.png",
+      "src": "tab-ring-v2/ring-192.png",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "pwa-icon-384.png",
+      "src": "tab-ring-v2/ring-384.png",
       "sizes": "384x384",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "pwa-icon-512.png",
+      "src": "tab-ring-v2/ring-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "pwa-icon-1024.png",
+      "src": "tab-ring-v2/ring-1024.png",
       "sizes": "1024x1024",
       "type": "image/png",
       "purpose": "any"
