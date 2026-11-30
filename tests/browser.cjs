@@ -157,6 +157,7 @@ async function main() {
     await page.unroute('**/overview.json');
     assert.deepEqual(errors,[]);
     await require('./first-paint.cjs')(browser,base);
+    await require('./seed-expiry.cjs')(browser,base);
     const checkListCollapse = require('./list-collapse.cjs');
     await checkListCollapse(browser,base);
     const safariEngine = await webkit.launch();

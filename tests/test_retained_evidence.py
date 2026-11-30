@@ -9,6 +9,21 @@ from collector.sources import parse_html, rich_image_sections
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_indexing_existing_art_is_not_an_upstream_notice_revision(self):
+        state={'format':1,'records':{},'sources':{}}
+        game={'id':'genshin','officialUrl':'https://ys.mihoyo.com'}
+        url='https://sdk-webstatic.mihoyo.com/one.png'
+        post={'gameId':'genshin','sourceId':'in-game','sourceTier':'P0','id':'01','title':'「示例」活动说明',
+              'text':'活动时间：2026/11/10 10:00 至 2026/11/20 16:00','url':'https://ys.mihoyo.com/notice','images':[url],'metadata':{}}
+        report={'sourceId':'in-game','gameId':'genshin','ok':True}
+        before='2026-11-25T08:00:00+00:00';later='2026-11-30T08:00:00+00:00'
+        ingest(state,game,[post],[report],before)
+        previous_hash=next(iter(state['records'].values()))['hash']
+        ingest(state,game,[dict(post,metadata={'articleCover':url})],[report],later)
+        row=next(iter(state['records'].values()))
+        self.assertEqual((row['updatedAt'],row['lastVerifiedAt'],row['sourceHash']),(before,later,previous_hash))
+        self.assertEqual(row['archive'],[]);self.assertEqual(row['revisions'],[])
+
     def test_migrate_archived_row_without_reverifying_it(self):
         state={'format':1,'records':{},'sources':{}}
         game={'id':'starrail','name':'崩坏：星穹铁道','officialUrl':'https://sr.mihoyo.com/'}

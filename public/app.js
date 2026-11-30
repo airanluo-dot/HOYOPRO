@@ -14,6 +14,7 @@ const ui = { schedule: 'ending', gameFilter: '', more: new Set(), dialog: null }
 let loading = false, clockOffset = 0, boundary = Infinity, ticker = null, lastChecked = 0;
 let manualRequest = false;
 let partialSeed = false, publishedStatus = null, pendingList = false;
+let nextPublishedEnd = Infinity;
 let listFrame = 0;
 let releaseGallery = () => {};
 let sectionObserver = null;
@@ -144,6 +145,7 @@ function attachPublishedPage() {
     partialSeed = partial !== false;
     publishedStatus = sameSnapshot(overview,status) ? status : null;
     renderNav();
+    if (partialSeed) reconcilePublishedEnds(now(),false);
     mountPage();
     boundary = nextBoundary();
   } catch { /* Keep the complete HTML usable while the independent snapshot check runs. */ }
@@ -230,6 +232,15 @@ function renderNav() {
   }));
   if (!building) page.classList.add('nav-ready');
 }
+// A collapsed row can be present in HTML without its full record in the inline JSON.
+function publishedEnd(e) {
+  if (!building || !e || e.availabilityScope==='permanent' || e.cancelled || e.conflict || e.reviewRequired ||
+      ['cancelled','postponed','conflict','unverified'].includes(e.status)) return '';
+  const end=endpoint(e,'end'), maintenance=e.eventType==='maintenance' && !e.actualOpenConfirmed;
+  if (!end.trusted && !(maintenance && end.confidence==='estimated')) return '';
+  const value=Number.isFinite(end.exact) ? end.exact : end.day;
+  return value ? ' data-published-end="'+esc(value)+'"'+(maintenance?' data-open-unconfirmed':'') : '';
+}
 function hero(g,feature,secondary=false) {
   const art = verifiedEventArt(feature);
   const isPoster = Boolean(art);
@@ -254,7 +265,7 @@ function hero(g,feature,secondary=false) {
   const label = secondary ? 'secondary-title' : 'hero-title';
   const tag = secondary ? 'h2' : 'h1';
   return '<section class="hero ' + (art ? 'with-art' : 'text-hero') + (isPoster ? ' poster-hero' : '') +
-    (secondary ? ' secondary-feature' : '') + '" data-game-art="' + esc(g.id) + '"' + (feature ? ' data-event-id="'+esc(feature.eventId)+'"' : '') + themeAttributes(art) + ' aria-labelledby="' + label + '">' +
+    (secondary ? ' secondary-feature' : '') + '" data-game-art="' + esc(g.id) + '"' + (feature ? ' data-event-id="'+esc(feature.eventId)+'"' : '') + publishedEnd(feature) + themeAttributes(art) + ' aria-labelledby="' + label + '">' +
     (art ? '<figure class="hero-media">' + image + '</figure>' : '') +
     '<div class="hero-copy"><' + tag + ' id="' + label + '">' + esc(heading) + '</' + tag + '><p>' + summaryEl + '</p>' +
     ctas + (timing ? '<div class="feature-time">' + timing + '</div>' : '') + '</div></section>';
@@ -283,7 +294,7 @@ function names(list) { return items(list).map(x => typeof x === 'string' ? x : [
 function highlightCard(e) {
   const game=gameById.get(e.gameId), art=verifiedEventArt(e), href=https(e.sourceUrl) || gameLink(game.id);
   const imageLink=art ? '<a class="tile-art" href="'+esc(href)+'" data-event="'+esc(e.eventId)+'" aria-label="'+esc(e.title)+'">'+sourceImg(art,'','tile-img')+'</a>' : '';
-  return '<article class="game-tile highlight-card'+(art ? ' art-tile':' text-tile')+'" data-event-id="'+esc(e.eventId)+'" data-game-id="'+esc(game.id)+'"'+themeAttributes(art)+'>' +
+  return '<article class="game-tile highlight-card'+(art ? ' art-tile':' text-tile')+'" data-event-id="'+esc(e.eventId)+'" data-game-id="'+esc(game.id)+'"'+publishedEnd(e)+themeAttributes(art)+'>' +
     '<div class="tile-content"><p class="tile-meta">'+esc(game.name+' / '+typeName(e))+'</p><h3>'+itemButton(e,e.title,'highlight-title')+'</h3>' +
     '<p class="tile-timing">'+eventTiming(e)+'</p><div class="tile-actions">'+itemButton(e,'查看事件','button primary') +
     '<a class="text-link" href="'+gameLink(game.id)+'">游戏详情'+icon('right')+'</a></div></div>'+imageLink+'</article>';
@@ -317,7 +328,7 @@ function scheduleRow(e) {
   const side = relevantSide(e,now());
   const point = side && endpoint(e,side);
   const absolute = point?.trusted && Number.isFinite(point.exact) ? '<span class="entry-date">' + esc(formatStamp(e[side+'Time'])) + (side === 'end' ? ' 截止':' 开始') + '</span>' : '';
-  return '<li class="entry"><div class="entry-main"><div class="meta">' + esc([g?.name,typeName(e),e.isStale ? '数据可能过期':''].filter(Boolean).join(' / ')) + '</div>' +
+  return '<li class="entry"'+publishedEnd(e)+'><div class="entry-main"><div class="meta">' + esc([g?.name,typeName(e),e.isStale ? '数据可能过期':''].filter(Boolean).join(' / ')) + '</div>' +
     itemButton(e) + (up ? '<p class="up-list">UP · ' + esc(up) + '</p>' : '') + '</div><div class="entry-time">' + absolute + eventTiming(e) + '</div></li>';
 }
 function moreLabel(expanded,total) {
@@ -378,7 +389,7 @@ function chapterIcon(id) {
 function categoryFeature(g,e) {
   const eventImage=editorialArt(e), art=eventImage || gameArt(g);
   const headline=e ? itemButton(e,e.title,'category-story') : '<span>' + esc(version(g) || lifecycle(g)) + '</span>';
-  return '<section id="detail-feature" class="category-feature"'+themeAttributes(art)+'><div class="category-copy"><h2>'+headline+'</h2>' +
+  return '<section id="detail-feature" class="category-feature"'+(e?' data-event-id="'+esc(e.eventId)+'"':'')+publishedEnd(e)+themeAttributes(art)+'><div class="category-copy"><h2>'+headline+'</h2>' +
     (e ? '<p>'+eventTiming(e)+'</p>' : '') + '<a class="button primary" href="'+localLink('announcements')+'">查看官方公告</a></div>' +
     (art ? '<figure class="category-media"' + (eventImage ? '' : ' data-game-kv') + '>' + sourceImg(art,eventImage ? e.title : g.name+'官方主视觉','category-img',true) +
       '</figure>' : '') + '</section>';
@@ -435,7 +446,7 @@ function footer() {
 function nextBoundary() {
   const t = now();
   const midnight = Date.parse(beijingDay(t) + 'T00:00:00+08:00') + DAY;
-  let next = midnight;
+  let next = partialSeed ? Math.min(midnight,nextPublishedEnd) : midnight;
   function visit(v) { if (v > t && v < next) next = v; }
   for (const e of eventById.values()) {
     for (const side of ['start','end']) {
@@ -448,6 +459,125 @@ function nextBoundary() {
   }
   for (const game of gameById.values()) visit(epoch(game.lastVerifiedAt) + 3*3600000 + 1);
   return next;
+}
+function publishedEmpty(list,message) {
+  const note=document.createElement('p');
+  note.className='empty';
+  note.textContent=message;
+  list.replaceWith(note);
+}
+function repairPublishedList(group) {
+  const list=group.querySelector('.entries'),tail=group.querySelector('template').content;
+  const button=group.querySelector('[data-more]'), limit=Number(group.dataset.limit);
+  const total=list.childElementCount+tail.childElementCount;
+  group.dataset.total=String(total);
+  if (!total) { ui.more.delete(button.dataset.more); publishedEmpty(group,'暂无已核实的相关事项。'); return; }
+  const expanded=button.getAttribute('aria-expanded')==='true';
+  if (!expanded) {
+    while (list.childElementCount<limit && tail.firstElementChild) list.append(tail.firstElementChild);
+    activateTimers(list);
+  }
+  button.hidden=total<=limit;
+  if (button.hidden) { ui.more.delete(button.dataset.more);button.setAttribute('aria-expanded','false'); }
+  else button.innerHTML=moreLabel(expanded,total);
+}
+function reconcilePublishedEnds(t,mountReplacement=true) {
+  const today=beijingDay(t), expired=[],groups=new Set(),plainLists=new Set(),changedIds=new Set();
+  nextPublishedEnd=Infinity;
+  function inspect(root,tailGroup=null) {
+    for (const node of root.querySelectorAll('[data-published-end]')) {
+      const value=node.dataset.publishedEnd, stamp=Number(value);
+      if (Number.isFinite(stamp) && stamp>t) { nextPublishedEnd=Math.min(nextPublishedEnd,stamp); continue; }
+      if (!Number.isFinite(stamp) && value>=today) {
+        if (value===today) {
+          const time=node.querySelector('.timing');
+          const record=eventById.get(node.dataset.eventId || node.querySelector('[data-event]')?.dataset.event);
+          if (time && time.dataset.ssrBoundary!=='start' && (!record || timeState(record,t)!=='upcoming')) {
+            time.textContent='今天截止，具体时刻尚未核实';
+          }
+        }
+        continue;
+      }
+      const scope=tailGroup || node;
+      changedIds.add(node.dataset.eventId || node.querySelector('[data-event]')?.dataset.event);
+      if (node.hasAttribute('data-open-unconfirmed') && node.matches('li') &&
+          (scope.closest('#other') || (scope.closest('#schedule') && ui.schedule==='unknown'))) {
+        node.querySelector('.entry-time')?.replaceChildren('预计维护时段已过，实际开服待官方确认。');
+        node.removeAttribute('data-published-end');
+        continue;
+      }
+      expired.push(node);
+      const group=tailGroup || node.closest('[data-page-list]');
+      if (group) groups.add(group);
+      else if (node.matches('li')) plainLists.add(node.parentElement);
+    }
+  }
+  inspect(main);
+  for (const template of main.querySelectorAll('[data-page-list]:not([data-page-list="notices"]) template[data-page-tail]')) {
+    inspect(template.content,template.closest('[data-page-list]'));
+  }
+  // A published launch or livestream might have only a start. Reaching the announced
+  // moment retires its future-facing feature, without asserting that it actually took place.
+  const publishedAt=epoch(data.overview.generatedAt);
+  for (const slot of main.querySelectorAll('.hero[data-event-id],.highlight-card[data-event-id],#detail-feature[data-event-id]')) {
+    const e=eventById.get(slot.dataset.eventId);
+    if (!e || expired.includes(slot) || !Number.isFinite(publishedAt) || timeState(e,publishedAt)!=='upcoming') continue;
+    const start=endpoint(e,'start');
+    const timing=slot.querySelector('.feature-time,.tile-timing,.category-copy > p');
+    if (start.trusted && start.day===today) {
+      if (timing) timing.textContent='今天，具体时刻尚未核实';
+    } else if (start.trusted && (start.exact<=t || (start.day && start.day<today))) {
+      if (timeState(e,t)==='active') {
+        if (timing) timing.innerHTML=eventTiming(e);
+      } else {
+        changedIds.add(e.eventId);expired.push(slot);
+      }
+    }
+  }
+  if (ui.dialog?.type==='event' && changedIds.has(ui.dialog.id)) openEvent(ui.dialog.id,true);
+  if (!expired.length) return;
+
+  // Keep the scroll layer inside content that will survive. A browser can otherwise retain
+  // a position past the document bottom when a long group expires during background sleep.
+  const oldY=window.scrollY, anchor=document.elementFromPoint(innerWidth/2,Math.min(innerHeight-1,110))?.closest('li,[data-more],section,footer');
+  const anchorY=anchor?.getBoundingClientRect().top;
+  const visible=[...expired.filter(node=>node.isConnected),...groups];
+  if (oldY>0 && visible.length) {
+    const first=Math.min(...visible.map(node=>node.getBoundingClientRect().top+oldY));
+    scrollDocumentTo(Math.min(oldY,Math.max(0,first-innerHeight)));
+  }
+  const focused=document.activeElement;
+  const focusSection=focused?.closest('section');
+  const secondary=main.querySelector('.secondary-feature');
+  let detailChanged=false;
+  for (const node of expired) {
+    if (node.id==='detail-feature') {
+      const g=gameById.get(selected);
+      if (g) { node.outerHTML=categoryFeature(g,null);detailChanged=true; }
+      else node.remove();
+    } else if (node.matches('.hero:not(.secondary-feature)')) {
+      const survivor=secondary && !expired.includes(secondary) && eventById.get(secondary.dataset.eventId);
+      const g=gameById.get(survivor?.gameId || node.dataset.gameArt) || data.overview.games[0];
+      node.outerHTML=hero(g,survivor || null);
+      if (survivor) {
+        // Keep the promoted event's cutoff through subsequent partial-seed ticks.
+        const promoted=main.querySelector('.hero');
+        if (secondary.dataset.publishedEnd) promoted.dataset.publishedEnd=secondary.dataset.publishedEnd;
+        promoted.toggleAttribute('data-open-unconfirmed',secondary.hasAttribute('data-open-unconfirmed'));
+        secondary.remove();
+      }
+    } else node.remove();
+  }
+  for (const group of groups) repairPublishedList(group);
+  for (const list of plainLists) if (list.isConnected && !list.childElementCount) publishedEmpty(list,'暂无已核实的相关事项。');
+  const cards=$('highlights')?.querySelector('.tile-grid');
+  if (cards && !cards.childElementCount) publishedEmpty(cards,'暂无符合近期范围的已核实重点。');
+  if (detailChanged && mountReplacement) mountOfficialMedia(main.querySelector('#detail-feature .category-media[data-game-kv]'),data.assets[selected],gameById.get(selected)?.name);
+  if (focused && (!focused.isConnected || focused.hidden)) {
+    const destination=focusSection?.isConnected ? focusSection : main;
+    destination.tabIndex=-1; destination.focus({preventScroll:true});
+  }
+  if (oldY>0) scrollDocumentTo(anchor?.isConnected ? window.scrollY+anchor.getBoundingClientRect().top-anchorY : oldY);
 }
 function mountSectionHeadings() {
   sectionObserver?.disconnect();
@@ -537,6 +667,7 @@ function tick() {
   const t = now();
   if (t >= boundary) {
     if (!partialSeed) { render(); return; }
+    reconcilePublishedEnds(t);
     boundary = nextBoundary();
   }
   for (const el of document.querySelectorAll('[data-until]')) {

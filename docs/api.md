@@ -39,7 +39,7 @@
 | server / timezone | 服务范围与时区。国服时间按 Asia/Shanghai 解释；没有明确时间的海外演示不生成国服日程 |
 | startTime / endTime | 明确时刻的 ISO 8601 字符串（带偏移）或 null |
 | startDate / endDate | 日期精度的 YYYY-MM-DD 或 null。与同侧时刻互斥 |
-| startTimePrecision / endTimePrecision | minute、second、day、range、relative、unknown。整分钟可实时倒计时，原文精度仍为 minute |
+| startTimePrecision / endTimePrecision | hour、minute、second、day、range、relative、unknown。明确的整点、时分与时分秒分别保留相应原文精度；仅有日期时按日展示 |
 | startTimeConfidence / endTimeConfidence | official、official_rule、estimated、unverified、unknown。核心采集器不自动编造历史周期预估 |
 | timeRange / originalTimeText / estimationBasis | 可为空的原文范围、时间证据和推算依据 |
 | startCondition / startConditionMet | 可选。版本更新后等相对条件可在当前版本被独立核实时满足；不生成虚构的精确开始时刻 |

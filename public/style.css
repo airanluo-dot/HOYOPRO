@@ -310,3 +310,4 @@ html.list-resizing,html.list-resizing body {overflow-anchor:none;scroll-behavior
 .gallery-game-link:hover .gallery-title {text-decoration:underline;text-underline-offset:4px;}
 @media(max-width:380px) { .game-gallery .gallery-controls {display:flex;flex-wrap:wrap;justify-content:center;gap:4px 12px;} }
 .archive-timing {margin-top:4px;font-size:.875rem;}
+[data-more][hidden] {display:none;}
