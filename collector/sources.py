@@ -1,0 +1,597 @@
+"""Anonymous Chinese official-source adapters. Each source fails independently."""
+import hashlib
+import http.client
+import json
+import logging
+import os
+import re
+import tempfile
+import threading
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+import xml.etree.ElementTree as ET
+from datetime import datetime, timedelta, timezone
+from html.parser import HTMLParser
+from pathlib import Path
+
+CN = timezone(timedelta(hours=8))
+MAX_BODY = 12 * 1024 * 1024
+ALLOWED = {"hk4e-ann-api.mihoyo.com", "hkrpg-ann-api.mihoyo.com",
+           "announcement-api.mihoyo.com", "bbs-api.miyoushe.com", "bbs-api.mihoyo.com",
+           "api-takumi-static.mihoyo.com", "act-api-takumi-static.mihoyo.com",
+           "hyp-api.mihoyo.com", "wd.mihoyo.com", "www.youtube.com",
+           "api-takumi.mihoyo.com", "www.benghuai.com"}
+IMAGE_DOMAINS = ("mihoyo.com", "miyoushe.com", "hoyoverse.com", "benghuai.com", "ytimg.com")
+LOG = logging.getLogger(__name__)
+_limiter = threading.Lock()
+_next_call = {}
+
+
+def url_at(url, **params):
+    return url + ("&" if "?" in url else "?") + urllib.parse.urlencode(params)
+
+
+def safe_url(url, hosts):
+    if not isinstance(url, str):
+        return False
+    try:
+        parsed = urllib.parse.urlsplit(url)
+        return (parsed.scheme == "https" and parsed.hostname in hosts and
+                parsed.username is None and parsed.password is None and parsed.port in (443, None))
+    except ValueError:
+        return False
+
+
+class _OfficialRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if not safe_url(newurl, ALLOWED):
+            raise ValueError("官方来源重定向超出允许范围")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+def _disk_cache(key):
+    directory = os.environ.get("HOYO_HTTP_CACHE")
+    if directory:
+        folder = Path(directory)
+        folder.mkdir(parents=True, exist_ok=True)
+        return folder / (hashlib.sha256(key.encode()).hexdigest() + ".json")
+    return None
+
+
+def read(url, headers=None, method="GET"):
+    """Use validators when upstream supplies them; a network failure never becomes a cache hit."""
+    if not safe_url(url, ALLOWED):
+        raise ValueError("来源域名未注册")
+    hdr = {"User-Agent": "HoyoProgress/1.0 (public game schedule reader)",
+           "Accept": "application/json, application/atom+xml, text/html;q=0.8"}
+    hdr.update(headers or {})
+    cache = _disk_cache(method + url + json.dumps(headers or {}, sort_keys=True))
+    old = {}
+    if cache and cache.is_file():
+        try:
+            old = json.loads(cache.read_text("utf-8"))
+            hdr.update(old["validators"])
+        except (OSError, ValueError, KeyError):
+            old = {}
+    opener = urllib.request.build_opener(_OfficialRedirect())
+    host = urllib.parse.urlparse(url).hostname
+    for attempt in range(2):
+        with _limiter:
+            slot = max(time.monotonic(), _next_call.get(host, 0))
+            _next_call[host] = slot + 0.16
+        time.sleep(max(0, slot - time.monotonic()))
+        try:
+            request = urllib.request.Request(url, headers=hdr, method=method)
+            with opener.open(request, timeout=12) as res:
+                data = res.read(MAX_BODY + 1)
+                if len(data) > MAX_BODY:
+                    raise ValueError("响应超过大小上限")
+                value = data.decode("utf-8-sig")
+                validators = {}
+                for sent, received in (("If-None-Match", "ETag"), ("If-Modified-Since", "Last-Modified")):
+                    if res.headers.get(received):
+                        validators[sent] = res.headers[received]
+            if cache and validators:
+                with tempfile.NamedTemporaryFile("w", dir=cache.parent, delete=False, encoding="utf-8") as fh:
+                    json.dump({"validators": validators, "body": value}, fh, ensure_ascii=False)
+                os.replace(fh.name, cache)
+            return value
+        except urllib.error.HTTPError as exc:
+            if exc.code == 304 and "body" in old:
+                return old["body"]
+            if exc.code not in (502, 503, 504) or attempt:
+                raise
+        except (TimeoutError, urllib.error.URLError):
+            if attempt:
+                raise
+        time.sleep(1)
+
+
+def api(url, headers=None):
+    payload = json.loads(read(url, headers))
+    if payload.get("retcode") != 0 or not isinstance(payload.get("data"), dict):
+        raise ValueError("官方接口未返回有效数据 (retcode=%s)" % payload.get("retcode"))
+    return payload["data"]
+
+
+def rows(value, field="list"):
+    result = value.get(field)
+    if not isinstance(result, list):
+        raise ValueError("缺少列表字段 " + field)
+    return result
+
+
+class _PlainHTML(HTMLParser):
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.parts = []
+        self.images = []
+        self.links = []
+        self.omit = 0
+
+    def handle_starttag(self, tag, attrs):
+        attrs = dict(attrs)
+        if tag in ("script", "style"):
+            self.omit += 1
+        if tag == "br":
+            self.parts.append("\n")
+        if tag == "img":
+            self.images.append(attrs.get("src", ""))
+        if tag == "a" and attrs.get("href"):
+            self.links.append(attrs["href"])
+
+    def handle_endtag(self, tag):
+        if tag in ("p", "div", "h1", "h2", "h3", "li", "tr", "td"):
+            self.parts.append("\n")
+        if tag in ("script", "style"):
+            self.omit = max(0, self.omit - 1)
+
+    def handle_data(self, data):
+        if not self.omit:
+            self.parts.append(data)
+
+    @property
+    def text(self):
+        return re.sub(r"\n[ \t]*\n+", "\n", "".join(self.parts)).strip()
+
+
+def parse_html(raw):
+    parser = _PlainHTML()
+    # The announcement API escapes inline <t> date markup even inside otherwise real HTML.
+    parser.feed(re.sub(r"&lt;(/?t(?:\s+[^<>]*?)?)&gt;", r"<\1>", str(raw or ""), flags=re.I))
+    return parser
+
+
+def public_images(urls):
+    result = []
+    for value in urls:
+        if not isinstance(value, str):
+            continue
+        url = "https:" + value if value.startswith("//") else value
+        try:
+            host = urllib.parse.urlsplit(url).hostname or ""
+        except ValueError:
+            continue
+        if any(host == suffix or host.endswith("." + suffix) for suffix in IMAGE_DOMAINS):
+            if safe_url(url, {host}) and url not in result:
+                result.append(url)
+    return result[:12]
+
+
+def from_unix(n):
+    return datetime.fromtimestamp(int(n), CN).isoformat() if n and int(n) > 0 else None
+
+
+def doc(game, src, key, title, body, url, date=None, images=(), **meta):
+    return {"id": src["id"] + ":" + str(key), "gameId": game["id"], "sourceId": src["id"],
+            "sourceTier": src["tier"], "title": title.strip(), "text": body.strip(),
+            "url": url, "publishedAt": date, "images": public_images(images), "metadata": meta}
+
+
+# Keep publisher material pertinent to calendars. This gate applies to titles (not footers).
+EXCLUDE = re.compile(r"米游币|周边|实物奖励|线下打卡|话题活动|助农直播|攻略合集|音乐专辑|原声EP|PV音乐|主题绘画|绘画征集|创作分享|内容创作|展台活动|激励计划|二创活动|助农活动|先行展示|生日祝福|抽奖机会|创作.{0,6}征集|有奖征集|有奖讨论|有奖互动|有奖转发|有奖活动|同人|攻略征集|抽奖活动|生日快乐|账号封禁|公平运营|防沉迷|第三方共享|隐私|概率公示|招聘|投资|财报|商业合作|展览馆|线下活动|获奖名单|开发组座谈|开发者座谈|常用FAQ|常见问题|语音包|礼包上架|实物开箱|壁纸|表情包|官方周边|动态壁纸|音乐专辑|EP[：:]|摄影征集|获奖公示|定制手机|创意工坊|创作者激励|丽都有丽事|二创|《.{0,20}》MV|客户端说明|账号交易|征集大赛")
+INCLUDE = re.compile(r"活动|免费|领取|奖励|福利|版本|更新|补给|祈愿|跃迁|调频|召唤|女神之影|扩充|轮替|社区签到|签到|维护|开服|招募|公测|预下载|预载|前瞻|兑换码|资格|测试|预约|上线|开放|开启|复刻|返场|轮换|重置|延期|取消|预告|限时|战斗通行证|作战凭证|网页|发行|结束|实机|首曝|亮相|首支|公示|末日幻影|式舆防卫战|混沌回忆|危局强袭战|深境螺旋|幻想真境剧诗|虚构叙事|gameplay|reveal|release|launch|beta|demo", re.I)
+
+
+def relevant(title):
+    return bool(INCLUDE.search(title)) and not EXCLUDE.search(title)
+
+
+def notices(game, src):
+    code = src["code"]
+    def endpoint(method):
+        return url_at(src["url"] + method, game=code, game_biz=code + "_cn",
+                      lang="zh-cn", bundle_id=code + "_cn", platform="pc",
+                      region=src["region"], level=60, channel_id=1)
+    listing = api(endpoint("getAnnList"))
+    categories = {str(item["ann_id"]): item for group in rows(listing)
+                  for item in rows(group) if item.get("ann_id")}
+    content_url = endpoint("getAnnContent")
+    response = api(content_url)
+    output = []
+    for item in rows(response) + rows(response, "pic_list"):
+        key = str(item.get("ann_id") or "")
+        title = parse_html(item.get("title") or item.get("subtitle")).text
+        if not key or not relevant(title):
+            continue
+        body = parse_html(item.get("content"))
+        if not body.text and not body.images:
+            continue
+        info = categories.get(key, {})
+        # getAnnContent is public without an account; the anonymous list is a smaller display subset.
+        canonical = content_url + "#:~:text=" + urllib.parse.quote(title)
+        output.append(doc(game, src, key, title, body.text, canonical,
+                          images=[item.get("banner")] + body.images,
+                          announcementId=key, category=info.get("type_label"),
+                          visibilityStart=info.get("start_time"), visibilityEnd=info.get("end_time"),
+                          officialLinks=body.links[:12]))
+    return output
+
+
+def cms(game, src):
+    params = {"iChanId": src["channel"], "iPageSize": 40, "iPage": 1,
+              "sLangKey": "zh-cn", "isPreview": 0}
+    if src.get("appId"):
+        params["iAppId"] = src["appId"]
+    feed = api(url_at(src["url"], **params))
+    output = []
+    for item in rows(feed):
+        title = parse_html(item.get("sTitle")).text
+        if not relevant(title):
+            continue
+        key = str(item["iInfoId"])
+        body = parse_html(item.get("sContent") or item.get("sIntro"))
+        ext = json.loads(item.get("sExt") or "{}")
+        images = [media.get("url") for group in ext.values() if isinstance(group, list)
+                  for media in group if isinstance(media, dict) and
+                  not str(media.get("url", "")).lower().endswith((".mp4", ".webm"))]
+        canonical = src["article"].format(id=key)
+        # Public CMS listing time is publication/display time only.
+        published = item.get("dtStartTime")
+        if published:
+            published = datetime.strptime(published, "%Y-%m-%d %H:%M:%S").replace(tzinfo=CN)
+            if published > datetime.now(CN):
+                continue
+            published = published.isoformat()
+        output.append(doc(game, src, key, title, body.text, canonical, published,
+                          images + body.images, category=item.get("sCategoryName"),
+                          officialLinks=body.links[:12]))
+    return output
+
+
+def verified(item, src, uid):
+    post, author = item.get("post") or {}, item.get("user") or {}
+    cert = author.get("certification") or {}
+    return (str(author.get("uid")) == uid == str(post.get("uid")) and
+            post.get("game_id") == src["gid"] and cert.get("type") == 1 and
+            cert.get("label") == src["authors"][uid] and not post.get("is_deleted"))
+
+
+def miyoushe(game, src):
+    categories = {}
+    for category in (1, 2, 3):
+        index = api(url_at(src["url"], gids=src["gid"], type=category, page_size=50))
+        for item in rows(index):
+            categories.setdefault(str(item["post"]["post_id"]), []).append(category)
+    output = []
+    for uid in src["authors"]:
+        next_offset = None
+        for page in range(2):
+            endpoint = url_at("https://bbs-api.miyoushe.com/post/wapi/userPost", uid=uid, size=50)
+            data = api(url_at(endpoint, offset=next_offset) if next_offset else endpoint)
+            items = rows(data)
+            if page == 0 and not any(verified(item, src, uid) for item in items):
+                raise ValueError("官方账号身份或游戏归属无法核实")
+            for item in items:
+                if not verified(item, src, uid):
+                    continue
+                post = item["post"]
+                key, title = str(post["post_id"]), post["subject"]
+                if not relevant(title):
+                    continue
+                inserts = json.loads(post.get("structured_content") or "[]")
+                body = "".join(op["insert"] for op in inserts if isinstance(op.get("insert"), str)).strip()
+                links = [op["attributes"]["link"] for op in inserts if isinstance(op.get("attributes"), dict)
+                         and isinstance(op["attributes"].get("link"), str)]
+                for op in inserts:
+                    obj = op.get("insert")
+                    if isinstance(obj, dict):
+                        embed = obj.get("link_card") or obj.get("link") or {}
+                        if isinstance(embed, dict) and isinstance(embed.get("link"), str):
+                            links.append(embed["link"])
+                canonical = "https://www.miyoushe.com/%s/article/%s" % (src["slug"], key)
+                output.append(doc(game, src, key, title, body or post.get("content", ""), canonical,
+                                  from_unix(post["created_at"]), [post.get("cover")] + (post.get("images") or []),
+                                  categories=categories.get(key, []), uid=uid, officialLinks=links[:12],
+                                  revisedAt=from_unix(post.get("updated_at"))))
+            following = str(data.get("next_offset") or "")
+            if data.get("is_last") or not items or not following or following == next_offset:
+                break
+            next_offset = following
+    return output
+
+
+def launcher(game, src):
+    endpoint = url_at(src["url"], launcher_id="jGHBHlcOq1")
+    packages = rows(api(endpoint), "game_packages")
+    package = next((p for p in packages if p.get("game", {}).get("biz") == src["biz"]), None)
+    if not package:
+        raise ValueError("启动器缺少对应国服资源项")
+    out = []
+    for field in ("main", "pre_download"):
+        version = ((package.get(field) or {}).get("major") or {}).get("version")
+        if version:
+            label = "预下载资源" if field == "pre_download" else "正式渠道资源"
+            out.append(doc(game, src, field, game["name"] + "启动器" + label,
+                           "PC 国服%s版本 %s。" % (label, version), endpoint,
+                           kind="resource", resourceVersion=version, resourceType=field, platform="PC"))
+    return out
+
+
+def youtube(game, src):
+    feed = ET.fromstring(read(src["url"]))
+    a, yt, m = "{http://www.w3.org/2005/Atom}", "{http://www.youtube.com/xml/schemas/2015}", "{http://search.yahoo.com/mrss/}"
+    # Feed text may strip the channel's UC prefix; the author URI is unambiguous.
+    expected = "https://www.youtube.com/channel/" + src["channel"]
+    if feed.findtext(a + "author/" + a + "uri") != expected:
+        raise ValueError("视频频道归属无法核实")
+    out = []
+    for item in feed.findall(a + "entry"):
+        title = item.findtext(a + "title") or ""
+        video = item.findtext(yt + "videoId") or ""
+        if (not relevant(title) or not re.fullmatch(r"[A-Za-z0-9_-]{11}", video)
+                or item.findtext(a + "author/" + a + "uri") != expected):
+            continue
+        thumb = item.find(m + "group/" + m + "thumbnail")
+        desc = (item.findtext(m + "group/" + m + "description") or "").split("\n\n")[0]
+        out.append(doc(game, src, video, title, desc, "https://www.youtube.com/watch?v=" + video,
+                       item.findtext(a + "published"), [thumb.get("url")] if thumb is not None else [],
+                       kind="video", language="en", server="global"))
+    return out
+
+
+def ggz(game, src):
+    def get(url):
+        payload = json.loads(read(url, method="POST"))
+        if payload.get("retcode") != 1 or not isinstance(payload.get("data"), dict):
+            raise ValueError("崩坏学园2公告结构异常")
+        return payload["data"]
+    listing = get(src["url"])
+    ids = {}
+    for navigation, key in enumerate(("new", "version", "gach", "event"), 1):
+        for item in rows(listing, key)[:14]:
+            if str(item.get("id", "")).isdigit():
+                ids.setdefault(str(item["id"]), navigation)
+    output = []
+    for key, navigation in ids.items():
+        item = get(url_at("https://www.benghuai.com/news/getNoticeByID", id=key))
+        if str(item.get("id")) != key:
+            raise ValueError("崩坏学园2公告正文编号不符")
+        title = item["title"].strip()
+        category = {"1": "activity", "2": "banner", "3": "version"}.get(str(item.get("type")))
+        if not category or EXCLUDE.search(title):
+            continue
+        if re.search("维护", title):
+            category = "maintenance"
+        published = datetime.strptime(item["time"], "%Y-%m-%d %H:%M:%S").replace(tzinfo=CN)
+        if published > datetime.now(CN):
+            continue
+        body = parse_html(item.get("text"))
+        meta = {"eventType": category}
+        if category == "version" and not re.search(r"V?\d+\.\d+[【「][^】」]+[】」]版本更新内容", title):
+            meta.update(eventType="announcement", isProgressNotice=True)
+        # Read the labelled game window, never the notice.time furnishing its context year.
+        match = re.search(r"(?:活动|祈愿|开启)时间[】〗：:\s]*(\d{1,2})月(\d{1,2})日\s*(\d{1,2}):(\d{2})\s*[～~—–-]\s*(\d{1,2})月(\d{1,2})日\s*(\d{1,2}):(\d{2})", body.text)
+        if match:
+            nums = list(map(int, match.groups()))
+            try:
+                windows = []
+                for chunk in (nums[:4], nums[4:]):
+                    month, day, hour, minute = chunk
+                    if hour > 24 or minute > 59 or (hour == 24 and minute):
+                        raise ValueError("时间格式")
+                    year = windows[0].year if windows else published.year
+                    if windows and month < nums[0]:
+                        year += 1
+                    if not windows and published.month == 12 and month == 1:
+                        year += 1
+                    stamp = datetime(year, month, day, min(hour, 23), minute, tzinfo=CN)
+                    windows.append(stamp + (timedelta(hours=1) if hour == 24 else timedelta()))
+                if (abs((windows[0] - published).days) <= 40 and
+                        windows[0] < windows[1] < windows[0] + timedelta(days=120)):
+                    meta.update(startTime=windows[0].isoformat(), endTime=windows[1].isoformat(),
+                                evidenceTimeText=match.group(0))
+            except ValueError:
+                pass
+        tables = re.search(r"本期UP装备.{0,2000}?(<table\b.*?</table>)", item.get("text", ""), re.I | re.S)
+        if tables:
+            meta["upEquipment"] = [parse_html(cell).text for cell in re.findall(
+                r"<td\b[^>]*>(.*?)</td>", tables[1], re.I | re.S) if parse_html(cell).text]
+        link = url_at("https://www.benghuai.com/news/", para="%s_%s" % (navigation, key))
+        output.append(doc(game, src, key, title, body.text, link, published.isoformat(),
+                          [item.get("banner_src_url")] + body.images, **meta))
+    return output
+
+
+def livestream(game, src, prior):
+    publisher = src["author"]
+    posts = [r for r in prior if r["sourceId"] == "miyoushe" and r["metadata"].get("uid") == publisher]
+    def rooms(links):
+        acts = {}
+        for url in links:
+            parsed = urllib.parse.urlsplit(url)
+            if not safe_url(url, {"webstatic.mihoyo.com"}) or not parsed.path.startswith("/bbs/event/live/"):
+                continue
+            act = urllib.parse.parse_qs(parsed.query).get("act_id", [""])[0]
+            if re.fullmatch(r"[A-Za-z0-9_]{4,64}", act):
+                acts.setdefault(act, url)
+        return acts
+
+    acts = rooms(url for row in posts if "前瞻" in row["title"]
+                 for url in row["metadata"].get("officialLinks", []))
+    if not acts:
+        official = next(x for x in game["sources"] if x["type"] == "miyoushe")
+        home = api(url_at("https://bbs-api.mihoyo.com/apihub/api/home/new", gids=official["gid"]),
+                   {"x-rpc-client_type": "2"})
+        acts = rooms(item["app_path"] for item in rows(home, "navigator") if item.get("app_path"))
+    if not acts:
+        raise ValueError("近期官号和可用导航未提供可核实的直播间入口")
+    output = []
+    for act, url in list(acts.items())[:3]:
+        headers = {"x-rpc-act_id": act}
+        info = api("https://api-takumi.mihoyo.com/event/miyolive/index", headers)
+        live, streamer = info.get("live"), info.get("streamer")
+        if not live or not streamer or str(streamer.get("aid")) != publisher:
+            raise ValueError("直播间发布者身份无法核实")
+        title = live["title"]
+        version = re.search(r"\d+\.\d+", title)
+        # Codes sometimes remain in the public API for months after expiry.
+        # Join only exact version + official expiry article published around this broadcast.
+        begin = datetime.strptime(live["start"], "%Y-%m-%d %H:%M:%S").replace(tzinfo=CN)
+        expiry = None
+        if version:
+            for row in posts:
+                if (version[0] not in row["title"] or "前瞻" not in row["title"]
+                        or abs((datetime.fromisoformat(row["publishedAt"]) - begin).total_seconds()) > 3*86400):
+                    continue
+                match = re.search(r"兑换码将于\s*(\d{4})年(\d{1,2})月(\d{1,2})日\s*(\d{1,2}):(\d{2})(?::(\d{2}))?\s*(?:失效|过期)", row["text"])
+                if match:
+                    nums = [int(x or 0) for x in match.groups()]
+                    until = datetime(*nums, tzinfo=CN)
+                    if begin < until:
+                        expiry = (until, match.group(0), row["url"], "second" if match[6] else "minute")
+                        break
+        payload = api(url_at(src["url"], version=live.get("code_ver", "")), headers)
+        for entry in rows(payload, "code_list"):
+            code = str(entry.get("code", "")).strip()
+            if not code or len(code) > 64 or re.search(r"[<>\r\n]", code):
+                continue
+            reward = parse_html(entry.get("title")).text
+            body = "兑换码：" + code + "\n奖励：" + reward
+            meta = {"eventType": "code", "code": code, "reward": reward, "version": version[0] if version else None,
+                    "server": "CN", "officialLinks": [url], "evidenceTimeText": None}
+            if expiry:
+                until, wording, expiry_url, precision = expiry
+                meta.update(endTime=until.isoformat(), endTimePrecision=precision,
+                            evidenceTimeText=wording, expiresEvidenceUrl=expiry_url)
+                body += "\n" + wording
+            output.append(doc(game, src, act + "-" + code, title + "兑换码 · " + code, body,
+                              url, from_unix(entry.get("to_get_time")), [entry.get("img")], **meta))
+    return output
+
+
+def local_sections(game, documents):
+    """Split compound publisher announcements only at game-specific, labelled sections."""
+    extra = []
+    for row in documents:
+        title, body, meta = row["title"], row["text"], row["metadata"]
+        if game["id"] == "honkai3" and "补给" in title and not re.search(r"活动攻略|维护|版本更新", title):
+            meta["eventType"] = "banner"
+            # Supply tables may be only an image. Do not borrow the following training event's deadline.
+            meta["timeScopeText"] = re.split(r"(?:^|\n)={3,}\s*(?:养成活动|体验关卡|主题活动)", body, maxsplit=1)[0]
+            if "仅限" not in title:
+                collaborator = re.search(r"必定获得S级协同者「([^」]+)」", meta["timeScopeText"])
+                if collaborator:
+                    meta["upCharacters"] = [collaborator[1]]
+        if game["id"] != "tears":
+            continue
+        if "女神之影" in title:
+            rates = re.search(r"女神之影中([^。\n]+?)(?:获得)?概率提升", body)
+            if rates:
+                meta["upCharacters"] = re.findall(r"(?:夏彦|左然|莫弈|陆景和)(?:SSS|SSR|SR|R)【[^】\n]+】",rates[1])
+        headings = re.finditer(r"(?:^|\n)[✨＊*]\s*(「[^」]+」活动限定(?:SSR|SSS)开放获取[＆&]概率UP)\s*\n([^✨]+)",body)
+        for section in headings:
+            heading, description = section[1], section[2].strip()
+            rate = re.search(r"活动思绪[：:]\s*(?:活动思绪)?((?:夏彦|左然|莫弈|陆景和)(?:生日)?(?:SSR|SSS)【[^】]+】)概率提升", description)
+            if not rate or "启示" not in description or "活动时间" not in description:
+                continue
+            child = dict(row)
+            child.update(id=row["id"] + ":birthday-banner", title=heading, text=description,
+                         metadata={"eventType":"banner","upCharacters":[rate[1]],"derivedSection":True,
+                                   "parentSourceId":row["id"],"timeScopeText":description})
+            extra.append(child)
+    return documents + extra
+
+
+def annotate(game, documents):
+    """Dates & lifecycle are attached only to explicit publication statements."""
+    for row in documents:
+        title, body, meta = row["title"], row["text"], row["metadata"]
+        pub = row.get("publishedAt")
+        if not pub:
+            continue
+        try:
+            publisher_time = datetime.fromisoformat(pub.replace("Z", "+00:00"))
+        except ValueError:
+            continue
+        if not publisher_time.tzinfo:
+            continue
+        if publisher_time > datetime.now(CN):
+            continue
+        # Exclude preview-specific surfaces and side campaigns when detecting a live version.
+        live_version = re.fullmatch(r"(?:《[^》]+》)?\s*(\d+\.\d+)版本「([^」]+)」(?:现已上线|已开启|现已开启)[！!。]?", title)
+        welcome_version = re.search(r"欢迎来到(\d+\.\d+)版本[—\s]*「([^」]+)」", body[:350]) if "版本更新公告" in title else None
+        matched = live_version or welcome_version
+        if matched:
+            meta.update(currentVersion=matched[1], currentVersionName=matched[2], versionEffectiveAt=pub)
+        if game["lifecycle"] == "正式运营":
+            continue
+        if re.fullmatch(r"(?:《[^》]+》)?[「『][^」』]+测试[」』](?:现已|正式|现已正式)开启[！!。]?", title):
+            meta.update(lifecycle="测试中", lifecycleEvidence=title, lifecycleEffectiveAt=pub)
+        elif re.search(r"[「『][^」』]+测试[」』](?:顺利|正式|现已)结束", title):
+            meta.update(lifecycle="已公开", lifecycleEvidence=title, lifecycleEffectiveAt=pub)
+        elif "预约开启" in title or "预订开启" in title:
+            meta.update(lifecycle="预约中", lifecycleEvidence=title, lifecycleEffectiveAt=pub)
+        elif re.fullmatch(r"(?:公测定档PV\s*[|丨]\s*)?《[^》]+》(\d{1,2})月(\d{1,2})日全球上线[！!。]?",title):
+            parts = re.search(r"(\d{1,2})月(\d{1,2})日",title)
+            # The exact date announcement may omit the year. Require another official launch
+            # announcement explicitly naming that same year before completing a date.
+            year = publisher_time.year
+            year_source = next((p for p in documents if p["id"] != row["id"] and
+                                re.search(r"公测定档\s*" + str(year) + r"(?:年|冬季|夏季|秋季|春季)", p["text"])), None)
+            if year_source:
+                try:
+                    day = datetime(year,int(parts[1]),int(parts[2]),tzinfo=CN)
+                except ValueError:
+                    continue
+                if publisher_time.date() <= day.date() <= (publisher_time + timedelta(days=185)).date():
+                    meta.update(eventType="launch", startDate=day.date().isoformat(), evidenceTimeText=title,
+                                lifecycle="即将上线", lifecycleEvidence=title, lifecycleEffectiveAt=pub,
+                                yearEvidenceUrl=year_source["url"])
+        elif re.fullmatch(r"《[^》]+》(?:全平台|全球|全平台全球)?公测(?:现已|正式|现已正式)(?:开启|上线)[！!。]?", title):
+            meta.update(lifecycle="正式运营", lifecycleEvidence=title, lifecycleEffectiveAt=pub, eventType="launch")
+        elif "科隆游戏展正式亮相" in title:
+            meta.update(eventType="development", lifecycle="已公开", lifecycleEvidence=title, lifecycleEffectiveAt=pub)
+        elif meta.get("kind") == "video" and re.search(r"gameplay demo|first\s+reveal\s+trailer",title,re.I):
+            meta.update(eventType="development", isProgressNotice=True)
+
+
+ADAPTERS = {"ggz": ggz, "notices": notices, "miyoushe": miyoushe, "cms": cms, "launcher": launcher, "youtube": youtube}
+
+
+def collect_game(game):
+    documents, statuses = [], []
+    for src in game["sources"]:
+        status = {"gameId": game["id"], "sourceId": src["id"], "sourceTier": src["tier"],
+                  "url": src["url"], "ok": False, "count": 0, "error": None}
+        try:
+            if src["type"] == "livestream":
+                if not any(s["sourceId"] == "miyoushe" and s["ok"] for s in statuses):
+                    raise ValueError("官号采集失败，未核实直播入口")
+                result = livestream(game, src, documents)
+                if not result:
+                    status.update(allowEmpty=True, emptyReason="已核实的官方直播间未返回已公开兑换码")
+            else:
+                result = ADAPTERS[src["type"]](game, src)
+            result = local_sections(game, list({row["id"]: row for row in result}.values()))
+            documents.extend(result)
+            status.update(ok=True, count=len(result))
+        except (ValueError, TypeError, AttributeError, KeyError, OSError, http.client.HTTPException, ET.ParseError) as exc:
+            status["error"] = "%s: %s" % (type(exc).__name__, str(exc)[:200])
+            LOG.warning("%s / %s: %s", game["id"], src["id"], status["error"])
+        status["checkedAt"] = datetime.now(CN).isoformat(timespec="seconds")
+        statuses.append(status)
+    annotate(game, documents)
+    return documents, statuses

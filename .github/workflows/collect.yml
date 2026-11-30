@@ -1,0 +1,89 @@
+name: 采集官方进度并发布 Pages
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '49 * * * *'
+  push:
+    branches: [main]
+permissions: {}
+concurrency:
+  group: hoyo-production-publication
+  cancel-in-progress: false
+jobs:
+  collect:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      collected: ${{ steps.window.outputs.run }}
+    env:
+      HOYO_HTTP_CACHE: ${{ github.workspace }}/state/http
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Restore last verified snapshot
+        run: bash scripts/snapshot-store.sh restore "$RUNNER_TEMP/hoyo-snapshots"
+      - name: Check manual collection window
+        id: window
+        run: python scripts/collection-window.py "$RUNNER_TEMP/hoyo-snapshots"
+      - name: Test parsers and layout rules
+        if: steps.window.outputs.run == 'true'
+        run: |
+          python -m unittest discover -s tests -p 'test_*.py'
+          node --test tests/*.test.mjs
+      - name: Collect and validate evidence
+        if: steps.window.outputs.run == 'true'
+        run: |
+          python -m collector.run
+          python -m collector.run --validate-only
+          python scripts/check-publication.py
+      - name: Prepare official artwork
+        if: steps.window.outputs.run == 'true'
+        run: |
+          python -m pip install -r requirements-art.txt
+          python scripts/artwork.py
+          python scripts/event-artwork.py
+      - name: Read calendar posters when OCR is available
+        if: steps.window.outputs.run == 'true'
+        run: |
+          if ! command -v tesseract >/dev/null || ! tesseract --list-langs | grep -qx chi_sim; then
+            sudo apt-get update -qq && sudo apt-get install -y -qq tesseract-ocr tesseract-ocr-chi-sim || echo 'OCR unavailable for this run'
+          fi
+          python -m collector.calendar_ocr
+      - name: Write publication links
+        if: steps.window.outputs.run == 'true'
+        run: |
+          python - <<'PY'
+          import json, os, pathlib
+          base = os.environ['GITHUB_SERVER_URL'] + '/' + os.environ['GITHUB_REPOSITORY']
+          pathlib.Path('public/deployment.json').write_text(json.dumps({'workflowUrl': base + '/actions/workflows/collect.yml', 'runUrl': base + '/actions/runs/' + os.environ['GITHUB_RUN_ID']}))
+          PY
+      - name: Prepare complete Pages artifact
+        if: steps.window.outputs.run == 'true'
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: public
+      - name: Persist validated snapshot with lease
+        if: steps.window.outputs.run == 'true'
+        run: bash scripts/snapshot-store.sh save "$RUNNER_TEMP/hoyo-snapshots"
+  deploy:
+    needs: collect
+    if: needs.collect.outputs.collected == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.release.outputs.page_url }}
+    steps:
+      - name: Publish complete snapshot
+        id: release
+        uses: actions/deploy-pages@v5

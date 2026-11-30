@@ -1,0 +1,72 @@
+{
+  "genshin": {
+    "hasText": false,
+    "original": "https://launcher-webstatic.mihoyo.com/launcher-public/2026/10/26/92a99b0d88182fd97689c8c81dbec67e_8179057238173878114.webp",
+    "small": "assets/genshin-small.webp",
+    "source": "https://ys.mihoyo.com/",
+    "src": "assets/genshin.webp"
+  },
+  "ggz": {
+    "hasText": false,
+    "original": "https://static-event.benghuai.com/new_mihoyo_homepage/images/download/cg/origin/2024-03-05.jpg",
+    "small": "assets/ggz-small.webp",
+    "source": "https://www.benghuai.com/",
+    "src": "assets/ggz.webp"
+  },
+  "honkai3": {
+    "hasText": false,
+    "original": "https://launcher-webstatic.mihoyo.com/launcher-public/2026/11/19/1f7885396430c82dc2b66daca9130ea8_5009499945213282984.webp",
+    "small": "assets/honkai3-small.webp",
+    "source": "https://bh3.mihoyo.com/",
+    "src": "assets/honkai3.webp"
+  },
+  "nexus": {
+    "hasText": true,
+    "original": "https://launcher-webstatic.mihoyo.com/launcher-public/2026/11/04/aafc6028c4211dcb9890608b26469d25_7296885075160660886.webp",
+    "small": "assets/nexus-small.webp",
+    "source": "https://hna.mihoyo.com/",
+    "src": "assets/nexus.webp"
+  },
+  "origin": {
+    "hasText": true,
+    "original": "https://i.ytimg.com/vi/-Po_n2PrOT4/maxresdefault.jpg",
+    "small": "assets/origin-small.webp",
+    "source": "https://www.youtube.com/watch?v=-Po_n2PrOT4",
+    "src": "assets/origin.webp"
+  },
+  "petit": {
+    "hasText": true,
+    "original": "https://launcher-webstatic.mihoyo.com/launcher-public/2026/10/28/5e24614b9a86a2d44152d74b34c5ffc6_4173629394120064665.webp",
+    "small": "assets/petit-small.webp",
+    "source": "https://planet.mihoyo.com/",
+    "src": "assets/petit.webp"
+  },
+  "starrail": {
+    "hasText": false,
+    "original": "https://launcher-webstatic.mihoyo.com/launcher-public/2026/11/06/ce3ebbe8a36cd9d322f90b5e0d27d4c4_4237664407428768550.webp",
+    "small": "assets/starrail-small.webp",
+    "source": "https://sr.mihoyo.com/",
+    "src": "assets/starrail.webp"
+  },
+  "tears": {
+    "hasText": false,
+    "original": "https://uploadstatic.mihoyo.com/contentweb/20200423/2020042314184977055.jpg",
+    "small": "assets/tears-small.webp",
+    "source": "https://wd.mihoyo.com/",
+    "src": "assets/tears.webp"
+  },
+  "varsapura": {
+    "hasText": true,
+    "original": "https://i.ytimg.com/vi/4NccLyRQQZY/maxresdefault.jpg",
+    "small": "assets/varsapura-small.webp",
+    "source": "https://www.youtube.com/watch?v=4NccLyRQQZY",
+    "src": "assets/varsapura.webp"
+  },
+  "zzz": {
+    "hasText": false,
+    "original": "https://launcher-webstatic.mihoyo.com/launcher-public/2026/10/15/bca19f05a213ae991b0e45a8e83b391a_4777448468433556029.webp",
+    "small": "assets/zzz-small.webp",
+    "source": "https://zzz.mihoyo.com/",
+    "src": "assets/zzz.webp"
+  }
+}

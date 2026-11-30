@@ -1,0 +1,324 @@
+[
+  {
+    "id": "genshin",
+    "name": "原神",
+    "lifecycle": "正式运营",
+    "officialUrl": "https://ys.mihoyo.com/",
+    "color": "#497971",
+    "sources": [
+      {
+        "id": "in-game",
+        "tier": "P0",
+        "type": "notices",
+        "url": "https://hk4e-ann-api.mihoyo.com/common/hk4e_cn/announcement/api/",
+        "code": "hk4e",
+        "region": "cn_gf01"
+      },
+      {
+        "id": "miyoushe",
+        "tier": "P1",
+        "type": "miyoushe",
+        "url": "https://bbs-api.miyoushe.com/post/api/getNewsList",
+        "gid": 2,
+        "slug": "ys",
+        "authors": {
+          "75276539": "原神官方账号",
+          "378227958": "原神千星奇域官方账号"
+        }
+      },
+      {
+        "id": "website",
+        "tier": "P2",
+        "type": "cms",
+        "url": "https://api-takumi-static.mihoyo.com/content_v2_user/app/16471662a82d418a/getContentList",
+        "channel": 719,
+        "article": "https://ys.mihoyo.com/main/news/detail/{id}"
+      },
+      {
+        "id": "launcher",
+        "tier": "P2",
+        "type": "launcher",
+        "url": "https://hyp-api.mihoyo.com/hyp/hyp-connect/api/getGamePackages",
+        "biz": "hk4e_cn"
+      },
+      {
+        "id": "miyolive",
+        "type": "livestream",
+        "tier": "P1",
+        "url": "https://api-takumi.mihoyo.com/event/miyolive/refreshCode",
+        "author": "75276539"
+      }
+    ]
+  },
+  {
+    "id": "starrail",
+    "name": "崩坏：星穹铁道",
+    "lifecycle": "正式运营",
+    "officialUrl": "https://sr.mihoyo.com/",
+    "color": "#393a69",
+    "sources": [
+      {
+        "id": "in-game",
+        "tier": "P0",
+        "type": "notices",
+        "url": "https://hkrpg-ann-api.mihoyo.com/common/hkrpg_cn/announcement/api/",
+        "code": "hkrpg",
+        "region": "prod_gf_cn"
+      },
+      {
+        "id": "miyoushe",
+        "tier": "P1",
+        "type": "miyoushe",
+        "url": "https://bbs-api.miyoushe.com/post/api/getNewsList",
+        "gid": 6,
+        "slug": "sr",
+        "authors": {
+          "288909600": "崩坏：星穹铁道官方账号"
+        }
+      },
+      {
+        "id": "website",
+        "tier": "P2",
+        "type": "cms",
+        "url": "https://api-takumi-static.mihoyo.com/content_v2_user/app/1963de8dc19e461c/getContentList",
+        "channel": 255,
+        "article": "https://sr.mihoyo.com/news/{id}"
+      },
+      {
+        "id": "launcher",
+        "tier": "P2",
+        "type": "launcher",
+        "url": "https://hyp-api.mihoyo.com/hyp/hyp-connect/api/getGamePackages",
+        "biz": "hkrpg_cn"
+      },
+      {
+        "id": "miyolive",
+        "type": "livestream",
+        "tier": "P1",
+        "url": "https://api-takumi.mihoyo.com/event/miyolive/refreshCode",
+        "author": "288909600"
+      }
+    ]
+  },
+  {
+    "id": "zzz",
+    "name": "绝区零",
+    "lifecycle": "正式运营",
+    "officialUrl": "https://zzz.mihoyo.com/",
+    "color": "#ada93d",
+    "sources": [
+      {
+        "id": "in-game",
+        "tier": "P0",
+        "type": "notices",
+        "url": "https://announcement-api.mihoyo.com/common/nap_cn/announcement/api/",
+        "code": "nap",
+        "region": "prod_gf_cn"
+      },
+      {
+        "id": "miyoushe",
+        "tier": "P1",
+        "type": "miyoushe",
+        "url": "https://bbs-api.miyoushe.com/post/api/getNewsList",
+        "gid": 8,
+        "slug": "zzz",
+        "authors": {
+          "152039148": "绝区零官方账号"
+        }
+      },
+      {
+        "id": "website",
+        "tier": "P2",
+        "type": "cms",
+        "url": "https://api-takumi-static.mihoyo.com/content_v2_user/app/706fd13a87294881/getContentList",
+        "channel": 273,
+        "article": "https://zzz.mihoyo.com/news/{id}"
+      },
+      {
+        "id": "launcher",
+        "tier": "P2",
+        "type": "launcher",
+        "url": "https://hyp-api.mihoyo.com/hyp/hyp-connect/api/getGamePackages",
+        "biz": "nap_cn"
+      },
+      {
+        "id": "miyolive",
+        "type": "livestream",
+        "tier": "P1",
+        "url": "https://api-takumi.mihoyo.com/event/miyolive/refreshCode",
+        "author": "152039148"
+      }
+    ]
+  },
+  {
+    "id": "honkai3",
+    "name": "崩坏3",
+    "lifecycle": "正式运营",
+    "officialUrl": "https://www.bh3.com/",
+    "color": "#436b90",
+    "sources": [
+      {
+        "id": "miyoushe",
+        "tier": "P1",
+        "type": "miyoushe",
+        "url": "https://bbs-api.miyoushe.com/post/api/getNewsList",
+        "gid": 1,
+        "slug": "bh3",
+        "authors": {
+          "73565430": "崩坏3资讯发布"
+        }
+      },
+      {
+        "id": "website",
+        "tier": "P2",
+        "type": "cms",
+        "url": "https://api-takumi-static.mihoyo.com/content_v2_user/app/b9d5f96cd69047eb/getContentList",
+        "channel": 693,
+        "article": "https://bh3.mihoyo.com/news/693/{id}"
+      },
+      {
+        "id": "launcher",
+        "tier": "P2",
+        "type": "launcher",
+        "url": "https://hyp-api.mihoyo.com/hyp/hyp-connect/api/getGamePackages",
+        "biz": "bh3_cn"
+      }
+    ]
+  },
+  {
+    "id": "tears",
+    "name": "未定事件簿",
+    "lifecycle": "正式运营",
+    "officialUrl": "https://wd.mihoyo.com/",
+    "color": "#a86a73",
+    "sources": [
+      {
+        "id": "miyoushe",
+        "tier": "P1",
+        "type": "miyoushe",
+        "url": "https://bbs-api.miyoushe.com/post/api/getNewsList",
+        "gid": 4,
+        "slug": "wd",
+        "authors": {
+          "76089447": "未名市官方助手"
+        }
+      },
+      {
+        "id": "website",
+        "tier": "P2",
+        "type": "cms",
+        "url": "https://wd.mihoyo.com/content_v2/getContentList",
+        "channel": 49,
+        "article": "https://wd.mihoyo.com/information/detail/{id}",
+        "appId": 15
+      }
+    ]
+  },
+  {
+    "id": "ggz",
+    "name": "崩坏学园2",
+    "lifecycle": "正式运营",
+    "officialUrl": "https://www.benghuai.com/",
+    "color": "#65678f",
+    "sources": [
+      {
+        "id": "website",
+        "type": "ggz",
+        "tier": "P2",
+        "url": "https://www.benghuai.com/news/getNotice"
+      },
+      {
+        "id": "miyoushe",
+        "tier": "P1",
+        "type": "miyoushe",
+        "url": "https://bbs-api.miyoushe.com/post/api/getNewsList",
+        "gid": 3,
+        "slug": "bh2",
+        "authors": {
+          "75638714": "崩坏娘",
+          "80823516": "崩坏学园2策划君"
+        }
+      }
+    ]
+  },
+  {
+    "id": "nexus",
+    "name": "崩坏：因缘精灵",
+    "lifecycle": "已公开",
+    "officialUrl": "https://yyjl.mihoyo.com/",
+    "color": "#856d86",
+    "sources": [
+      {
+        "id": "miyoushe",
+        "tier": "P1",
+        "type": "miyoushe",
+        "url": "https://bbs-api.miyoushe.com/post/api/getNewsList",
+        "gid": 9,
+        "slug": "hna",
+        "authors": {
+          "448340772": "崩坏：因缘精灵官方账号"
+        }
+      }
+    ]
+  },
+  {
+    "id": "petit",
+    "name": "星布谷地",
+    "lifecycle": "已公开",
+    "officialUrl": "https://planet.mihoyo.com/",
+    "color": "#738f64",
+    "sources": [
+      {
+        "id": "miyoushe",
+        "tier": "P1",
+        "type": "miyoushe",
+        "url": "https://bbs-api.miyoushe.com/post/api/getNewsList",
+        "gid": 10,
+        "slug": "planet",
+        "authors": {
+          "378227988": "星布谷地官方账号"
+        }
+      }
+    ]
+  },
+  {
+    "id": "origin",
+    "name": "源初之结",
+    "lifecycle": "已公开",
+    "officialUrl": "https://nodusfall.mihoyo.com/",
+    "color": "#936e61",
+    "sources": [
+      {
+        "id": "website",
+        "tier": "P2",
+        "type": "cms",
+        "url": "https://act-api-takumi-static.mihoyo.com/content_v2_user/app/24e9cffb534749ad/getContentList",
+        "channel": 1342,
+        "article": "https://nodusfall.mihoyo.com/news/{id}"
+      },
+      {
+        "id": "youtube",
+        "tier": "P3",
+        "type": "youtube",
+        "channel": "UCOz-noNqSkUIj-bYo77jc1g",
+        "url": "https://www.youtube.com/feeds/videos.xml?channel_id=UCOz-noNqSkUIj-bYo77jc1g"
+      }
+    ]
+  },
+  {
+    "id": "varsapura",
+    "name": "Varsapura",
+    "lifecycle": "已公开",
+    "officialUrl": "https://www.youtube.com/@Varsapura",
+    "color": "#607481",
+    "sources": [
+      {
+        "id": "youtube",
+        "tier": "P3",
+        "type": "youtube",
+        "channel": "UC0S7mjW7Rjh2TYFJouHduBg",
+        "url": "https://www.youtube.com/feeds/videos.xml?channel_id=UC0S7mjW7Rjh2TYFJouHduBg"
+      }
+    ]
+  }
+]

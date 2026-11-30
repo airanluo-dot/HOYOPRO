@@ -1,0 +1,472 @@
+"""Run from the repository root with python3 -m collector.run."""
+import argparse
+import concurrent.futures
+import copy
+import gzip
+import hashlib
+import json
+import os
+import re
+import shutil
+import sys
+import tempfile
+from collections import defaultdict
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from urllib.parse import urlsplit
+
+from .templates import observed_version
+from .parser import (PARSER_VERSION, PRIORITY, TZ, instant, parse_document,
+                     safe_url, short, stable, status, valid_day)
+
+ROOT = Path(__file__).resolve().parent.parent
+STALE_HOURS = 3
+RETAIN_DAYS = 180
+MAX_ARCHIVE = 4
+VERSION = 1
+
+
+def canonical(obj):
+    return json.dumps(obj, ensure_ascii=False, separators=(",", ":"), sort_keys=True).encode()
+
+
+def save_bytes(path, data):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(dir=path.parent, prefix="." + path.name + "-", delete=False) as file:
+        file.write(data)
+        name = file.name
+    os.replace(name, path)
+
+
+def read_state(path):
+    if not path.exists():
+        return {"format": 1, "records": {}, "sources": {}}
+    data = json.loads(gzip.decompress(path.read_bytes()))
+    if data.get("format") != 1 or not isinstance(data.get("records"), dict) or not isinstance(data.get("sources"), dict):
+        raise ValueError("Invalid persistence file; previous public snapshot retained")
+    return data
+
+
+def ingest(state, game, documents, reports, now):
+    by_source = defaultdict(list)
+    for doc in documents:
+        if doc.get("gameId") == game["id"]:
+            by_source[doc.get("sourceId")].append(doc)
+    extra_hosts = tuple(filter(None, (urlsplit(game.get("officialUrl") or "").hostname,)))
+    for report in reports:
+        source_id = report["sourceId"]
+        key = game["id"] + "/" + source_id
+        prior = state["sources"].get(key, {})
+        seen = set()
+        rows = by_source[source_id]
+        ok = bool(report.get("ok")) and (bool(rows) or bool(report.get("allowEmpty") and report.get("emptyReason")))
+        error = report.get("error")
+        if report.get("ok") and not rows and not ok:
+            error = "来源返回空结果，保留已核实数据"
+        if ok:
+            bad = any(not isinstance(r.get("id"), (str, int)) or not r.get("title") or
+                      not safe_url(r.get("url"), extra_hosts) for r in rows)
+            previous_count = prior.get("lastGoodCount", 0)
+            if bad or (not report.get("allowEmpty") and previous_count >= 12 and len(rows) < previous_count * 0.35):
+                ok, error = False, "返回字段不完整或条目数骤降，保留已核实数据"
+        if ok:
+            for doc in rows:
+                uid = stable(game["id"], source_id, doc["id"])
+                if uid in seen:
+                    continue
+                seen.add(uid)
+                old = state["records"].get(uid, {})
+                digest = hashlib.sha256(canonical(doc)).hexdigest()
+                changed = digest != old.get("hash")
+                if changed or old.get("parserVersion") != PARSER_VERSION:
+                    notice, events = parse_document(doc, now, extra_hosts)
+                    revisions = old.get("revisions", [])
+                    archive = old.get("archive", [])
+                    if changed and old:
+                        revisions = (revisions + [{"changedAt": now, "previousHash": old["hash"], "hash": digest,
+                                                 "previousTitle": old["raw"]["title"]}])[-20:]
+                        archive = (archive + [{"hash": old["hash"], "replacedAt": now, "raw": old["raw"]}])[-MAX_ARCHIVE:]
+                    first = old.get("firstDiscoveredAt", now)
+                    updated = now if changed else old.get("updatedAt", now)
+                    for entry in ([notice] if notice else []) + events:
+                        entry.update(firstDiscoveredAt=first, updatedAt=updated, revisionHistory=revisions)
+                    state["records"][uid] = {"raw": doc, "hash": digest, "firstDiscoveredAt": first, "updatedAt": updated,
+                                            "revisions": revisions, "archive": archive, "parserVersion": PARSER_VERSION,
+                                            "announcement": notice, "events": events}
+                state["records"][uid]["lastVerifiedAt"] = now
+        state["sources"][key] = {
+            **report, "sourceId": source_id, "gameId": game["id"], "ok": ok, "count": len(seen) if ok else 0,
+            "checkedAt": now, "lastSuccessAt": now if ok else prior.get("lastSuccessAt"),
+            "lastGoodCount": len(seen) if ok else prior.get("lastGoodCount", 0),
+            "error": None if ok else short(error or "来源暂不可用", 240),
+            "consecutiveFailures": 0 if ok else prior.get("consecutiveFailures", 0) + 1,
+            "parserVersion": PARSER_VERSION, "refreshIntervalMinutes": 60}
+    # A listing page can drop a live event. Preserve it and its verification time.
+    # Keep past records bounded after an extended absence, except future deadlines.
+    oldest = instant(now) - timedelta(days=RETAIN_DAYS)
+    for key, row in list(state["records"].items()):
+        source_key = game["id"] + "/" + row["raw"]["sourceId"]
+        if not state["sources"].get(source_key, {}).get("ok"):
+            continue
+        if row["raw"]["gameId"] != game["id"] or instant(row["lastVerifiedAt"]) >= oldest:
+            continue
+        has_future = any((e.get("endTime") or e.get("startTime") or e.get("endDate") or e.get("startDate") or "")[:10] >= now[:10]
+                         for e in row["events"])
+        if not has_future:
+            del state["records"][key]
+
+
+def group_identity(e):
+    if e.get("publicLaunch") and e.get("startDate"):
+        return (e["gameId"], e["server"], "public-launch", e["startDate"])
+    title = re.sub(r"^\s*(?:【(?:公告|活动|资讯|补给)】|\[(?:公告|资讯)\])\s*", "", e["title"])
+    title = re.sub(r"[\s：:，,！!。·丨|“”「」【】《》\[\]]", "", title).casefold()
+    if e["eventType"] in ("activity", "web", "reward") and (e["startTime"] or e["startDate"]) and (e["endTime"] or e["endDate"]):
+        lead = re.match(r"^[「【]([^」】]{2,45})[」】]", e["title"])
+        if lead:
+            title = lead[1]
+    return (e["gameId"], e["server"], e["eventType"], title)
+
+
+def linked(a, b):
+    if a.get("publicLaunch") and b.get("publicLaunch") and a.get("startDate") and a["startDate"] == b.get("startDate"):
+        return True
+    if a["adapterId"] == b["adapterId"]:
+        return False
+    if a.get("version") and b.get("version") and a["version"] != b["version"]:
+        return False
+    boundary = lambda e: (e["startTime"], e["startDate"], e["endTime"], e["endDate"])
+    if any(boundary(a)) and boundary(a) == boundary(b):
+        return True
+    pa, pb = instant(a.get("publishedAt")), instant(b.get("publishedAt"))
+    if a.get("version") and a["version"] == b.get("version") and pa and pb:
+        return abs(pa - pb) < timedelta(days=4)
+    # Exact official text from different portals is another corroborating anchor.
+    return len(a["description"]) >= 35 and a["description"] == b["description"] and pa and pb and abs(pa - pb) < timedelta(days=4)
+
+
+def merge_events(items):
+    groups = defaultdict(list)
+    for e in sorted(items, key=lambda x: (not bool(x.get("yearEvidenceUrl")), x.get("sourceTier") or "P9", x["eventId"])):
+        candidates = groups[group_identity(e)]
+        match = next((prior for prior in candidates if linked(prior, e)), None)
+        if not match:
+            candidates.append(e)
+            continue
+        match["additionalSources"].append({k: e[k] for k in ("sourceUrl", "sourceId", "sourceText", "publishedAt", "lastVerifiedAt", "startTime", "endTime", "startDate", "endDate")})
+        match["lastVerifiedAt"] = max(match["lastVerifiedAt"], e["lastVerifiedAt"])
+        match["isStale"] = match["isStale"] and e["isStale"]
+        for side in ("start", "end"):
+            old = match[side + "Time"] or match[side + "Date"]
+            new = e[side + "Time"] or e[side + "Date"]
+            if old and new and (old[:10] != new[:10] or (instant(old) and instant(new) and instant(old) != instant(new))):
+                match["conflict"] = True
+                match[side + "TimeConfidence"] = "unverified"
+            elif not old and new:
+                for suffix in ("Time", "Date", "TimeConfidence", "TimePrecision"):
+                    match[side + suffix] = e[side + suffix]
+    return [e for candidates in groups.values() for e in candidates]
+
+
+def apply_corrections(events):
+    """A separate correction needs an unambiguous target and chronology in the same release."""
+    for amendment in events:
+        name = amendment.get("correctionTarget")
+        announced = instant(amendment.get("publishedAt"))
+        if not name or not announced or not amendment.get("version"):
+            continue
+        candidates = [e for e in events if e is not amendment and not e.get("correctionTarget") and
+                      e["eventType"] == amendment["eventType"] and e["server"] == amendment["server"] and
+                      e.get("version") == amendment["version"] and
+                      name in re.findall(r"[「【]([^」】]{1,65})[」】]", e["title"]) and
+                      instant(e.get("publishedAt")) and instant(e["publishedAt"]) < announced]
+        if len(candidates) != 1:
+            continue
+        original = candidates[0]
+        if not amendment.get("cancelled") and not (amendment.get("endTime") or amendment.get("endDate")):
+            continue
+        original["revisionHistory"] = [*original["revisionHistory"], {"changedAt": amendment["publishedAt"],
+            "sourceUrl": amendment["sourceUrl"], "previousEndTime": original["endTime"], "previousEndDate": original["endDate"],
+            "change": "cancelled" if amendment.get("cancelled") else "deadline"}]
+        if amendment.get("cancelled"):
+            original["cancelled"] = True
+        else:
+            for field in ("endTime", "endDate", "endTimePrecision", "endTimeConfidence"):
+                original[field] = amendment[field]
+        original["additionalSources"].append({k: amendment[k] for k in ("sourceUrl","sourceText","sourceId","publishedAt","lastVerifiedAt")})
+        amendment["amendsEventId"] = original["eventId"]
+    return [e for e in events if not e.get("amendsEventId")]
+
+
+def health(reports):
+    if not reports:
+        return "unconfigured"
+    count = sum(bool(r["ok"]) for r in reports)
+    return "ok" if count == len(reports) else ("partial" if count else "error")
+
+
+def latest(values):
+    valid = [x for x in values if instant(x)]
+    return max(valid, key=instant) if valid else None
+
+
+def track_changes(state, now):
+    """Track source content transitions independently from verification and publication."""
+    signatures = {}
+    for key, row in state["records"].items():
+        if row["announcement"] or row["events"] or row["raw"].get("metadata", {}).get("kind") == "resource":
+            signatures[key] = row["hash"]
+    current_hash = hashlib.sha256(canonical(signatures)).hexdigest()
+    previous = state.get("dataHash")
+    if previous and current_hash != previous:
+        state["lastChangedAt"] = now
+    elif not previous:
+        state["lastChangedAt"] = latest(row["updatedAt"] for key, row in state["records"].items() if key in signatures)
+    state["dataHash"] = current_hash
+
+
+def materialize(registry, state, now):
+    generated = instant(now)
+    cutoff = generated - timedelta(hours=STALE_HOURS)
+    sources = list(state["sources"].values())
+    source_map = {(s["gameId"], s["sourceId"]): s for s in sources}
+    games, details, all_events = [], {}, []
+    for game in registry:
+        gid = game["id"]
+        reports = [s for s in sources if s["gameId"] == gid]
+        events, notices, versions, lifecycle_updates, fresh, resources = [], [], [], [], [], []
+        for row in state["records"].values():
+            raw = row["raw"]
+            if raw["gameId"] != gid:
+                continue
+            verified = row["lastVerifiedAt"]
+            stale = instant(verified) < cutoff or not source_map.get((gid, raw["sourceId"]), {}).get("ok")
+            if not stale:
+                fresh.append(raw)
+            if raw.get("metadata", {}).get("kind") == "resource":
+                resources.append(dict(raw["metadata"], title=raw["title"], sourceUrl=raw["url"], lastVerifiedAt=verified, isStale=stale))
+            if row["announcement"]:
+                notices.append(dict(row["announcement"], lastVerifiedAt=verified, isStale=stale))
+            for event in row["events"]:
+                events.append(dict(copy.deepcopy(event), lastVerifiedAt=verified, isStale=stale))
+            meta = raw.get("metadata") or {}
+            if meta.get("currentVersion"):
+                versions.append((meta.get("versionEffectiveAt") or raw.get("publishedAt") or verified, meta, raw["url"], stale, verified))
+            if meta.get("lifecycle") and meta.get("lifecycleEvidence"):
+                lifecycle_updates.append((meta.get("lifecycleEffectiveAt") or raw.get("publishedAt") or verified, meta, raw["url"], stale))
+        notices.sort(key=lambda n: (n.get("publishedAt") or "", n["id"]), reverse=True)
+        events = apply_corrections(merge_events(events))
+        for event in events:
+            event["status"] = status(event, generated)
+        # Only sources with an explicit availability assertion or verified package+patch may promote a version.
+        versions = [v for v in versions if instant(v[0]) and instant(v[0]) <= generated]
+        versions.sort(key=lambda v: (instant(v[0]), v[2]), reverse=True)
+        fresh_versions = [v for v in versions if not v[3]]
+        best = fresh_versions[0] if fresh_versions else (versions[0] if versions else None)
+        current = best[1] if best else {}
+        lifecycle_updates = sorted((v for v in lifecycle_updates if instant(v[0]) and instant(v[0]) <= generated),
+                                   key=lambda v: instant(v[0]), reverse=True)
+        public = {k: v for k, v in game.items() if k != "sources"}
+        public.setdefault("navOrder", len(games) + 1)
+        public.setdefault("sourceIds", [r["sourceId"] for r in reports])
+        public.setdefault("servers", ["CN"] if any(r["sourceTier"] in ("P0","P1","P2") for r in reports if "sourceTier" in r) else [])
+        public.update(health=health(reports), lastVerifiedAt=latest(s.get("lastSuccessAt") for s in reports),
+                      currentVersion=current.get("currentVersion"), currentVersionName=current.get("currentVersionName"),
+                      versionSourceUrl=best[2] if best else None, currentVersionStale=best[3] if best else False,
+                      versionLastVerifiedAt=best[4] if best else None, latestAnnouncement=notices[0] if notices else None)
+        observed = observed_version(fresh, generated)
+        use_observed = observed and (not current or (best and best[3]))
+        if not current and not observed and not fresh:
+            saved = [row["raw"] for row in state["records"].values() if row["raw"]["gameId"] == gid]
+            observed = observed_version(saved, generated)
+            use_observed = bool(observed)
+            public["currentVersionStale"] = bool(observed)
+        if use_observed:
+            _, v, name, article, corroboration = observed
+            public.update(currentVersion=v, currentVersionName=name, versionSourceUrl=article,
+                          versionAdditionalSources=[corroboration] if corroboration else [],
+                          currentVersionStale=not bool(fresh), versionLastVerifiedAt=latest(row["lastVerifiedAt"]
+                              for row in state["records"].values() if row["raw"]["url"] == article))
+        for e in events:
+            condition = e.get("startCondition") or ""
+            if public.get("currentVersion") and condition == public["currentVersion"] + "版本更新后":
+                e["startConditionMet"] = not public.get("currentVersionStale")
+                e["startConditionSourceUrl"] = public.get("versionSourceUrl")
+                e["status"] = status(e, generated)
+            if e.get("publicLaunch") and e["status"] == "upcoming" and game["lifecycle"] not in ("正式运营", "停止运营"):
+                public.update(lifecycle="即将上线", lifecycleSourceUrl=e["sourceUrl"])
+        if lifecycle_updates:
+            public.update(lifecycle=lifecycle_updates[0][1]["lifecycle"], lifecycleSourceUrl=lifecycle_updates[0][2], lifecycleStale=lifecycle_updates[0][3])
+        events.sort(key=lambda e: (e["priority"], e.get("startTime") or e.get("startDate") or "~", e["eventId"]))
+        # Older text-only notices remain available on the game page. Keep the overview small.
+        visible = [e for e in events if e["status"] in ("upcoming", "active") or
+                   (e["status"] in ("unknown", "awaiting_confirmation") and not e["isStale"] and
+                    ((e["publishedAt"] or "")[:10] >= (generated-timedelta(days=14)).date().isoformat()
+                     or (e["endTime"] or e["endDate"] or "")[:10] >= now[:10]))]
+        public["supportedTypes"] = sorted({e["eventType"] for e in events})
+        games.append(dict(public, events=visible))
+        details[gid] = {"game": public, "events": events, "announcements": notices, "sources": reports, "resourceObservations": resources}
+        all_events.extend(events)
+    # Group exact moments separately from date-only or approximate boundaries.
+    def eligible(e, side):
+        return (not e["isStale"] and e["status"] not in ("cancelled", "conflict", "ended", "awaiting_confirmation")
+                and e[side + "TimeConfidence"] in ("official", "official_rule"))
+    starting = sorted((e for e in all_events if eligible(e, "start") and e["status"] == "upcoming"),
+                      key=lambda e: (not bool(e["startTime"]), e["startTime"] or e["startDate"] or "~", e["eventId"]))
+    def expiring(e):
+        if not eligible(e, "end"):
+            return False
+        if e["status"] == "upcoming":
+            return False
+        if e["status"] == "active" or e["eventType"] in ("shop", "claim"):
+            return (instant(e["endTime"]) and instant(e["endTime"]) > generated) or (e["endDate"] and e["endDate"] >= generated.astimezone(TZ).date().isoformat())
+        return False
+    ending = sorted((e for e in all_events if expiring(e)),
+                    key=lambda e: (not bool(e["endTime"]), e["endTime"] or e["endDate"] or "~", e["eventId"]))
+    soon = generated + timedelta(days=30)
+    featured = [e for e in all_events if not e["isStale"] and e["priority"] <= 2 and
+                (e["status"] == "active" or (e["status"] == "upcoming" and
+                 (e["startTime"] or e["startDate"] or "~")[:10] <= soon.astimezone(TZ).date().isoformat()))]
+    order = {g["id"]: i for i,g in enumerate(registry)}
+    featured.sort(key=lambda e: (e["priority"], e["status"] != "active", e.get("endTime") or e.get("startTime") or "~", order[e["gameId"]], e["eventId"]))
+    last = latest(s["lastSuccessAt"] for s in sources)
+    digest = stable(now, PARSER_VERSION, canonical(registry), *sorted(row["hash"] for row in state["records"].values()), canonical(sources))
+    header = {"schemaVersion": VERSION, "snapshotId": digest, "generatedAt": now, "lastVerifiedAt": last}
+    overall = health(reports=sources)
+    if any(g["health"] == "unconfigured" for g in games) and overall == "ok":
+        overall = "partial"
+    files = {}
+    def emit(path, obj):
+        files[path] = {**header, **obj}
+    emit("overview.json", dict(games=games, featured=featured[:12], starting=starting, ending=ending, health=overall))
+    emit("games.json", {"games": [d["game"] for d in details.values()]})
+    emit("events.json", {"events": all_events})
+    emit("status.json", dict(overall=overall,lastAttemptAt=latest(s["checkedAt"] for s in sources), lastChangedAt=state.get("lastChangedAt"), sources=sources, staleAfterHours=STALE_HOURS,
+                             games=[{k:g[k] for k in ("health","lastVerifiedAt")} | {"gameId":g["id"]} for g in games]))
+    for gid, detail in details.items():
+        prefix = "games/" + gid + "/"
+        emit(prefix + "index.json", detail)
+        events = detail["events"]
+        emit(prefix + "banners.json", {"events": [e for e in events if e["eventType"] == "banner" and e["status"] not in ("ended", "cancelled")]})
+        emit(prefix + "events.json", {"events": [e for e in events if e["eventType"] in ("activity","reward","code","web","claim","shop")]})
+        emit(prefix + "schedule.json", {"events": [e for e in starting if e["gameId"] == gid]})
+        emit(prefix + "cycles.json", {"events": [e for e in events if e["eventType"] == "cycle"]})
+        emit(prefix + "announcements.json", {"announcements": detail["announcements"]})
+    return files
+
+
+def validate(files, registry):
+    games = files["overview.json"]["games"]
+    ids = [game["id"] for game in registry]
+    if len(ids) != len(set(ids)) or not all(re.fullmatch(r"[a-z][a-z0-9_-]*", gid) for gid in ids):
+        raise ValueError("Invalid registry identifiers")
+    if [g["id"] for g in games] != ids:
+        raise ValueError("Registry and snapshot disagree")
+    expected = {"overview.json", "events.json", "status.json", "games.json"}
+    for gid in ids:
+        expected.update("games/" + gid + "/" + key + ".json" for key in ("index","events","banners","cycles","schedule","announcements"))
+    if not expected.issubset(files) or len({f["snapshotId"] for f in files.values()}) != 1 or any(f["schemaVersion"] != VERSION for f in files.values()):
+        raise ValueError("Incomplete or inconsistent snapshot")
+    seen = set()
+    for e in files["events.json"]["events"]:
+        if e["gameId"] not in ids or e["eventId"] in seen or e["eventType"] not in PRIORITY or not e["sourceUrl"] or not e["sourceText"]:
+            raise ValueError("Invalid event identity or missing evidence")
+        seen.add(e["eventId"])
+        for side in ("start","end"):
+            stamp, day, p = e[side+"Time"], e[side+"Date"], e[side+"TimePrecision"]
+            if ((stamp and (day or not instant(stamp) or p not in ("minute", "second"))) or
+                (day and (not valid_day(day) or p != "day"))):
+                raise ValueError("Time precision mismatch: " + e["eventId"])
+
+
+def publish(files, destination):
+    # The entire candidate tree is verified before it can become a Pages artifact.
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=destination.parent, prefix=".prepare-") as tmp:
+        staging = Path(tmp) / "new"
+        for name, data in files.items():
+            save_bytes(staging/name, canonical(data) + b"\n")
+        old = Path(tmp) / "old"
+        if destination.exists():
+            os.replace(destination, old)
+        try:
+            os.replace(staging, destination)
+        except BaseException:
+            if old.exists():
+                os.replace(old, destination)
+            raise
+
+
+def reparse(registry, state_dir, output):
+    """Reproduce a public snapshot from saved evidence without counting a new network check."""
+    path = state_dir / "records.json.gz"
+    if not path.is_file():
+        raise ValueError("A saved official collection is required")
+    state = read_state(path)
+    by_id = {g["id"]: g for g in registry}
+    for row in state["records"].values():
+        raw = row["raw"]
+        game = by_id[raw["gameId"]]
+        host = urlsplit(game.get("officialUrl") or "").hostname
+        notice, events = parse_document(raw, row["lastVerifiedAt"], (host,) if host else ())
+        for entry in ([notice] if notice else []) + events:
+            entry.update(firstDiscoveredAt=row["firstDiscoveredAt"], updatedAt=row["updatedAt"], revisionHistory=row["revisions"])
+        row.update(announcement=notice, events=events, parserVersion=PARSER_VERSION)
+    now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    track_changes(state, now)
+    files = materialize(registry, state, now)
+    validate(files, registry)
+    publish(files, output)
+    save_bytes(path, gzip.compress(canonical(state), compresslevel=6, mtime=0))
+
+
+def run(registry, state_dir, output, collect):
+    save_path = state_dir/"records.json.gz"
+    state = read_state(save_path)
+    with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
+        submitted = [(g,pool.submit(collect,g)) for g in registry]
+        for game,future in submitted:
+            try:
+                documents, reports = future.result()
+            except Exception as exc:
+                old_sources = [r["sourceId"] for r in state["sources"].values() if r["gameId"] == game["id"]]
+                source_ids = old_sources or [s["id"] for s in game.get("sources", [])] or ["adapter"]
+                documents, reports = [], [{"sourceId": k, "gameId": game["id"],"ok":False,"error":type(exc).__name__} for k in source_ids]
+            ingest(state, game, documents, reports, datetime.now(timezone.utc).isoformat(timespec="seconds"))
+    now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    track_changes(state, now)
+    files = materialize(registry, state, now)
+    validate(files, registry)
+    publish(files, output)
+    save_bytes(save_path, gzip.compress(canonical(state), compresslevel=6, mtime=0))
+    summary = files["status.json"]
+    print(json.dumps({"status":summary["overall"], "snapshot":summary["snapshotId"], "games":len(registry),
+                      "documents":len(state["records"]), "events":len(files["events.json"]["events"]),
+                      "sourcesOK":sum(s["ok"] for s in summary["sources"]),"sources":len(summary["sources"])}, ensure_ascii=False))
+    return summary
+
+
+def main():
+    cli = argparse.ArgumentParser(description=__doc__)
+    cli.add_argument("--state-dir", type=Path, default=ROOT/"state")
+    cli.add_argument("--output", type=Path, default=ROOT/"public/data/v1")
+    cli.add_argument("--registry", type=Path, default=ROOT/"config/games.json")
+    mode = cli.add_mutually_exclusive_group()
+    mode.add_argument("--validate-only", action="store_true")
+    mode.add_argument("--reparse", action="store_true")
+    args = cli.parse_args()
+    registry = json.loads(args.registry.read_text(encoding="utf-8"))
+    if args.validate_only:
+        files = {p.relative_to(args.output).as_posix(): json.loads(p.read_bytes()) for p in args.output.rglob("*.json")}
+        validate(files, registry)
+        print("Validated " + str(len(files)) + " consistent JSON endpoints")
+        return
+    if args.reparse:
+        reparse(registry, args.state_dir, args.output)
+        return
+    from .sources import collect_game
+    run(registry, args.state_dir, args.output, collect_game)
+
+
+if __name__ == "__main__":
+    main()

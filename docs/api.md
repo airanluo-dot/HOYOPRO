@@ -1,0 +1,75 @@
+# 静态数据接口 v1
+
+网站从项目站点根目录下的 `data/v1/` 获取公开 JSON。下面每个路径都相对于该目录，适用于 GitHub Pages 的仓库子路径。首页读取一个总览，详情页读取一个游戏的聚合文件。所有文件均可直接由 HTTP 客户端访问。
+
+| 逻辑接口（GET） | 静态文件 | 主要字段 |
+| --- | --- | --- |
+| /api/v1/overview | overview.json | games、featured、starting、ending、health |
+| /api/v1/games | games.json | games |
+| /api/v1/games/{id} | games/{id}/index.json | game、events、announcements、sources、resourceObservations |
+| /api/v1/games/{id}/banners | games/{id}/banners.json | events |
+| /api/v1/games/{id}/events | games/{id}/events.json | events |
+| /api/v1/games/{id}/schedule | games/{id}/schedule.json | events |
+| /api/v1/games/{id}/cycles | games/{id}/cycles.json | events |
+| /api/v1/games/{id}/announcements | games/{id}/announcements.json | announcements |
+| /api/v1/events | events.json | events |
+| /api/v1/status | status.json | overall、lastAttemptAt、lastVerifiedAt、lastChangedAt、staleAfterHours、sources、games |
+
+逻辑刷新操作通过有仓库权限的用户触发 GitHub Actions 的 `workflow_dispatch` 执行。访客可以重新获取已发布的 JSON。对静态路径提交 POST 不会触发新的采集任务。跨游戏事件的游戏、类型、状态、优先级和时间范围均在客户端筛选。
+
+## 快照与健康状态
+
+每个文件含整数 `schemaVersion=1`、字符串 `snapshotId`、带时区的 `generatedAt` 和可空的 `lastVerifiedAt`。一次发布内所有文件的快照编号相同。消费者组合多个端点时比较编号，出现差异时重新获取整组数据。1.x 允许增加可选字段，破坏性变更应使用新的版本目录。不存在的文件由静态主机返回 HTTP 404。网络失败、非法 JSON、不同快照须保留上次有效视图并提示状态。
+
+`generatedAt` 是生成快照的时间。`lastAttemptAt` 是最近的采集尝试。`lastChangedAt` 记录最近一次进入发布范围的上游证据发生增删或内容变更的时间，重复核实相同证据不会推进该字段。`lastVerifiedAt` 是相应范围最近一次成功核实来源的时间。离线重解析只更新生成时间。状态值为 `ok`、`partial`、`error`、`unconfigured`。判定依据是注册来源的最新一次检查，单项成功不代表整款游戏所有字段齐全。
+
+`sources[]` 提供 sourceId、gameId、sourceTier、url、checkedAt、lastSuccessAt、ok、count、lastGoodCount、consecutiveFailures、error、parserVersion、refreshIntervalMinutes。来源成功但返回空清单或条目数相对前次异常骤降时保留上次有效证据，并标明原因。上游公告移出索引时保留最后看到的时间。读取时须将浏览器时间与快照核实时间比较；发布停止后，旧 JSON 的状态字段不会自行改变。默认时效阈值为三小时。
+
+## 游戏、公告和事件
+
+游戏按注册顺序发布。id 为路由和外键，name 为游戏名，navOrder 从 1 开始。lifecycle 表示已核实的运营阶段。currentVersion、currentVersionName、versionSourceUrl 可为空。currentVersionStale 表示只能提供最后核实过的版本。supportedTypes 是已提取的类型，sourceIds 对应健康记录。正式渠道资源版本和预下载资源版本在 resourceObservations 中单列。
+
+公告含稳定 id、gameId、title、description、eventType、sourceUrl、sourceId、adapterId、sourceTier、publishedAt、lastVerifiedAt、updatedAt、firstDiscoveredAt、assets、revisionHistory。publishedAt 缺失时用 null，不从公告展示窗口补齐。description 和 sourceText 均为纯文本，渲染时必须转义。assets 是含 url 和 alt 的数组。
+
+| 事件字段 | 类型与含义 |
+| --- | --- |
+| eventId / gameId / eventType | 稳定字符串。事件包括 banner、activity、reward、code、web、version、maintenance、preload、livestream、cycle、shop、claim、test、launch、development |
+| title / description / sourceText | 官方标题或命名、文本摘要、关键原文依据；派生的维护和领取节点会在名称中说明含义 |
+| version / versionName | 可为空的字符串，只从版本公告或事件归属中提取 |
+| server / timezone | 服务范围与时区。国服时间按 Asia/Shanghai 解释；没有明确时间的海外演示不生成国服日程 |
+| startTime / endTime | 明确时刻的 ISO 8601 字符串（带偏移）或 null |
+| startDate / endDate | 日期精度的 YYYY-MM-DD 或 null。与同侧时刻互斥 |
+| startTimePrecision / endTimePrecision | minute、second、day、range、relative、unknown。整分钟可实时倒计时，原文精度仍为 minute |
+| startTimeConfidence / endTimeConfidence | official、official_rule、estimated、unverified、unknown。核心采集器不自动编造历史周期预估 |
+| timeRange / originalTimeText / estimationBasis | 可为空的原文范围、时间证据和推算依据 |
+| startCondition / startConditionMet | 可选。版本更新后等相对条件可在当前版本被独立核实时满足；不生成虚构的精确开始时刻 |
+| priority | 整数 0–3，数字越小越重要 |
+| status | upcoming、active、ended、unknown、conflict、cancelled、awaiting_confirmation |
+| sourceUrl / sourceId / adapterId | 原始官方链接、上游条目标识、来源适配器 |
+| additionalSources / revisionHistory / relatedEvents | 其他证据、修订记录与关联事件标识数组 |
+| publishedAt / updatedAt / firstDiscoveredAt / lastVerifiedAt | 公布时间可空，其余为带时区的核实和修改时间 |
+| assets / upCharacters / upEquipment | 官方素材对象数组，以及有明确说明的角色、武器或装备名数组 |
+| code / codes / reward | 可空兑换码、同条公告中的代码列表、可核实的奖励原文 |
+| parserVersion / isEstimated / isStale / reviewRequired | 解析器版本、预估标记、核实过期与待复核标记 |
+| expectedEndTime / endIsExpected / actualOpenConfirmed | 可选的维护预计结束时间、预计标记和实际开服确认 |
+
+事件仅公布季度或季节时保留原文。仅公布日期时当天具体时刻未知。采集器不会把公告上架、下架时间或文章发布时间当作活动起止。同日不同池按池名、物品和版本区分；同名复刻需要额外的版本或时间证据。多源时间冲突保留两边依据并退出重点展示。特殊维护按明确公布的开始和预计耗时生成预计维护结束，计时到点仍等待官方复核。
+
+## 本地验证与恢复
+
+在仓库根目录运行：
+
+```sh
+python3 -m unittest discover -s tests
+python3 -m collector.run
+python3 -m collector.run --validate-only
+python3 -m collector.run --reparse
+```
+
+默认状态保存在 `state/records.json.gz`。它包含原始正文、来源字段、正文哈希、解析结果、最近四次被替换的完整原文、最近二十条变更摘要和最后核实时间。内容哈希未变化时复用结构化解析结果；升级解析器后可用 `--reparse` 重算现有证据，原始核实时间予以保留。正常退出索引超过 180 天且已无未来节点的旧材料可自动清理。读取损坏的状态会终止，避免覆盖最后有效快照。可以通过 `--state-dir`、`--output`、`--registry` 指定恢复或离线测试路径。已配置 HTTP 验证缓存的来源使用 ETag 或 Last-Modified；没有验证器的公共清单需重新获取。
+
+每次发布先在临时目录构造整套 JSON 并校验游戏顺序、端点完整性、快照编号、事件唯一性和时间精度。正式发布使用 Actions 的并发限制及完整 Pages 产物。原始状态由数据分支持久化，网站只公开标准化数据文件。
+
+## 覆盖范围
+
+规则可解析已匹配模板的祈愿/跃迁/调频、活动、独立领取和商店截止、维护、预下载、直播码、测试和公测、版本正文中的周期玩法与明确更正。玩法发生变更后使用对应版本和新公告公布的轮次或规则。没有可验证依据时，保留公告及素材，展示待公布或待核实状态。同名但无法唯一关联的另发修订公告保留为独立证据。不同版本的全量图表、任意自由文本、历史穷举和所有未来模板都不能保证自动提取。有效兑换码、UP 名单、周期和当前版本只在有对应证据时提供。

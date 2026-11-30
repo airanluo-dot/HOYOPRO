@@ -1,0 +1,39 @@
+name: 测试与响应式视觉回归
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Validate source and snapshot contracts
+        run: |
+          python -m unittest discover -s tests -p 'test_*.py'
+          python -m collector.run --validate-only
+          node --test tests/*.test.mjs
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+      - name: Install browser test dependencies
+        run: |
+          npm install --global pnpm@11.25.0
+          pnpm install --frozen-lockfile --ignore-scripts
+          pnpm exec playwright install --with-deps chromium --only-shell
+          sudo apt-get install -y fonts-noto-cjk
+      - name: Check direct routes, interaction, and desktop and mobile screenshots
+        run: node tests/browser.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: responsive-screenshots
+          path: test-results/*.png
+          retention-days: 7

@@ -1,0 +1,35 @@
+[
+  {
+    "id": "in-game:21980",
+    "title": "「华黍由仪」祈愿：「驹隙隐泉·兹白(岩)」概率UP！",
+    "url": "https://hk4e-ann-api.mihoyo.com/common/hk4e_cn/announcement/api/getAnnContent?game=hk4e&game_biz=hk4e_cn&lang=zh-cn&bundle_id=hk4e_cn&platform=pc&region=cn_gf01&level=60&channel_id=1#:~:text=%E3%80%8C%E5%8D%8E%E9%BB%8D%E7%94%B1%E4%BB%AA%E3%80%8D%E7%A5%88%E6%84%BF%EF%BC%9A%E3%80%8C%E9%A9%B9%E9%9A%99%E9%9A%90%E6%B3%89%C2%B7%E5%85%B9%E7%99%BD%28%E5%B2%A9%29%E3%80%8D%E6%A6%82%E7%8E%87UP%EF%BC%81",
+    "sourceId": "in-game",
+    "gameId": "genshin",
+    "sourceTier": "P0",
+    "publishedAt": null,
+    "text": "祈愿时间\n概率提升角色（5星）\n概率提升角色（4星）\n2026/11/24 18:00\n~\n2026/12/15 14:59\n「驹隙隐泉·兹白(岩)」\n「魇夜燃芯·叶洛亚(岩)」\n「妙械咣咣铛·爱诺(水)」\n「掩月天权·凝光(岩)」\n●活动期间，限定5星角色「驹隙隐泉·兹白(岩)」的祈愿获取概率将大幅提升！",
+    "images": []
+  },
+  {
+    "id": "miyoushe:78463670",
+    "title": "4.6版本更新说明",
+    "url": "https://www.miyoushe.com/sr/article/78463670",
+    "sourceId": "miyoushe",
+    "gameId": "starrail",
+    "sourceTier": "P1",
+    "publishedAt": "2026-09-28T07:00:11+08:00",
+    "text": "●混沌回忆•物竞天择\n2026/11/02 04:00 - 2026/12/14 03:59",
+    "images": []
+  },
+  {
+    "id": "in-game:1376",
+    "title": "3.4版本「长日终尽」预下载开启&更新通知",
+    "url": "https://announcement-api.mihoyo.com/common/nap_cn/announcement/api/getAnnContent?game=nap&game_biz=nap_cn&lang=zh-cn&bundle_id=nap_cn&platform=pc&region=prod_gf_cn&level=60&channel_id=1#:~:text=3.4%E7%89%88%E6%9C%AC%E3%80%8C%E9%95%BF%E6%97%A5%E7%BB%88%E5%B0%BD%E3%80%8D%E9%A2%84%E4%B8%8B%E8%BD%BD%E5%BC%80%E5%90%AF%26%E6%9B%B4%E6%96%B0%E9%80%9A%E7%9F%A5",
+    "sourceId": "in-game",
+    "gameId": "zzz",
+    "sourceTier": "P0",
+    "publishedAt": null,
+    "text": "【预下载时间】\n2026/11/30 12:00 ~ 2026/12/02 05:50",
+    "images": []
+  }
+]
