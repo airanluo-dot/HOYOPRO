@@ -2,8 +2,8 @@ name: 采集官方进度并发布 Pages
 on:
   workflow_dispatch:
   schedule:
-    # Beijing is UTC+8: its quarter hours fall on the same UTC minutes.
-    - cron: '0,15,30,45 * * * *'
+    # Beijing is UTC+8, so UTC even hours are also Beijing even hours.
+    - cron: '0 */2 * * *'
   push:
     branches: [main]
 permissions: {}
