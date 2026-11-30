@@ -18,7 +18,7 @@ def gh_json(*args):
 def main():
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument('--owner', required=True, help='Expected GitHub login, verified before writes')
-    cli.add_argument('--name', default='mihoyo-game-progress')
+    cli.add_argument('--name', default='HOYOPRO')
     cli.add_argument('--provision-only', action='store_true', help='Set up repository, board and tracked tasks without pushing the checkout')
     args = cli.parse_args()
     root = Path(__file__).resolve().parents[1]
@@ -53,9 +53,9 @@ def main():
     if str(gh_json('api',f'repos/{repo}')['id']) != str(progress['repositoryId']):
         raise SystemExit('Repository identity changed; stopping.')
     if 'project' not in progress:
-        title = '米哈游游戏进度'; titles = {b['title'] for b in boards}; suffix = 1
+        title = 'HOYOPRO'; titles = {b['title'] for b in boards}; suffix = 1
         while title in titles:
-            suffix += 1; title = f'米哈游游戏进度 {suffix}'
+            suffix += 1; title = f'HOYOPRO {suffix}'
         board = gh_json('project','create','--owner',args.owner,'--title',title,'--format','json')
         progress.update(project=board['number'],projectUrl=board.get('url') or f'https://github.com/users/{args.owner}/projects/{board["number"]}');save()
     number = str(progress['project'])
@@ -82,7 +82,7 @@ def main():
         print(json.dumps(progress,ensure_ascii=False,indent=2)); return
     if subprocess.run(['git','rev-parse','--verify','HEAD'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL).returncode:
         out('git','add','--','.')
-        out('git','-c','user.name=Hoyo Progress','-c','user.email=hoyo-progress@users.noreply.github.com','commit','-m','Build official game progress site and hourly publication')
+        out('git','-c','user.name=HOYOPRO','-c','user.email=hoyopro@users.noreply.github.com','commit','-m','Build official game progress site and hourly publication')
     if out('git','status','--porcelain'):
         raise SystemExit('Commit the intended local changes before publishing.')
     out('git','-c','credential.helper=','-c','credential.helper=!gh auth git-credential','push','--set-upstream','origin','main')

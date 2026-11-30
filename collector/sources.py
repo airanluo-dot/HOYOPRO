@@ -131,7 +131,7 @@ def read(url, headers=None, method="GET"):
     """Use validators when upstream supplies them; a network failure never becomes a cache hit."""
     if not safe_url(url, ALLOWED):
         raise ValueError("来源域名未注册")
-    hdr = {"User-Agent": "HoyoProgress/1.0 (public game schedule reader)",
+    hdr = {"User-Agent": "HOYOPRO/1.0 (public game schedule reader)",
            "Accept": "application/json, application/atom+xml, text/html;q=0.8"}
     hdr.update(headers or {})
     cache = _disk_cache(method + url + json.dumps(headers or {}, sort_keys=True))

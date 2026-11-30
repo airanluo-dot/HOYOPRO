@@ -6,6 +6,8 @@ import { TYPES, STATES, DAY, epoch, formatStamp, beijingDay, endpoint, timeLabel
 
 const $ = id => document.getElementById(id);
 const main = $('main'), panel = $('panel');
+const siteTitle = 'HOYOPRO · 米哈游游戏进度';
+const loadingBrand = '<img class="boot-brand" src="./brand/hoyopro-wordmark-original.svg" alt="HOYOPRO" width="830" height="148">';
 const selected = new URLSearchParams(location.search).get('game');
 const data = { overview: null, detail: null, assets: {}, eventImages: {}, status: null, workflowUrl: '', partialAgenda: false };
 const ui = { schedule: 'ending', gameFilter: '', more: new Set(), dialog: null };
@@ -155,7 +157,7 @@ async function load(refresh = false) {
     });
     if (refresh) toast(partialAgenda ? '已获取首页摘要，完整日程暂时无法读取。' : '已获取最新发布的数据' + (overview.health === 'partial' ? '，部分来源待恢复。' : '。'));
   } catch {
-    if (!data.overview) main.innerHTML = '<section class="boot"><h1>暂时无法读取进度</h1><p>请检查网络连接后重新获取数据。</p><button class="button primary" data-refresh>重新获取数据</button></section>';
+    if (!data.overview) main.innerHTML = '<section class="boot">' + loadingBrand + '<h1>暂时无法读取进度</h1><p>请检查网络连接后重新获取数据。</p><button class="button primary" data-refresh>重新获取数据</button></section>';
     else if (refresh) toast('获取失败，保留上次读取的数据。');
   } finally {
     loading = false; lastChecked = Date.now();
@@ -328,7 +330,7 @@ function announcementRow(a) {
 }
 function detailsPage() {
   const detail = data.detail;
-  if (!gameById.has(selected) || !detail) return '<section class="boot"><h1>找不到这款游戏</h1><a class="button primary" href="./">返回首页</a></section>';
+  if (!gameById.has(selected) || !detail) return '<section class="boot">' + loadingBrand + '<h1>找不到这款游戏</h1><a class="button primary" href="./">返回首页</a></section>';
   const g = { ...gameById.get(selected), ...detail.game }, events = items(detail.events);
   const ongoing = events.filter(e => !['ended','cancelled'].includes(timeState(e,now())));
   const scheduleGroups = schedule(ongoing,now());
@@ -359,7 +361,7 @@ function detailsPage() {
 function footer() {
   const overview = data.overview;
   const freshness = isStale(overview.lastVerifiedAt,now()) ? ' · 数据可能过期' : '';
-  return '<div class="wrap"><div class="footer-head"><a href="./" class="footer-brand"><img src="./mark.svg" alt="" width="22" height="22">米哈游游戏进度</a><a class="text-link" href="#main">回到顶部' + icon('up') + '</a></div>' +
+  return '<div class="wrap"><div class="footer-head"><a href="./" class="footer-brand" aria-label="HOYOPRO · 米哈游游戏进度首页"><img src="./brand/hoyopro-wordmark-original.svg" alt="" width="830" height="148"><span>米哈游游戏进度</span></a><a class="text-link" href="#main">回到顶部' + icon('up') + '</a></div>' +
     '<div class="footer-data"><p>最近成功核实（北京时间）<br><strong>' + esc(formatStamp(overview.lastVerifiedAt)) + esc(freshness) + '</strong></p>' +
     '<div class="footer-actions"><button type="button" class="secondary-action" data-refresh>' + icon('reload') + '获取最新已发布数据</button><button type="button" class="text-link" data-status>数据来源与状态' + icon('right') + '</button></div></div>' +
     '<p class="legal">本网站由玩家制作，依据游戏官方公开资料汇总。游戏名称、图像及相关商标归各权利人所有。</p></div>';
@@ -409,7 +411,7 @@ function mountSectionHeadings() {
 }
 function render() {
   renderNav();
-  document.title = selected && gameById.has(selected) ? gameById.get(selected).name + ' · 米哈游游戏进度' : '米哈游游戏进度';
+  document.title = selected && gameById.has(selected) ? gameById.get(selected).name + ' · ' + siteTitle : siteTitle;
   const focus = describeFocus();
   const scroll = window.scrollY;
   const anchor = document.elementFromPoint(innerWidth * .5,Math.min(innerHeight - 5,135))?.closest('section[id]');

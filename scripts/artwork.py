@@ -22,7 +22,7 @@ def fetch(url, limit):
     addr = urlparse(url)
     if addr.scheme != 'https' or addr.hostname not in HOSTS:
         raise ValueError('unexpected artwork host')
-    with urlopen(Request(url, headers={'User-Agent':'HoyoProgress/1.0'}), timeout=20) as response:
+    with urlopen(Request(url, headers={'User-Agent':'HOYOPRO/1.0'}), timeout=20) as response:
         if urlparse(response.url).hostname not in HOSTS:
             raise ValueError('unexpected redirect')
         data = response.read(limit + 1)

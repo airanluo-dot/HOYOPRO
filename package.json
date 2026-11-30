@@ -1,5 +1,5 @@
 {
-  "name": "mihoyo-game-progress",
+  "name": "hoyopro",
   "private": true,
   "scripts": {
     "test": "node --test tests/*.test.mjs",

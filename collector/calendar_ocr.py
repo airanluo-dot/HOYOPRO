@@ -35,7 +35,7 @@ def read_image(url):
     from PIL import Image
     if not valid_image_url(url):
         raise ValueError('unknown image host')
-    with build_opener(MediaRedirect()).open(Request(url, headers={'User-Agent':'HoyoProgress/1.0'}), timeout=12) as response:
+    with build_opener(MediaRedirect()).open(Request(url, headers={'User-Agent':'HOYOPRO/1.0'}), timeout=12) as response:
         data = response.read(12_000_001)
     if len(data) > 12_000_000:
         raise ValueError('image too large')
