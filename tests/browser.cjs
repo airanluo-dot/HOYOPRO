@@ -8,7 +8,7 @@ const path = require('node:path');
 const http = require('node:http');
 const root = path.resolve(__dirname, '../public');
 const prefix = '/project/';
-const mime = {'.html':'text/html','.css':'text/css','.mjs':'text/javascript','.js':'text/javascript','.webp':'image/webp','.json':'application/json','.svg':'image/svg+xml'};
+const mime = {'.html':'text/html','.css':'text/css','.mjs':'text/javascript','.js':'text/javascript','.webp':'image/webp','.mp4':'video/mp4','.json':'application/json','.svg':'image/svg+xml'};
 const server = http.createServer(async (req, res) => {
   const u = new URL(req.url, 'http://localhost');
   if (!u.pathname.startsWith(prefix)) { res.writeHead(404).end(); return; }
@@ -32,7 +32,11 @@ async function visual(page, base, reference) {
   await page.route('**/overview.json', r => r.fulfill({json:sample}));
   await page.route('**/data/v1/events.json', r => r.fulfill({json:{schemaVersion:1,snapshotId:'visual-test',events:[]}}));
   const fixture = await fs.readFile(path.join(__dirname,'visual','art.webp'));
-  await page.route(/\/assets\/[^/]+\.webp$/, r => r.fulfill({body:fixture, contentType:'image/webp'}));
+  const theme={seed:'#6487af',background:'#bcdaff',foreground:'#14202f',link:'#294e72',dark:false};
+  const fixedAssets=Object.fromEntries(sample.games.map(g=>[g.id,{src:'assets/visual.webp',small:'assets/visual.webp',theme,hasText:false}]));
+  await page.route('**/assets/games.json',r=>r.fulfill({json:fixedAssets}));
+  await page.route('**/assets/events.json',r=>r.fulfill({json:{}}));
+  await page.route(/\/assets\/[^/?]+\.webp(?:\?v=[a-f0-9]+)?$/, r => r.fulfill({body:fixture, contentType:'image/webp'}));
   await page.goto(base); await page.locator('#hero-title').waitFor();
   for (const size of [viewport[0], viewport[2]]) {
     await page.setViewportSize(size); await page.locator('.hero-img').evaluate(el => el.decode());
@@ -104,6 +108,8 @@ async function main() {
     await page.unroute('**/overview.json');
     assert.deepEqual(errors,[]);
     await require('./workflow-status.cjs')(browser,base);
+    await require('./motion.cjs')(browser,base);
+    await require('./art-fill.cjs')(browser,base);
     const sourceDetail=JSON.parse(await fs.readFile(path.join(root,'data/v1/games/genshin/index.json'),'utf8'));
     await page.route('**/data/v1/games/genshin/index.json',r=>r.fulfill({json:{...sourceDetail,snapshotId:'old-release'}}));
     await page.route('**/data/releases/*/games/genshin/index.json',r=>r.fulfill({json:sourceDetail}));

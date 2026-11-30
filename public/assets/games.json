@@ -4,69 +4,164 @@
     "original": "https://launcher-webstatic.mihoyo.com/launcher-public/2026/10/26/92a99b0d88182fd97689c8c81dbec67e_8179057238173878114.webp",
     "small": "assets/genshin-small.webp",
     "source": "https://ys.mihoyo.com/",
-    "src": "assets/genshin.webp"
+    "src": "assets/genshin.webp",
+    "theme": {
+      "background": "#bcdaff",
+      "dark": false,
+      "foreground": "#14202f",
+      "link": "#294e72",
+      "seed": "#6487af"
+    },
+    "themeAlgorithm": "mcu-celebi-score-hct-v1",
+    "themeArtworkSha256": "2d60150fb76fa9828d3f38658c57cf50ea7427c1808e8f219ccd1b9db3b4249e"
   },
   "ggz": {
     "hasText": false,
     "original": "https://static-event.benghuai.com/new_mihoyo_homepage/images/download/cg/origin/2024-03-05.jpg",
     "small": "assets/ggz-small.webp",
     "source": "https://www.benghuai.com/",
-    "src": "assets/ggz.webp"
+    "src": "assets/ggz.webp",
+    "theme": {
+      "background": "#cedd75",
+      "dark": false,
+      "foreground": "#1e210b",
+      "link": "#475000",
+      "seed": "#b8c661"
+    },
+    "themeAlgorithm": "mcu-celebi-score-hct-v1",
+    "themeArtworkSha256": "622dcafb2f1ad0d01a25ee6c86224917a7e175615e71da78e7475ab7ce0befcb"
   },
   "honkai3": {
     "hasText": false,
     "original": "https://launcher-webstatic.mihoyo.com/launcher-public/2026/11/19/1f7885396430c82dc2b66daca9130ea8_5009499945213282984.webp",
     "small": "assets/honkai3-small.webp",
     "source": "https://bh3.mihoyo.com/",
-    "src": "assets/honkai3.webp"
+    "src": "assets/honkai3.webp",
+    "theme": {
+      "background": "#1630b1",
+      "dark": true,
+      "foreground": "#f7f5ff",
+      "link": "#c9cfff",
+      "seed": "#223dcb"
+    },
+    "themeAlgorithm": "mcu-celebi-score-hct-v1",
+    "themeArtworkSha256": "1f531c3b2f028b800c96f062c600e1a73adb0c06ac2aecaa201d2eed4c71cf71"
   },
   "nexus": {
     "hasText": true,
     "original": "https://launcher-webstatic.mihoyo.com/launcher-public/2026/11/04/aafc6028c4211dcb9890608b26469d25_7296885075160660886.webp",
     "small": "assets/nexus-small.webp",
     "source": "https://hna.mihoyo.com/",
-    "src": "assets/nexus.webp"
+    "src": "assets/nexus.webp",
+    "theme": {
+      "background": "#d8d6ff",
+      "dark": false,
+      "foreground": "#1e1e30",
+      "link": "#413f9d",
+      "seed": "#6261c1"
+    },
+    "themeAlgorithm": "mcu-celebi-score-hct-v1",
+    "themeArtworkSha256": "8eac13a7e0e04ee15cf05faa2e9f85a83123147e555b76d2624f9f020e8eaad0"
   },
   "origin": {
     "hasText": true,
     "original": "https://i.ytimg.com/vi/-Po_n2PrOT4/maxresdefault.jpg",
     "small": "assets/origin-small.webp",
     "source": "https://www.youtube.com/watch?v=-Po_n2PrOT4",
-    "src": "assets/origin.webp"
+    "src": "assets/origin.webp",
+    "theme": {
+      "background": "#492c0c",
+      "dark": true,
+      "foreground": "#fff4ee",
+      "link": "#fac89d",
+      "seed": "#6e4b29"
+    },
+    "themeAlgorithm": "mcu-celebi-score-hct-v1",
+    "themeArtworkSha256": "46b673038c10d0f55a371636c9f4134c883fd3c8f48c37290e04022bfe2a40d6"
   },
   "petit": {
     "hasText": true,
     "original": "https://launcher-webstatic.mihoyo.com/launcher-public/2026/10/28/5e24614b9a86a2d44152d74b34c5ffc6_4173629394120064665.webp",
     "small": "assets/petit-small.webp",
     "source": "https://planet.mihoyo.com/",
-    "src": "assets/petit.webp"
+    "src": "assets/petit.webp",
+    "theme": {
+      "background": "#b9d7ff",
+      "dark": false,
+      "foreground": "#14202f",
+      "link": "#004d86",
+      "seed": "#1f619d"
+    },
+    "themeAlgorithm": "mcu-celebi-score-hct-v1",
+    "themeArtworkSha256": "066f1ca81afc3fb6590559934c7277325ab644e9e10540d55676dd79db695f93"
   },
   "starrail": {
     "hasText": false,
     "original": "https://launcher-webstatic.mihoyo.com/launcher-public/2026/11/06/ce3ebbe8a36cd9d322f90b5e0d27d4c4_4237664407428768550.webp",
     "small": "assets/starrail-small.webp",
     "source": "https://sr.mihoyo.com/",
-    "src": "assets/starrail.webp"
+    "src": "assets/starrail.webp",
+    "theme": {
+      "background": "#ffc3bf",
+      "dark": false,
+      "foreground": "#311918",
+      "link": "#911f23",
+      "seed": "#db2030"
+    },
+    "themeAlgorithm": "mcu-celebi-score-hct-v1",
+    "themeArtworkSha256": "36c5c060c5d86588af15aa50f2efa19f6594d0e36fc6e4a3dd48931c36144533"
   },
   "tears": {
     "hasText": false,
+    "motion": {
+      "original": "https://webstatic.mihoyo.com/upload/op-public/2020/06/23/2a4e0b4597b488da86772b385ba9aa62_8761126201432260190.mp4",
+      "source": "https://wd.mihoyo.com/",
+      "src": "assets/tears-568a7ebccb23.mp4"
+    },
     "original": "https://uploadstatic.mihoyo.com/contentweb/20200423/2020042314184977055.jpg",
     "small": "assets/tears-small.webp",
     "source": "https://wd.mihoyo.com/",
-    "src": "assets/tears.webp"
+    "src": "assets/tears.webp",
+    "theme": {
+      "background": "#0033a4",
+      "dark": true,
+      "foreground": "#f7f5ff",
+      "link": "#c6d0ff",
+      "seed": "#597bf3"
+    },
+    "themeAlgorithm": "mcu-celebi-score-hct-v1",
+    "themeArtworkSha256": "7e7d17f2fbf9e3f2c85f39729cff0058cd9e7362b51b69b8eccd775ab744f04d"
   },
   "varsapura": {
     "hasText": true,
     "original": "https://i.ytimg.com/vi/4NccLyRQQZY/maxresdefault.jpg",
     "small": "assets/varsapura-small.webp",
     "source": "https://www.youtube.com/watch?v=4NccLyRQQZY",
-    "src": "assets/varsapura.webp"
+    "src": "assets/varsapura.webp",
+    "theme": {
+      "background": "#0f3c49",
+      "dark": true,
+      "foreground": "#ebf9ff",
+      "link": "#afd8e8",
+      "seed": "#535a5d"
+    },
+    "themeAlgorithm": "mcu-celebi-score-hct-v1",
+    "themeArtworkSha256": "9d043526f7ec42ab70c39e5cdee95e13613edefcc23bbc9f2862d85bdb90105b"
   },
   "zzz": {
     "hasText": false,
     "original": "https://launcher-webstatic.mihoyo.com/launcher-public/2026/10/15/bca19f05a213ae991b0e45a8e83b391a_4777448468433556029.webp",
     "small": "assets/zzz-small.webp",
     "source": "https://zzz.mihoyo.com/",
-    "src": "assets/zzz.webp"
+    "src": "assets/zzz.webp",
+    "theme": {
+      "background": "#2e4961",
+      "dark": true,
+      "foreground": "#f2f7ff",
+      "link": "#b9d5f1",
+      "seed": "#4b657d"
+    },
+    "themeAlgorithm": "mcu-celebi-score-hct-v1",
+    "themeArtworkSha256": "78d3bef9693e0215b25ace69453858cfc037b3fa98a3e5eefe86fc5d579f1d03"
   }
 }

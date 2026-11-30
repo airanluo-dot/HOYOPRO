@@ -1,0 +1,113 @@
+"""Whole-poster quantization, actual build entry points and cache identity."""
+import hashlib
+import importlib.util
+import io
+import json
+import os
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from PIL import Image
+from material_color_utilities import Hct, get_contrast_ratio
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]/"scripts"))
+import artwork
+from palette import ALGORITHM, extract_theme, refresh_manifest, themed
+
+spec = importlib.util.spec_from_file_location("event_artwork", Path(artwork.__file__).with_name("event-artwork.py"))
+event_artwork = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(event_artwork)
+
+
+def poster(color):
+    image = Image.new("RGB", (540, 320), color)
+    image.paste("#333333", (0,0,540,16))
+    return image
+
+
+def angular_distance(a,b):
+    delta = abs(a-b) % 360
+    return min(delta, 360-delta)
+
+
+class Monet(unittest.TestCase):
+    def test_identical_edges_distinct_interior_hues(self):
+        themes=[]
+        for color in ("#f4a3b6","#90d69c","#93c9ee"):
+            theme=extract_theme(poster(color)); themes.append(theme)
+            self.assertFalse(theme["dark"])
+            self.assertLess(angular_distance(Hct(theme["seed"]).hue,Hct(color).hue),15)
+            self.assertLess(angular_distance(Hct(theme["background"]).hue,Hct(color).hue),20)
+            self.assertGreater(Hct(theme["background"]).chroma,15)
+        self.assertEqual(len({t["background"] for t in themes}),3)
+
+    def test_colored_inks_work_on_light_and_dark_surfaces(self):
+        for color, dark in (("#f6ba72",False),("#c0df97",False),("#221539",True),("#0d3e35",True)):
+            with self.subTest(color=color):
+                result=extract_theme(poster(color))
+                self.assertIs(result["dark"],dark)
+                self.assertGreaterEqual(get_contrast_ratio(result["foreground"],result["background"]),7)
+                self.assertGreaterEqual(get_contrast_ratio(result["link"],result["background"]),4.5)
+                for role in ("foreground","link","background","seed"):
+                    self.assertRegex(result[role],r"^#[0-9a-f]{6}$")
+
+    def test_transparent_and_achromatic_art(self):
+        image=Image.new("RGBA",(320,200),(255,0,0,0))
+        with self.assertRaises(ValueError): extract_theme(image)
+        image.paste((96,96,96,255),(90,60,250,140))
+        theme=extract_theme(image)
+        self.assertLess(Hct(theme["background"]).chroma,3)
+        self.assertEqual(theme["seed"][1:3],theme["seed"][3:5])
+
+    def test_verify_exact_image_even_when_url_and_filename_do_not_change(self):
+        with tempfile.TemporaryDirectory() as folder:
+            file=Path(folder)/"poster.webp"; poster("#f5a3b1").save(file,lossless=True)
+            entry=themed({"src":"assets/poster.webp","original":"https://example.invalid/poster","hasText":True},file)
+            self.assertEqual(entry["themeAlgorithm"],ALGORITHM)
+            self.assertEqual(entry["themeArtworkSha256"],hashlib.sha256(file.read_bytes()).hexdigest())
+            with patch("palette.extract_theme",side_effect=AssertionError("unchanged poster must stay cached")):
+                self.assertEqual(themed(entry,file),entry)
+            poster("#98d994").save(file,lossless=True)
+            other=themed(entry,file)
+            self.assertNotEqual(entry["theme"],other["theme"])
+            self.assertNotEqual(entry["themeArtworkSha256"],other["themeArtworkSha256"])
+
+    def test_game_manifest_backfills_retained_art_without_downloading_assets(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out=Path(tmp)
+            game="tears";url="https://uploadstatic.mihoyo.com/cover.webp"
+            image=poster("#94caee"); image.save(out/"tears.webp"); image.save(out/"tears-small.webp")
+            (out/"games.json").write_text(json.dumps({game:{"src":"assets/tears.webp",
+                "small":"assets/tears-small.webp","original":url,"source":"https://wd.mihoyo.com/"}}))
+            with patch.object(artwork,"official_art",return_value=({},{})), patch.object(artwork,"fetch",side_effect=AssertionError):
+                artwork.update(out)
+            row=json.loads((out/"games.json").read_text())[game]
+            self.assertEqual(row["themeArtworkSha256"],hashlib.sha256((out/"tears.webp").read_bytes()).hexdigest())
+            self.assertIn("background",row["theme"])
+
+    def test_event_manifest_backfills_cached_art_and_drops_legacy_edge_color(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            previous_dir=Path.cwd()
+            try:
+                os.chdir(tmp)
+                root=Path("public/assets");root.mkdir(parents=True)
+                data=Path("public/data/v1");data.mkdir(parents=True)
+                url="https://upload-bbs.miyoushe.com/example/game.png"
+                source="https://www.miyoushe.com/ys/article/1"
+                data.joinpath("overview.json").write_text(json.dumps({"featured":[{"sourceUrl":source,"assets":[{"url":url}]}]}))
+                stem="event-"+hashlib.sha256(url.encode()).hexdigest()[:16]
+                image=poster("#ffba77")
+                for suffix in ("","-small"):
+                    image.save(root/(stem+suffix+".webp"))
+                root.joinpath("events.json").write_text(json.dumps({url:{"src":"assets/"+stem+".webp",
+                    "small":"assets/"+stem+"-small.webp","source":source,"hasText":True,"backdrop":"#333333"}}))
+                with patch.object(event_artwork,"read_image",side_effect=AssertionError):
+                    event_artwork.run()
+                result=json.loads(root.joinpath("events.json").read_text())[url]
+                self.assertIn("theme",result); self.assertNotIn("backdrop",result)
+                self.assertNotEqual(result["theme"]["background"],"#333333")
+            finally:
+                os.chdir(previous_dir)

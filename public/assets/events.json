@@ -1,9 +1,17 @@
 {
   "https://upload-bbs.miyoushe.com/upload/2026/10/29/378227988/3ba3bd715a1ab9d5a5cb8e5f3ce6ccb4_1007301024370057948.jpg": {
-    "src": "assets/event-bb800c8006c7ae9b.webp",
+    "hasText": true,
     "small": "assets/event-bb800c8006c7ae9b-small.webp",
     "source": "https://www.miyoushe.com/planet/article/79206196",
-    "hasText": true,
-    "backdrop": "#ab835c"
+    "src": "assets/event-bb800c8006c7ae9b.webp",
+    "theme": {
+      "background": "#ffce9c",
+      "dark": false,
+      "foreground": "#2d1c08",
+      "link": "#6e4100",
+      "seed": "#f29d30"
+    },
+    "themeAlgorithm": "mcu-celebi-score-hct-v1",
+    "themeArtworkSha256": "7d88950a1ea54e81f574eb9739d146c7b95eeb13d64adc5b1fc4807c228b0707"
   }
 }

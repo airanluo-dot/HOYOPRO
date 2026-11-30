@@ -26,7 +26,7 @@ python3 scripts/check-publication.py
 
 采集器仅使用标准库。它核对米游社发布账号、游戏内公告、官网 CMS、启动器和官方视频频道，按来源隔离故障，保留原文、内容哈希、历史修订和最后一次核实时间。无法确定时刻的公测日期只显示到日。维护预计完成时间、启动器资源版本和公告展示期分别保留各自含义。
 
-图片更新任务使用 Python 3.12 和 Pillow。运行 `python3 -m pip install -r requirements-art.txt` 后，依次运行 `python3 scripts/artwork.py`、`python3 scripts/event-artwork.py` 和 `python3 -m collector.calendar_ocr`。游戏图与事件图均保留原始来源。日程长图使用两次识别提取一致的日期片段，未能与明确事件建立对应关系的片段保留在 `calendar-images.json` 的待核实清单中。Linux 使用 Tesseract 的中文简体和英语识别模型，macOS 支持可选的 PyObjC Vision 框架。生产网页无需 AI 密钥。
+图片更新任务使用 Python 3.12、Pillow 和 Material Color Utilities。任务从整张官方海报提取 Monet 主题，在发布前确定背景、文字和链接的颜色。运行 `python3 -m pip install -r requirements-art.txt` 后，依次运行 `python3 scripts/artwork.py`、`python3 scripts/event-artwork.py` 和 `python3 -m collector.calendar_ocr`。游戏图与事件图均保留原始来源。日程长图使用两次识别提取一致的日期片段，未能与明确事件建立对应关系的片段保留在 `calendar-images.json` 的待核实清单中。Linux 使用 Tesseract 的中文简体和英语识别模型，macOS 支持可选的 PyObjC Vision 框架。生产网页无需 AI 密钥。
 
 ## GitHub 部署
 
@@ -39,17 +39,19 @@ python3 scripts/check-publication.py
 ## 测试与实现说明
 
 ```sh
+python3 -m pip install -r requirements-art.txt
 python3 -m unittest discover -s tests -p 'test_*.py'
 node --test tests/*.test.mjs
 pnpm install --frozen-lockfile
 pnpm exec playwright install chromium --only-shell
-node tests/browser.cjs
+pnpm test:browser
 ```
 
 浏览器测试把网站放在仓库子路径下访问，覆盖十个详情直达链接、刷新、全站日程、来源弹窗和四种视口宽度。桌面和手机视觉基线使用隔离数据与固定图片。实际截图存于 `test-results/`，线上测试运行结束后可从 Actions 下载。
 
 - [官方来源、请求参数与限制](docs/sources.md)
 - [接口、状态与数据精度](docs/api.md)
-- [设计系统和版式核验](docs/design.md)
+- [设计系统、整图取色与版式核验](docs/design.md)
+- [Apple 中美站公开源码采集范围](docs/apple-source.md) · [交互与动效实测](docs/apple-motion.md)
 - [GitHub Pages 自定义工作流](https://docs.github.com/en/pages/getting-started-with-github-pages/using-custom-workflows-with-github-pages)
 - [GitHub 定时与手动触发事件](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows)

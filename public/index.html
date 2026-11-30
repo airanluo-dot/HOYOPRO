@@ -8,15 +8,19 @@
   <title>米哈游游戏进度</title>
   <link rel="icon" href="./mark.svg" type="image/svg+xml">
   <link rel="stylesheet" href="./style.css">
+  <link rel="stylesheet" href="./navigation.css">
+  <link rel="stylesheet" href="./inline-media.css">
   <script type="module" src="./app.js"></script>
 </head>
 <body>
   <a class="skip" href="#main">跳至主要内容</a>
   <header class="global"><div class="global-inner">
     <a href="./" class="home" aria-label="米哈游游戏进度首页" title="米哈游游戏进度"><img src="./mark.svg" alt="" width="26" height="26"><span>游戏进度</span></a>
+    <button id="nav-back" type="button" class="nav-back" aria-label="返回游戏菜单"><svg width="16" height="20" viewBox="0 0 16 20" aria-hidden="true"><path d="m11 3-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
     <nav id="global-nav" aria-label="游戏导航"></nav>
     <button class="menu-button" type="button" aria-expanded="false" aria-controls="global-nav" id="menu"><span class="sr">游戏菜单</span><span class="menu-strokes" aria-hidden="true"></span></button>
-  </div></header>
+  </div><div id="nav-flyout" role="region" aria-label="游戏分区"><div id="nav-flyout-content"></div></div></header>
+  <div id="nav-curtain" class="nav-curtain" aria-hidden="true"></div>
   <main id="main" tabindex="-1"><div class="boot"><h1>米哈游游戏进度</h1><p>正在读取已发布数据…</p><noscript>请启用 JavaScript 以查看最新进度与倒计时。</noscript></div></main>
   <footer id="footer"></footer>
   <p role="status" id="notice" class="notice" hidden></p>
