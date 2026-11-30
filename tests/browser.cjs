@@ -90,7 +90,25 @@ async function main() {
     await page.locator('[data-status]').click(); await page.locator('#panel .source-list').waitFor(); await page.keyboard.press('Escape');
     const first=page.locator('[data-event]').first(); if(await first.count()) { await first.click(); await page.locator('#panel[open]').waitFor(); assert.ok(await page.locator('#panel a[href^="https://"]').count()>0); await page.keyboard.press('Escape'); }
     await page.locator('[data-refresh]').click(); await page.waitForFunction(()=>document.querySelector('#notice')?.textContent.includes('已发布') || document.querySelector('#notice')?.textContent.includes('最新发布'));
+    // A returning visitor may still have pre-release preferences in this origin.
+    const before = await page.locator('#games .game-tile h3').allTextContents();
+    await page.evaluate(()=>localStorage.setItem('hoyo-progress:pins:v1','["zzz"]'));
+    await page.reload({waitUntil:'domcontentloaded'}); await page.locator('#hero-title').waitFor();
+    assert.deepEqual(await page.locator('#games .game-tile h3').allTextContents(),before);
+    assert.equal(before.length,10);
+    // A failed refresh preserves the already displayed release and reports the failure.
+    const hero = await page.locator('#hero-title').textContent();
+    await page.route('**/overview.json', r=>r.abort('internetdisconnected'));
+    await page.locator('[data-refresh]').click(); await page.locator('#notice').filter({hasText:'获取失败'}).waitFor();
+    assert.equal(await page.locator('#hero-title').textContent(),hero);
+    await page.unroute('**/overview.json');
     assert.deepEqual(errors,[]);
+    await require('./workflow-status.cjs')(browser,base);
+    const sourceDetail=JSON.parse(await fs.readFile(path.join(root,'data/v1/games/genshin/index.json'),'utf8'));
+    await page.route('**/data/v1/games/genshin/index.json',r=>r.fulfill({json:{...sourceDetail,snapshotId:'old-release'}}));
+    await page.route('**/data/releases/*/games/genshin/index.json',r=>r.fulfill({json:sourceDetail}));
+    await page.goto(base+'?game=genshin'); await page.locator('#hero-title').waitFor();
+    assert.equal(await page.locator('#hero-title').textContent(),links[0][0]);
     await visual(page,base,process.argv.includes('--update-visual'));
     console.log('Passed 10 direct game routes, 4 screen sizes, reload, common editorial homepage, navigation, calendar, source dialog, refresh, and desktop/mobile visual baselines.');
   } finally { await browser.close(); }

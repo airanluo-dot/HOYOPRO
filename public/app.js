@@ -78,6 +78,11 @@ async function readJson(path, refresh = false, calibrate = false) {
   return res.json();
 }
 function sameSnapshot(a,b) { return a?.snapshotId && b?.snapshotId && a.snapshotId === b.snapshotId; }
+async function archivedShard(overview, stablePath) {
+  if (!/^[a-f0-9]{24}$/.test(overview?.snapshotId) || !stablePath.startsWith('./data/v1/')) return null;
+  const path = stablePath.replace('./data/v1/', './data/releases/' + overview.snapshotId + '/');
+  return readJson(path).catch(() => null);
+}
 async function load(refresh = false) {
   if (loading) return;
   loading = true;
@@ -96,7 +101,8 @@ async function load(refresh = false) {
     const known = selected && overview.games.some(g => g.id === selected);
     if ((known && !sameSnapshot(overview,detail)) || (!selected && !sameSnapshot(overview,catalogue))) {
       const shardURL = selected ? detailURL : './data/v1/events.json';
-      const pair = await Promise.all([readJson('./data/v1/overview.json',true),readJson(shardURL,true).catch(() => null)]);
+      const archived = await archivedShard(overview,shardURL);
+      const pair = sameSnapshot(overview,archived) ? [overview,archived] : await Promise.all([readJson('./data/v1/overview.json',true),readJson(shardURL,true).catch(() => null)]);
       if (sameSnapshot(...pair)) {
         overview = pair[0];
         if (selected) detail = pair[1]; else catalogue = pair[1];
@@ -348,9 +354,37 @@ function setDialog(type,title,body,refresh=false) {
   panel.setAttribute('aria-labelledby','panel-title');
   if (!refresh && !panel.open) panel.showModal();
 }
+const scheduleUnknown = '未能核实调度状态';
+let workflowCheck = null;
+function workflowEndpoint(link) {
+  if (typeof link !== 'string') return '';
+  const match = /^https:\/\/github\.com\/([A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?)\/([A-Za-z0-9_.-]{1,100})\/actions\/workflows\/([A-Za-z0-9][A-Za-z0-9_.-]{0,110}\.ya?ml)$/.exec(link);
+  if (!match || match[0] !== link || ['.','..'].includes(match[2])) return '';
+  return 'https://api.github.com/repos/' + match.slice(1,3).join('/') + '/actions/workflows/' + match[3];
+}
+function checkWorkflow(url) {
+  if (workflowCheck?.url === url && Date.now() < workflowCheck.expiresAt) return workflowCheck.promise;
+  const promise = (async () => {
+    try {
+      const response = await fetch(url, {
+        headers:{ Accept:'application/vnd.github+json' }, credentials:'omit', redirect:'error',
+        referrerPolicy:'no-referrer', cache:'no-store', signal:AbortSignal.timeout(5000)
+      });
+      if (!response.ok) return scheduleUnknown;
+      const {state} = await response.json();
+      if (state === 'active') return '已启用';
+      if (typeof state === 'string' && state.startsWith('disabled_')) return '已停用';
+    } catch { /* An unavailable public API has no bearing on the published snapshot. */ }
+    return scheduleUnknown;
+  })();
+  workflowCheck = {url,promise,expiresAt:Date.now()+300000};
+  return promise;
+}
 async function openStatus(refresh=false) {
   const gameId = selected && gameById.has(selected) ? selected : '';
   const token = ui.dialog = {type:'status'};
+  const workflowApi = workflowEndpoint(data.workflowUrl);
+  let workflowState = workflowApi ? '正在检查…' : scheduleUnknown;
   function paint(status) {
     const sources = status ? items(status.sources).filter(s => !gameId || s.gameId === gameId) : gameId ? gameSources() : [];
     const sourceNames = {'in-game':'游戏内公告', miyoushe:'米游社官方资讯', website:'游戏官网公告', launcher:'启动器资源', miyolive:'前瞻直播兑换码', youtube:'官方视频频道'};
@@ -366,15 +400,24 @@ async function openStatus(refresh=false) {
       ['最近尝试',status?.lastAttemptAt], ['最近成功核实',status?.lastVerifiedAt || data.overview.lastVerifiedAt],
       ['最近有效变化',status?.lastChangedAt || status?.lastChangeAt || status?.lastDataChangeAt]
     ];
-    setDialog('status','数据来源与状态','<p class="dialog-note">以下时间均为北京时间。刷新页面会读取最近发布的数据快照。</p><dl class="facts">' +
-      times.map(([k,v]) => '<div><dt>' + k + '</dt><dd>' + esc(v ? formatStamp(v) : '暂无记录') + '</dd></div>').join('') + '</dl>' +
+    const verifiedAt = status?.lastVerifiedAt || data.overview.lastVerifiedAt;
+    const freshness = !verifiedAt ? '尚无成功核实记录' : isStale(verifiedAt,now(),status?.staleAfterHours || 3) ? '数据可能过期' : '在核实有效期内';
+    setDialog('status','数据来源与状态','<p class="dialog-note">以下时间均为北京时间。工作流状态由 GitHub 提供，数据时效按最近成功核实时间计算。</p><dl class="facts">' +
+      times.map(([k,v]) => '<div><dt>' + k + '</dt><dd>' + esc(v ? formatStamp(v) : '暂无记录') + '</dd></div>').join('') +
+      '<div><dt>采集工作流</dt><dd id="workflow-state" aria-live="polite">' + workflowState + '</dd></div>' +
+      '<div><dt>数据时效</dt><dd>' + freshness + '</dd></div></dl>' +
       (records ? '<h3>官方来源</h3><ul class="source-list">' + records + '</ul>' : '<p class="muted">' + (status ? '暂无来源状态记录。' : '正在读取来源状态…') + '</p>') +
-      (data.workflowUrl ? external(data.workflowUrl,'前往 GitHub Actions 发起采集') : '<p class="dialog-note">仓库维护者可在 GitHub Actions 工作流中发起重新采集。</p>'),refresh);
+      (workflowApi ? external(data.workflowUrl,'前往 GitHub Actions 发起采集') : '<p class="dialog-note">仓库维护者可在 GitHub Actions 工作流中发起重新采集。</p>'),refresh);
   }
   paint(data.status);
+  if (workflowApi) checkWorkflow(workflowApi).then(result => {
+    workflowState = result;
+    if (ui.dialog === token) $('workflow-state')?.replaceChildren(result);
+  });
   if (!data.status) {
     try {
-      const latest = await readJson('./data/v1/status.json');
+      let latest = await readJson('./data/v1/status.json');
+      if (!sameSnapshot(data.overview,latest)) latest = await archivedShard(data.overview,'./data/v1/status.json');
       if (!sameSnapshot(data.overview,latest)) throw new Error('snapshot changed');
       data.status = latest;
       if (ui.dialog === token) paint(latest);

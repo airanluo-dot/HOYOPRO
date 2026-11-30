@@ -13,6 +13,7 @@ import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
 from datetime import datetime, timedelta, timezone
+from email.utils import parsedate_to_datetime
 from html.parser import HTMLParser
 from pathlib import Path
 
@@ -27,6 +28,71 @@ IMAGE_DOMAINS = ("mihoyo.com", "miyoushe.com", "hoyoverse.com", "benghuai.com", 
 LOG = logging.getLogger(__name__)
 _limiter = threading.Lock()
 _next_call = {}
+
+_retry_deadlines = {}
+
+
+class HostCooldown(Exception):
+    def __init__(self, host, deadline, status):
+        super().__init__("遵守上游 Retry-After，延后采集")
+        self.host = host
+        self.deadline = deadline
+        self.status = status
+
+
+def retry_after_deadline(value, now):
+    if not isinstance(value, str) or not value.strip():
+        return None
+    token = value.strip()
+    if re.fullmatch(r"[0-9]+", token):
+        # A server may intentionally request a very long hold. Keep the maximum
+        # representable deadline rather than silently shortening it to one polling interval.
+        digits = token.lstrip("0") or "0"
+        if len(digits) > 12:
+            return datetime.max.replace(tzinfo=timezone.utc)
+        try:
+            return now + timedelta(seconds=int(digits))
+        except OverflowError:
+            return datetime.max.replace(tzinfo=timezone.utc)
+    try:
+        date = parsedate_to_datetime(token)
+        if date.tzinfo is None:
+            date = date.replace(tzinfo=timezone.utc)  # HTTP asctime form is GMT.
+        return max(now, date.astimezone(timezone.utc))
+    except (TypeError, ValueError, OverflowError):
+        return None
+
+
+def _remember_deadline(host, until, status):
+    with _limiter:
+        old = _retry_deadlines.get(host)
+        if old is None or old[0] < until:
+            _retry_deadlines[host] = (until, status)
+        return _retry_deadlines[host][0]
+
+
+def set_retry_deadlines(deadlines):
+    """Seed persisted host -> aware ISO deadline pairs before starting collection workers."""
+    now = datetime.now(timezone.utc)
+    for host, raw in deadlines.items():
+        if host not in ALLOWED or not isinstance(raw, str):
+            continue
+        try:
+            value = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+            if value.tzinfo is not None and value > now:
+                _remember_deadline(host, value.astimezone(timezone.utc), None)
+        except (OverflowError, ValueError):
+            continue
+
+
+def _check_deadline(host):
+    with _limiter:
+        current = _retry_deadlines.get(host)
+        if current:
+            until, status = current
+            if until > datetime.now(timezone.utc):
+                raise HostCooldown(host, until, status)
+            del _retry_deadlines[host]
 
 
 def url_at(url, **params):
@@ -48,6 +114,7 @@ class _OfficialRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         if not safe_url(newurl, ALLOWED):
             raise ValueError("官方来源重定向超出允许范围")
+        _check_deadline(urllib.parse.urlsplit(newurl).hostname)
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
@@ -78,10 +145,12 @@ def read(url, headers=None, method="GET"):
     opener = urllib.request.build_opener(_OfficialRedirect())
     host = urllib.parse.urlparse(url).hostname
     for attempt in range(2):
+        _check_deadline(host)
         with _limiter:
             slot = max(time.monotonic(), _next_call.get(host, 0))
             _next_call[host] = slot + 0.16
         time.sleep(max(0, slot - time.monotonic()))
+        _check_deadline(host)  # Another worker may have received a limit while this request was queued.
         try:
             request = urllib.request.Request(url, headers=hdr, method=method)
             with opener.open(request, timeout=12) as res:
@@ -100,9 +169,19 @@ def read(url, headers=None, method="GET"):
             return value
         except urllib.error.HTTPError as exc:
             if exc.code == 304 and "body" in old:
+                exc.close()
                 return old["body"]
+            retry = exc.headers.get("Retry-After") if exc.headers is not None else None
+            if retry is not None:
+                target = exc.filename
+                until = retry_after_deadline(retry, datetime.now(timezone.utc))
+                if until is not None and safe_url(target, ALLOWED):
+                    upstream = urllib.parse.urlsplit(target).hostname
+                    exc.retry_until = _remember_deadline(upstream, until, exc.code)
+                raise
             if exc.code not in (502, 503, 504) or attempt:
                 raise
+            exc.close()
         except (TimeoutError, urllib.error.URLError):
             if attempt:
                 raise
@@ -588,6 +667,18 @@ def collect_game(game):
             result = local_sections(game, list({row["id"]: row for row in result}.values()))
             documents.extend(result)
             status.update(ok=True, count=len(result))
+        except HostCooldown as exc:
+            status.update(error=str(exc), retryHost=exc.host, retryAfterUntil=exc.deadline.isoformat())
+            if exc.status is not None:
+                status["httpStatus"] = exc.status
+        except urllib.error.HTTPError as exc:
+            status.update(error="HTTP %d" % exc.code, httpStatus=exc.code)
+            if safe_url(exc.filename, ALLOWED):
+                status["retryHost"] = urllib.parse.urlsplit(exc.filename).hostname
+                if exc.__dict__.get("retry_until") is not None:
+                    status["retryAfterUntil"] = exc.retry_until.isoformat()
+            if exc.fp is not None:
+                exc.close()
         except (ValueError, TypeError, AttributeError, KeyError, OSError, http.client.HTTPException, ET.ParseError) as exc:
             status["error"] = "%s: %s" % (type(exc).__name__, str(exc)[:200])
             LOG.warning("%s / %s: %s", game["id"], src["id"], status["error"])

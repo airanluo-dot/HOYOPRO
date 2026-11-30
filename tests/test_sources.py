@@ -1,3 +1,4 @@
+import io
 import json
 import unittest
 from pathlib import Path
@@ -92,3 +93,70 @@ class OfficialSourcesTest(unittest.TestCase):
         self.assertEqual(parent["id"],"publisher:one")
         self.assertEqual(banner["metadata"]["upCharacters"],["夏彦生日SSR【样例卡】"])
         self.assertNotIn("12月2日",banner["metadata"]["timeScopeText"])
+
+
+class HTTPBackoffTest(unittest.TestCase):
+    def setUp(self):
+        for mapping in (sources._retry_deadlines, sources._next_call):
+            context = patch.dict(mapping, {}, clear=True)
+            context.start()
+            self.addCleanup(context.stop)
+        env = patch.dict(sources.os.environ, {"HOYO_HTTP_CACHE": ""})
+        env.start()
+        self.addCleanup(env.stop)
+
+    def test_http_date_and_delta_deadline(self):
+        now = sources.datetime(2030, 1, 1, tzinfo=sources.timezone.utc)
+        self.assertEqual(sources.retry_after_deadline("300", now), now + sources.timedelta(minutes=5))
+        self.assertEqual(sources.retry_after_deadline("Tue, 01 Jan 2030 00:05:00 GMT", now),
+                         now + sources.timedelta(minutes=5))
+        self.assertEqual(sources.retry_after_deadline("Sat, 06 Nov 1994 08:49:37 GMT", now), now)
+        self.assertIsNone(sources.retry_after_deadline("unavailable", now))
+
+    def test_throttled_source_short_circuits_other_adapters_on_same_host(self):
+        from email.message import Message
+        host = "api-takumi-static.mihoyo.com"
+        url = "https://" + host + "/site"
+        hdr = Message()
+        hdr["retry-after"] = "3600"
+        exc = sources.urllib.error.HTTPError(url, 503, "Service unavailable", hdr, io.BytesIO())
+        game = {"id":"sample","lifecycle":"已公开","sources":[
+            {"id":"website1","tier":"P2","type":"cms","channel":1,"url":url},
+            {"id":"website2","tier":"P2","type":"cms","channel":2,"url":url}]}
+        start = sources.datetime.now(sources.timezone.utc)
+        with patch.object(sources.urllib.request, "build_opener") as opener:
+            opener.return_value.open.side_effect = exc
+            _, statuses = sources.collect_game(game)
+            self.assertEqual(opener.return_value.open.call_count, 1)
+        first, following = statuses
+        self.assertEqual((first["ok"],first["httpStatus"],first["retryHost"]),(False,503,host))
+        self.assertEqual(first["retryAfterUntil"],following["retryAfterUntil"])
+        self.assertGreaterEqual(sources.datetime.fromisoformat(first["retryAfterUntil"]),
+                                start + sources.timedelta(hours=1))
+        self.assertEqual(following["httpStatus"],503)
+
+    def test_seed_blocks_redirects_and_does_not_invent_http_response(self):
+        host = "www.youtube.com"
+        deadline = (sources.datetime.now(sources.timezone.utc) + sources.timedelta(minutes=10)).isoformat()
+        sources.set_retry_deadlines({host:deadline,"unregistered.invalid":deadline,
+                                     "wd.mihoyo.com":"not-a-date"})
+        self.assertEqual(list(sources._retry_deadlines),[host])
+        url = "https://" + host + "/feed"
+        with self.assertRaises(sources.HostCooldown):
+            sources._OfficialRedirect().redirect_request(None,None,302,"",{},url)
+        with patch.object(sources.urllib.request,"build_opener") as opener:
+            _, reports = sources.collect_game({"id":"sample","lifecycle":"已公开","sources":[
+                {"id":"channel","tier":"P3","type":"youtube","url":url}]})
+            opener.return_value.open.assert_not_called()
+        self.assertEqual(reports[0]["retryAfterUntil"],deadline)
+        self.assertNotIn("httpStatus",reports[0])
+
+    def test_429_without_header_and_malformed_explicit_retry_after_are_never_retried(self):
+        url = "https://wd.mihoyo.com/sample"
+        for code, headers in [(429,{}), (503,{"Retry-After":"tomorrow"})]:
+            with self.subTest(code=code), patch.object(sources.urllib.request,"build_opener") as opener:
+                opener.return_value.open.side_effect = sources.urllib.error.HTTPError(url,code,"busy",headers,io.BytesIO())
+                with self.assertRaises(sources.urllib.error.HTTPError):
+                    sources.read(url)
+                self.assertEqual(opener.return_value.open.call_count,1)
+                self.assertFalse(sources._retry_deadlines)

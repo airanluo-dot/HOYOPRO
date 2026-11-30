@@ -29,10 +29,18 @@ case "$operation" in
       touch "$store/$marker" "$store/.git-prior-hoyo-oid"
     fi
     ;;
-  save)
+  save|save-state)
     test -f "$store/$marker"
     prior=$(cat "$store/.git-prior-hoyo-oid")
-    for name in state public/assets public/data; do
+    paths=(state public/assets public/data)
+    if [[ "$operation" == save-state ]]; then
+      # Preserve the last published payload; persist only retry deadlines and failure counters.
+      paths=(state)
+      if [[ -z "$prior" ]]; then
+        git archive HEAD public/data public/assets | tar -x -C "$store"
+      fi
+    fi
+    for name in "${paths[@]}"; do
       mkdir -p "$store/$name"
       rsync -a --delete "$name/" "$store/$name/"
     done

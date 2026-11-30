@@ -15,6 +15,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from .polling import CADENCE, plan, retry_deadlines
 from .templates import observed_version
 from .parser import (PARSER_VERSION, PRIORITY, TZ, instant, parse_document,
                      safe_url, short, stable, status, valid_day)
@@ -53,6 +54,8 @@ def ingest(state, game, documents, reports, now):
         if doc.get("gameId") == game["id"]:
             by_source[doc.get("sourceId")].append(doc)
     extra_hosts = tuple(filter(None, (urlsplit(game.get("officialUrl") or "").hostname,)))
+    verified_sources = set()
+    configs = {s["id"]: s for s in game.get("sources", [])}
     for report in reports:
         source_id = report["sourceId"]
         key = game["id"] + "/" + source_id
@@ -61,6 +64,12 @@ def ingest(state, game, documents, reports, now):
         rows = by_source[source_id]
         ok = bool(report.get("ok")) and (bool(rows) or bool(report.get("allowEmpty") and report.get("emptyReason")))
         error = report.get("error")
+        config = configs.get(source_id, {})
+        if ok and config.get("type") == "livestream" and "miyoushe" not in verified_sources:
+            ok, error = False, "本轮未获得通过校验的官方账号资料，保留上次直播记录"
+        # Origin checks may finish earlier than slower games awaited by the coordinator.
+        observed = instant(report.get("checkedAt"))
+        checked = observed.astimezone(timezone.utc).isoformat(timespec="seconds") if observed and observed <= instant(now) else now
         if report.get("ok") and not rows and not ok:
             error = "来源返回空结果，保留已核实数据"
         if ok:
@@ -70,6 +79,7 @@ def ingest(state, game, documents, reports, now):
             if bad or (not report.get("allowEmpty") and previous_count >= 12 and len(rows) < previous_count * 0.35):
                 ok, error = False, "返回字段不完整或条目数骤降，保留已核实数据"
         if ok:
+            verified_sources.add(source_id)
             for doc in rows:
                 uid = stable(game["id"], source_id, doc["id"])
                 if uid in seen:
@@ -79,34 +89,33 @@ def ingest(state, game, documents, reports, now):
                 digest = hashlib.sha256(canonical(doc)).hexdigest()
                 changed = digest != old.get("hash")
                 if changed or old.get("parserVersion") != PARSER_VERSION:
-                    notice, events = parse_document(doc, now, extra_hosts)
+                    notice, events = parse_document(doc, checked, extra_hosts)
                     revisions = old.get("revisions", [])
                     archive = old.get("archive", [])
                     if changed and old:
-                        revisions = (revisions + [{"changedAt": now, "previousHash": old["hash"], "hash": digest,
+                        revisions = (revisions + [{"changedAt": checked, "previousHash": old["hash"], "hash": digest,
                                                  "previousTitle": old["raw"]["title"]}])[-20:]
-                        archive = (archive + [{"hash": old["hash"], "replacedAt": now, "raw": old["raw"]}])[-MAX_ARCHIVE:]
-                    first = old.get("firstDiscoveredAt", now)
-                    updated = now if changed else old.get("updatedAt", now)
+                        archive = (archive + [{"hash": old["hash"], "replacedAt": checked, "raw": old["raw"]}])[-MAX_ARCHIVE:]
+                    first = old.get("firstDiscoveredAt", checked)
+                    updated = checked if changed else old.get("updatedAt", checked)
                     for entry in ([notice] if notice else []) + events:
                         entry.update(firstDiscoveredAt=first, updatedAt=updated, revisionHistory=revisions)
                     state["records"][uid] = {"raw": doc, "hash": digest, "firstDiscoveredAt": first, "updatedAt": updated,
                                             "revisions": revisions, "archive": archive, "parserVersion": PARSER_VERSION,
                                             "announcement": notice, "events": events}
-                state["records"][uid]["lastVerifiedAt"] = now
+                state["records"][uid]["lastVerifiedAt"] = checked
         state["sources"][key] = {
             **report, "sourceId": source_id, "gameId": game["id"], "ok": ok, "count": len(seen) if ok else 0,
-            "checkedAt": now, "lastSuccessAt": now if ok else prior.get("lastSuccessAt"),
+            "checkedAt": checked, "lastSuccessAt": checked if ok else prior.get("lastSuccessAt"),
             "lastGoodCount": len(seen) if ok else prior.get("lastGoodCount", 0),
             "error": None if ok else short(error or "来源暂不可用", 240),
             "consecutiveFailures": 0 if ok else prior.get("consecutiveFailures", 0) + 1,
-            "parserVersion": PARSER_VERSION, "refreshIntervalMinutes": 60}
+            "parserVersion": PARSER_VERSION, "refreshIntervalMinutes": CADENCE.get(config.get("tier"), 60)}
     # A listing page can drop a live event. Preserve it and its verification time.
     # Keep past records bounded after an extended absence, except future deadlines.
     oldest = instant(now) - timedelta(days=RETAIN_DAYS)
     for key, row in list(state["records"].items()):
-        source_key = game["id"] + "/" + row["raw"]["sourceId"]
-        if not state["sources"].get(source_key, {}).get("ok"):
+        if row["raw"]["sourceId"] not in verified_sources:
             continue
         if row["raw"]["gameId"] != game["id"] or instant(row["lastVerifiedAt"]) >= oldest:
             continue
@@ -420,17 +429,33 @@ def reparse(registry, state_dir, output):
     save_bytes(path, gzip.compress(canonical(state), compresslevel=6, mtime=0))
 
 
-def run(registry, state_dir, output, collect):
+def run(registry, state_dir, output, collect, adaptive=False):
     save_path = state_dir/"records.json.gz"
     state = read_state(save_path)
+    started = datetime.now(timezone.utc)
+    limits = retry_deadlines(state["sources"].values(), started)
+    if limits:
+        from .sources import set_retry_deadlines
+        set_retry_deadlines({host: until.isoformat() for host, until in limits.items()})
+    # Use merged, corrected events, including source-health verdicts, for acceleration.
+    previous = materialize(registry, state, started.isoformat(timespec="seconds")) if adaptive and state["records"] else None
+    events = previous["events.json"]["events"] if previous else []
+    selected = plan(registry, state, events, started, adaptive)
+    if not selected:
+        # Restoring into an empty destination can still require a complete offline artifact.
+        if not (output/"overview.json").is_file():
+            restored = previous or materialize(registry, state, started.isoformat(timespec="seconds"))
+            validate(restored, registry)
+            publish(restored, output)
+        print(json.dumps({"attemptedSources": 0, "status": "skipped", "reason": "no sources due"}))
+        return None
     with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
-        submitted = [(g,pool.submit(collect,g)) for g in registry]
+        submitted = [(g,pool.submit(collect,g)) for g in selected]
         for game,future in submitted:
             try:
                 documents, reports = future.result()
             except Exception as exc:
-                old_sources = [r["sourceId"] for r in state["sources"].values() if r["gameId"] == game["id"]]
-                source_ids = old_sources or [s["id"] for s in game.get("sources", [])] or ["adapter"]
+                source_ids = [s["id"] for s in game["sources"]]
                 documents, reports = [], [{"sourceId": k, "gameId": game["id"],"ok":False,"error":type(exc).__name__} for k in source_ids]
             ingest(state, game, documents, reports, datetime.now(timezone.utc).isoformat(timespec="seconds"))
     now = datetime.now(timezone.utc).isoformat(timespec="seconds")
@@ -454,6 +479,8 @@ def main():
     mode = cli.add_mutually_exclusive_group()
     mode.add_argument("--validate-only", action="store_true")
     mode.add_argument("--reparse", action="store_true")
+    mode.add_argument("--adaptive", action="store_true", help="poll due sources on scheduled runs")
+    mode.add_argument("--manual", action="store_true", help="request all sources outside official rate limits (default)")
     args = cli.parse_args()
     registry = json.loads(args.registry.read_text(encoding="utf-8"))
     if args.validate_only:
@@ -465,7 +492,11 @@ def main():
         reparse(registry, args.state_dir, args.output)
         return
     from .sources import collect_game
-    run(registry, args.state_dir, args.output, collect_game)
+    result = run(registry, args.state_dir, args.output, collect_game, adaptive=args.adaptive)
+    github_output = os.environ.get("GITHUB_OUTPUT")
+    if github_output:
+        with open(github_output, "a", encoding="utf-8") as output:
+            output.write("collected=" + ("true" if result is not None else "false") + "\n")
 
 
 if __name__ == "__main__":
