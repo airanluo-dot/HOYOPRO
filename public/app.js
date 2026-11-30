@@ -156,19 +156,13 @@ function hero(g,feature,detail=false,secondary=false) {
   const image = art && sourceImg(art,eventImage ? feature.title : g.name + '官方视觉图','hero-img',!secondary);
   const label = secondary ? 'secondary-title' : 'hero-title';
   const tag = secondary ? 'h2' : 'h1';
-  const entry = Object.values(data.eventImages).find(a => a.src === art) || data.assets[g.id] || {};
-  const backdrop = isPoster && /^#[a-f0-9]{6}$/i.test(entry.backdrop) ? entry.backdrop : '';
-  const dark = backdrop && luminance(backdrop) < .175;
   return '<section class="hero ' + (art ? 'with-art' : 'text-hero') + (isPoster ? ' poster-hero' : '') + (detail ? ' detail-hero' : '') +
-    (secondary ? ' secondary-feature' : '') + (dark ? ' dark-stage' : '') + '" data-game-art="' + esc(g.id) + '"' + (backdrop ? ' style="--poster-bg:' + backdrop + '"' : '') + ' aria-labelledby="' + label + '">' +
+    (secondary ? ' secondary-feature' : '') + '" data-game-art="' + esc(g.id) + '" aria-labelledby="' + label + '">' +
     (art ? '<figure class="hero-media">' + image + (separateArt ? '<figcaption>图为' + esc(g.name) + '官方主视觉</figcaption>' : '') + '</figure>' : '') +
     '<div class="hero-copy"><' + tag + ' id="' + label + '">' + esc(heading) + '</' + tag + '><p>' + summaryEl + '</p>' +
     (timing ? '<div class="feature-time">' + timing + '</div>' : '') + ctas + '</div></section>';
 }
-function luminance(hex) {
-  const rgb = [1,3,5].map(i => parseInt(hex.slice(i,i+2),16)/255).map(v => v<=.04045 ? v/12.92 : ((v+.055)/1.055)**2.4);
-  return rgb[0]*.2126 + rgb[1]*.7152 + rgb[2]*.0722;
-}
+
 function statusLabel(g) {
   if (!g?.lastVerifiedAt) return '来源待核实';
   if (isStale(g.lastVerifiedAt,now()) || g.health === 'error') return '数据可能过期';
@@ -359,8 +353,15 @@ async function openStatus(refresh=false) {
   const token = ui.dialog = {type:'status'};
   function paint(status) {
     const sources = status ? items(status.sources).filter(s => !gameId || s.gameId === gameId) : gameId ? gameSources() : [];
-    const records = sources.map(s => '<li><div><strong>' + esc(s.name || s.label || s.sourceId) + '</strong><span class="meta">' + esc(gameById.get(s.gameId)?.name || '') + '</span></div><span class="source-check">' +
-      esc(s.ok === true ? '检查成功' : s.ok === false ? '检查未通过' : '待核实') + '<small>' + esc(formatStamp(s.lastSuccessAt)) + '</small></span></li>').join('');
+    const sourceNames = {'in-game':'游戏内公告', miyoushe:'米游社官方资讯', website:'游戏官网公告', launcher:'启动器资源', miyolive:'前瞻直播兑换码', youtube:'官方视频频道'};
+    const records = sources.map(s => {
+      const label = s.name || s.label || sourceNames[s.sourceId] || s.sourceId;
+      const reason = (s.error || s.emptyReason || '').replace(/^(?:ValueError|TimeoutError|RuntimeError):\s*/, '');
+      const verified = s.lastSuccessAt ? formatStamp(s.lastSuccessAt) : '尚无成功记录';
+      return '<li><div><strong>' + esc(label) + '</strong><span class="meta">' + esc(gameById.get(s.gameId)?.name || '') + '</span>' +
+        (reason ? '<span class="source-reason">' + esc(reason) + '</span>' : '') + '</div><span class="source-check">' +
+        esc(s.ok === true ? '检查成功' : s.ok === false ? '待核实' : '尚未检查') + '<small>' + esc(verified) + '</small></span></li>';
+    }).join('');
     const times = [
       ['最近尝试',status?.lastAttemptAt], ['最近成功核实',status?.lastVerifiedAt || data.overview.lastVerifiedAt],
       ['最近有效变化',status?.lastChangedAt || status?.lastChangeAt || status?.lastDataChangeAt]
@@ -444,6 +445,12 @@ document.addEventListener('click',e => {
 });
 document.addEventListener('change',e => { if (e.target.id === 'game-filter') { ui.gameFilter=e.target.value; updateSchedule(); } });
 panel.addEventListener('close',() => { ui.dialog = null; });
+document.addEventListener('load',e => {
+  const image = e.target;
+  if (image instanceof HTMLImageElement && image.matches('.poster-hero .hero-img') && image.naturalHeight) {
+    image.closest('.poster-hero').classList.toggle('wide-poster',image.naturalWidth / image.naturalHeight >= 1.7);
+  }
+},true);
 document.addEventListener('error',e => {
   const el = e.target;
   if (!(el instanceof HTMLImageElement) || !el.matches('.hero-img,.tile-img,.dialog-img')) return;
@@ -454,11 +461,11 @@ document.addEventListener('error',e => {
     const g = gameById.get(host.dataset.gameArt);
     const fallback = gameArt(g);
     if (fallback && fallback !== src) {
-      host.classList.add('poster-hero'); host.classList.remove('dark-stage'); host.style.removeProperty('--poster-bg');
+      host.classList.add('poster-hero'); host.classList.remove('wide-poster');
       el.parentElement.innerHTML = sourceImg(fallback,g.name + '官方主视觉','hero-img',!host.classList.contains('secondary-feature')) + '<figcaption>图为' + esc(g.name) + '官方主视觉</figcaption>';
     } else {
-      host.classList.remove('with-art','poster-hero','dark-stage');
-      host.style.removeProperty('--poster-bg'); host.classList.add('text-hero');
+      host.classList.remove('with-art','poster-hero','wide-poster');
+      host.classList.add('text-hero');
       el.parentElement.remove();
     }
   }

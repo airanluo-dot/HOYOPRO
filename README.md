@@ -2,6 +2,8 @@
 
 一个面向玩家的中文日程网站。首页根据已核实的公开进度自动选取全宽重点内容，以固定顺序展示十款游戏，并汇总即将开始和结束的事项。每条重要记录都可以打开官方证据。游戏详情可通过 `?game=genshin` 一类链接直接访问。
 
+[访问网站](https://airanluo-dot.github.io/mihoyo-game-progress/) · [开发看板](https://github.com/users/airanluo-dot/projects/1) · [采集和发布时间记录](https://github.com/airanluo-dot/mihoyo-game-progress/actions/workflows/collect.yml)
+
 ## 本地查看
 
 需要 Python 3.9 或更高版本。从仓库根目录启动静态服务器后打开 `http://127.0.0.1:8732/`。
