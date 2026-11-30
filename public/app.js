@@ -15,6 +15,7 @@ let loading = false, clockOffset = 0, boundary = Infinity, ticker = null, lastCh
 let manualRequest = false;
 let partialSeed = false, publishedStatus = null, pendingList = false;
 let nextPublishedEnd = Infinity;
+let publishedEndsChanged = false;
 let listFrame = 0;
 let releaseGallery = () => {};
 let sectionObserver = null;
@@ -191,12 +192,12 @@ async function load(refresh = false) {
     const first = !data.overview;
     const partialAgenda = !selected && !catalogue;
     const hadSeed = partialSeed, requestedFilter = pendingList;
-    const changed = first || !sameSnapshot(data.overview,overview) || data.partialAgenda !== partialAgenda ||
+    const changed = first || (hadSeed && publishedEndsChanged) || !sameSnapshot(data.overview,overview) || data.partialAgenda !== partialAgenda ||
       JSON.stringify(data.eventImages) !== JSON.stringify(eventImages) || JSON.stringify(data.assets) !== JSON.stringify(assets);
     Object.assign(data,{ overview,detail,assets,eventImages,workflowUrl:deploy.workflowUrl || '',partialAgenda });
     if (changed) data.status = null;
     if (!sameSnapshot(overview,publishedStatus)) publishedStatus = null;
-    partialSeed = false; pendingList = false;
+    partialSeed = false; publishedEndsChanged = false; pendingList = false;
     indexRecords(overview,detail,catalogue);
     const snapshotTime = epoch(overview.generatedAt);
     const clockChanged = hadSeed && Number.isFinite(snapshotTime) &&
@@ -493,6 +494,7 @@ function reconcilePublishedEnds(t,mountReplacement=true) {
           const time=node.querySelector('.timing');
           const record=eventById.get(node.dataset.eventId || node.querySelector('[data-event]')?.dataset.event);
           if (time && time.dataset.ssrBoundary!=='start' && (!record || timeState(record,t)!=='upcoming')) {
+            if (time.textContent!=='今天截止，具体时刻尚未核实') publishedEndsChanged=true;
             time.textContent='今天截止，具体时刻尚未核实';
           }
         }
@@ -503,6 +505,7 @@ function reconcilePublishedEnds(t,mountReplacement=true) {
       if (node.hasAttribute('data-open-unconfirmed') && node.matches('li') &&
           (scope.closest('#other') || (scope.closest('#schedule') && ui.schedule==='unknown'))) {
         node.querySelector('.entry-time')?.replaceChildren('预计维护时段已过，实际开服待官方确认。');
+        publishedEndsChanged=true;
         node.removeAttribute('data-published-end');
         continue;
       }
@@ -536,6 +539,7 @@ function reconcilePublishedEnds(t,mountReplacement=true) {
   }
   if (ui.dialog?.type==='event' && changedIds.has(ui.dialog.id)) openEvent(ui.dialog.id,true);
   if (!expired.length) return;
+  publishedEndsChanged=true;
 
   // Keep the scroll layer inside content that will survive. A browser can otherwise retain
   // a position past the document bottom when a long group expires during background sleep.
