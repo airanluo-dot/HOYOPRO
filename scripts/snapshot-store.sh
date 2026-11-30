@@ -14,8 +14,9 @@ case "$operation" in
       test -f "$store/$marker" || { echo 'Unrecognized data branch. Stopping.' >&2; exit 1; }
       for name in state public/assets public/data; do
         mkdir -p "$name"
-        rsync -a --delete "$store/$name/" "$name/"
+        rsync -a --checksum --delete "$store/$name/" "$name/"
       done
+      python3 scripts/restore-game-art.py
       git -C "$store" rev-parse HEAD > "$store/.git-prior-hoyo-oid"
     else
       result=$?
@@ -42,7 +43,7 @@ case "$operation" in
     fi
     for name in "${paths[@]}"; do
       mkdir -p "$store/$name"
-      rsync -a --delete "$name/" "$store/$name/"
+      rsync -a --checksum --delete "$name/" "$store/$name/"
     done
     git -C "$store" add -f -- "$marker" state public/assets public/data
     tree=$(git -C "$store" write-tree)

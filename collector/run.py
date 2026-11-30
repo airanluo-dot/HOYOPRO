@@ -16,6 +16,8 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from .polling import CADENCE, plan, retry_deadlines
+from .editorial import bind_event_art
+from .banner_windows import reconcile_banners
 from .templates import observed_version
 from .parser import (PARSER_VERSION, PRIORITY, TZ, instant, parse_document,
                      safe_url, short, stable, status, valid_day)
@@ -46,6 +48,15 @@ def read_state(path):
     if data.get("format") != 1 or not isinstance(data.get("records"), dict) or not isinstance(data.get("sources"), dict):
         raise ValueError("Invalid persistence file; previous public snapshot retained")
     return data
+
+
+def initial_art_enrichment(before, after):
+    fields = {"articleCover","imageSections"}
+    metadata = after.get("metadata") or {}
+    if not fields.intersection(metadata) or fields.intersection(before.get("metadata") or {}):
+        return False
+    legacy = {key:value for key,value in metadata.items() if key not in fields}
+    return dict(after,metadata=legacy) == before
 
 
 def ingest(state, game, documents, reports, now):
@@ -89,18 +100,20 @@ def ingest(state, game, documents, reports, now):
                 digest = hashlib.sha256(canonical(doc)).hexdigest()
                 changed = digest != old.get("hash")
                 if changed or old.get("parserVersion") != PARSER_VERSION:
+                    revised = changed and not (old and initial_art_enrichment(old["raw"],doc))
                     notice, events = parse_document(doc, checked, extra_hosts)
                     revisions = old.get("revisions", [])
                     archive = old.get("archive", [])
-                    if changed and old:
+                    if revised and old:
                         revisions = (revisions + [{"changedAt": checked, "previousHash": old["hash"], "hash": digest,
                                                  "previousTitle": old["raw"]["title"]}])[-20:]
                         archive = (archive + [{"hash": old["hash"], "replacedAt": checked, "raw": old["raw"]}])[-MAX_ARCHIVE:]
                     first = old.get("firstDiscoveredAt", checked)
-                    updated = checked if changed else old.get("updatedAt", checked)
+                    updated = checked if revised else old.get("updatedAt", checked)
                     for entry in ([notice] if notice else []) + events:
                         entry.update(firstDiscoveredAt=first, updatedAt=updated, revisionHistory=revisions)
-                    state["records"][uid] = {"raw": doc, "hash": digest, "firstDiscoveredAt": first, "updatedAt": updated,
+                    state["records"][uid] = {"raw": doc, "hash": digest, "sourceHash":digest if revised else old.get("sourceHash",old.get("hash",digest)),
+                                            "firstDiscoveredAt": first, "updatedAt": updated,
                                             "revisions": revisions, "archive": archive, "parserVersion": PARSER_VERSION,
                                             "announcement": notice, "events": events}
                 state["records"][uid]["lastVerifiedAt"] = checked
@@ -142,6 +155,8 @@ def linked(a, b):
         return True
     if a["adapterId"] == b["adapterId"]:
         return False
+    if a["eventType"] == "banner" and a["gameId"] in ("genshin","starrail"):
+        return False  # reconcile_banners checked distinct runs and their featured rosters.
     if a.get("version") and b.get("version") and a["version"] != b["version"]:
         return False
     boundary = lambda e: (e["startTime"], e["startDate"], e["endTime"], e["endDate"])
@@ -165,6 +180,9 @@ def merge_events(items):
         match["additionalSources"].append({k: e[k] for k in ("sourceUrl", "sourceId", "sourceText", "publishedAt", "lastVerifiedAt", "startTime", "endTime", "startDate", "endDate")})
         match["lastVerifiedAt"] = max(match["lastVerifiedAt"], e["lastVerifiedAt"])
         match["isStale"] = match["isStale"] and e["isStale"]
+        for asset in e.get("editorialAssets", []):
+            if asset not in match.setdefault("editorialAssets", []):
+                match["editorialAssets"].append(asset)
         for side in ("start", "end"):
             old = match[side + "Time"] or match[side + "Date"]
             new = e[side + "Time"] or e[side + "Date"]
@@ -219,12 +237,35 @@ def latest(values):
     return max(valid, key=instant) if valid else None
 
 
+def release_number(value):
+    if not isinstance(value, str) or not re.fullmatch(r"\d+(?:\.\d+)+", value):
+        return None
+    parts = [int(n) for n in value.split(".")]
+    while len(parts) > 1 and parts[-1] == 0:
+        parts.pop()
+    return tuple(parts)
+
+
+def resolve_version_window(event, game, clock):
+    """An explicit version-only deadline may be known to have passed without an exact end instant."""
+    current = release_number(game.get("currentVersion"))
+    limit = release_number(event.get("limitedToVersion"))
+    if (not current or not limit or not game.get("versionSourceUrl") or
+            event.get("cancelled") or event.get("conflict") or event.get("reviewRequired") or
+            event.get("endTime") or event.get("endDate")):
+        return
+    if current > limit:
+        event.update(endedByRule=True, status="ended", endConditionSourceUrl=game["versionSourceUrl"])
+    elif current == limit and not game.get("currentVersionStale") and status(event, clock) != "upcoming":
+        event.update(versionPeriodActive=True, status="active", endConditionSourceUrl=game["versionSourceUrl"])
+
+
 def track_changes(state, now):
     """Track source content transitions independently from verification and publication."""
     signatures = {}
     for key, row in state["records"].items():
         if row["announcement"] or row["events"] or row["raw"].get("metadata", {}).get("kind") == "resource":
-            signatures[key] = row["hash"]
+            signatures[key] = row.get("sourceHash",row["hash"])
     current_hash = hashlib.sha256(canonical(signatures)).hexdigest()
     previous = state.get("dataHash")
     if previous and current_hash != previous:
@@ -243,28 +284,30 @@ def materialize(registry, state, now):
     for game in registry:
         gid = game["id"]
         reports = [s for s in sources if s["gameId"] == gid]
-        events, notices, versions, lifecycle_updates, fresh, resources = [], [], [], [], [], []
+        events, notices, versions, lifecycle_updates, fresh, resources, raw_documents = [], [], [], [], [], [], []
         for row in state["records"].values():
             raw = row["raw"]
             if raw["gameId"] != gid:
                 continue
             verified = row["lastVerifiedAt"]
             stale = instant(verified) < cutoff or not source_map.get((gid, raw["sourceId"]), {}).get("ok")
+            raw_documents.append(dict(raw, lastVerifiedAt=verified, isStale=stale))
             if not stale:
                 fresh.append(raw)
             if raw.get("metadata", {}).get("kind") == "resource":
                 resources.append(dict(raw["metadata"], title=raw["title"], sourceUrl=raw["url"], lastVerifiedAt=verified, isStale=stale))
             if row["announcement"]:
                 notices.append(dict(row["announcement"], lastVerifiedAt=verified, isStale=stale))
-            for event in row["events"]:
-                events.append(dict(copy.deepcopy(event), lastVerifiedAt=verified, isStale=stale))
+            from_document = [dict(copy.deepcopy(e), lastVerifiedAt=verified, isStale=stale) for e in row["events"]]
+            bind_event_art(raw, from_document)
+            events.extend(from_document)
             meta = raw.get("metadata") or {}
             if meta.get("currentVersion"):
                 versions.append((meta.get("versionEffectiveAt") or raw.get("publishedAt") or verified, meta, raw["url"], stale, verified))
             if meta.get("lifecycle") and meta.get("lifecycleEvidence"):
                 lifecycle_updates.append((meta.get("lifecycleEffectiveAt") or raw.get("publishedAt") or verified, meta, raw["url"], stale))
         notices.sort(key=lambda n: (n.get("publishedAt") or "", n["id"]), reverse=True)
-        events = apply_corrections(merge_events(events))
+        events = apply_corrections(merge_events(reconcile_banners(events, raw_documents)))
         for event in events:
             event["status"] = status(event, generated)
         # Only sources with an explicit availability assertion or verified package+patch may promote a version.
@@ -302,13 +345,14 @@ def materialize(registry, state, now):
                 e["startConditionMet"] = not public.get("currentVersionStale")
                 e["startConditionSourceUrl"] = public.get("versionSourceUrl")
                 e["status"] = status(e, generated)
+            resolve_version_window(e, public, generated)
             if e.get("publicLaunch") and e["status"] == "upcoming" and game["lifecycle"] not in ("正式运营", "停止运营"):
                 public.update(lifecycle="即将上线", lifecycleSourceUrl=e["sourceUrl"])
         if lifecycle_updates:
             public.update(lifecycle=lifecycle_updates[0][1]["lifecycle"], lifecycleSourceUrl=lifecycle_updates[0][2], lifecycleStale=lifecycle_updates[0][3])
         events.sort(key=lambda e: (e["priority"], e.get("startTime") or e.get("startDate") or "~", e["eventId"]))
         # Older text-only notices remain available on the game page. Keep the overview small.
-        visible = [e for e in events if e["status"] in ("upcoming", "active") or
+        visible = [e for e in events if e["status"] in ("upcoming", "active","deadline") or
                    (e["status"] in ("unknown", "awaiting_confirmation") and not e["isStale"] and
                     ((e["publishedAt"] or "")[:10] >= (generated-timedelta(days=14)).date().isoformat()
                      or (e["endTime"] or e["endDate"] or "")[:10] >= now[:10]))]
@@ -327,7 +371,7 @@ def materialize(registry, state, now):
             return False
         if e["status"] == "upcoming":
             return False
-        if e["status"] == "active" or e["eventType"] in ("shop", "claim"):
+        if e["status"] in ("active","deadline") or e["eventType"] in ("shop", "claim"):
             return (instant(e["endTime"]) and instant(e["endTime"]) > generated) or (e["endDate"] and e["endDate"] >= generated.astimezone(TZ).date().isoformat())
         return False
     ending = sorted((e for e in all_events if expiring(e)),
@@ -356,10 +400,12 @@ def materialize(registry, state, now):
         prefix = "games/" + gid + "/"
         emit(prefix + "index.json", detail)
         events = detail["events"]
-        emit(prefix + "banners.json", {"events": [e for e in events if e["eventType"] == "banner" and e["status"] not in ("ended", "cancelled")]})
-        emit(prefix + "events.json", {"events": [e for e in events if e["eventType"] in ("activity","reward","code","web","claim","shop")]})
+        confirmed = [e for e in events if not e["isStale"] and (e["status"] in ("active","upcoming") or
+                     (e["status"] == "deadline" and e["eventType"] in ("claim","shop")))]
+        emit(prefix + "banners.json", {"events": [e for e in confirmed if e["eventType"] == "banner"]})
+        emit(prefix + "events.json", {"events": [e for e in confirmed if e["eventType"] in ("activity","reward","code","web","claim","shop")]})
         emit(prefix + "schedule.json", {"events": [e for e in starting if e["gameId"] == gid]})
-        emit(prefix + "cycles.json", {"events": [e for e in events if e["eventType"] == "cycle"]})
+        emit(prefix + "cycles.json", {"events": [e for e in confirmed if e["eventType"] == "cycle"]})
         emit(prefix + "announcements.json", {"announcements": detail["announcements"]})
     return files
 
@@ -383,7 +429,7 @@ def validate(files, registry):
         seen.add(e["eventId"])
         for side in ("start","end"):
             stamp, day, p = e[side+"Time"], e[side+"Date"], e[side+"TimePrecision"]
-            if ((stamp and (day or not instant(stamp) or p not in ("minute", "second"))) or
+            if ((stamp and (day or not instant(stamp) or p not in ("hour", "minute", "second"))) or
                 (day and (not valid_day(day) or p != "day"))):
                 raise ValueError("Time precision mismatch: " + e["eventId"])
 
@@ -406,14 +452,13 @@ def publish(files, destination):
             raise
 
 
-def reparse(registry, state_dir, output):
-    """Reproduce a public snapshot from saved evidence without counting a new network check."""
-    path = state_dir / "records.json.gz"
-    if not path.is_file():
-        raise ValueError("A saved official collection is required")
-    state = read_state(path)
+def migrate_records(registry, state, force=False):
+    """Reinterpret retained evidence, including notices missing from the current upstream feed."""
     by_id = {g["id"]: g for g in registry}
+    migrated = 0
     for row in state["records"].values():
+        if not force and row.get("parserVersion") == PARSER_VERSION:
+            continue
         raw = row["raw"]
         game = by_id[raw["gameId"]]
         host = urlsplit(game.get("officialUrl") or "").hostname
@@ -421,8 +466,19 @@ def reparse(registry, state_dir, output):
         for entry in ([notice] if notice else []) + events:
             entry.update(firstDiscoveredAt=row["firstDiscoveredAt"], updatedAt=row["updatedAt"], revisionHistory=row["revisions"])
         row.update(announcement=notice, events=events, parserVersion=PARSER_VERSION)
+        migrated += 1
+    return migrated
+
+
+def reparse(registry, state_dir, output):
+    """Reproduce a public snapshot from saved evidence without counting a new network check."""
+    path = state_dir / "records.json.gz"
+    if not path.is_file():
+        raise ValueError("A saved official collection is required")
+    state = read_state(path)
+    migrate_records(registry, state, force=True)
     now = datetime.now(timezone.utc).isoformat(timespec="seconds")
-    track_changes(state, now)
+    track_changes(state, state.get("lastChangedAt") or now)
     files = materialize(registry, state, now)
     validate(files, registry)
     publish(files, output)
@@ -433,6 +489,10 @@ def run(registry, state_dir, output, collect, adaptive=False):
     save_path = state_dir/"records.json.gz"
     state = read_state(save_path)
     started = datetime.now(timezone.utc)
+    migrated = migrate_records(registry, state)
+    if migrated:
+        # A parser change is not a new upstream revision or a successful source check.
+        track_changes(state, state.get("lastChangedAt") or started.isoformat(timespec="seconds"))
     limits = retry_deadlines(state["sources"].values(), started)
     if limits:
         from .sources import set_retry_deadlines
@@ -443,10 +503,12 @@ def run(registry, state_dir, output, collect, adaptive=False):
     selected = plan(registry, state, events, started, adaptive)
     if not selected:
         # Restoring into an empty destination can still require a complete offline artifact.
-        if not (output/"overview.json").is_file():
+        if migrated or not (output/"overview.json").is_file():
             restored = previous or materialize(registry, state, started.isoformat(timespec="seconds"))
             validate(restored, registry)
             publish(restored, output)
+        if migrated:
+            save_bytes(save_path, gzip.compress(canonical(state), compresslevel=6, mtime=0))
         print(json.dumps({"attemptedSources": 0, "status": "skipped", "reason": "no sources due"}))
         return None
     with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:

@@ -207,6 +207,7 @@ class _PlainHTML(HTMLParser):
         super().__init__(convert_charrefs=True)
         self.parts = []
         self.images = []
+        self.image_positions = []
         self.links = []
         self.omit = 0
 
@@ -218,6 +219,7 @@ class _PlainHTML(HTMLParser):
             self.parts.append("\n")
         if tag == "img":
             self.images.append(attrs.get("src", ""))
+            self.image_positions.append((len(self.parts), attrs.get("src",""), attrs.get("alt","")))
         if tag == "a" and attrs.get("href"):
             self.links.append(attrs["href"])
 
@@ -234,6 +236,20 @@ class _PlainHTML(HTMLParser):
     @property
     def text(self):
         return re.sub(r"\n[ \t]*\n+", "\n", "".join(self.parts)).strip()
+
+    def image_sections(self):
+        sections = []
+        for position, url, alt in self.image_positions:
+            approved = public_images([url])
+            if not approved:
+                continue
+            lines = "".join(self.parts[max(0,position-64):position]).rstrip().splitlines()
+            heading = lines[-1].strip() if lines else ""
+            for label in (alt.strip(),heading):
+                if 3 <= len(label) <= 90 and re.fullmatch(r"[「【][^」】\n]+[」】].{0,36}",label):
+                    sections.append({"heading":label,"url":approved[0]})
+                    break
+        return sections
 
 
 def parse_html(raw):
@@ -267,6 +283,31 @@ def doc(game, src, key, title, body, url, date=None, images=(), **meta):
     return {"id": src["id"] + ":" + str(key), "gameId": game["id"], "sourceId": src["id"],
             "sourceTier": src["tier"], "title": title.strip(), "text": body.strip(),
             "url": url, "publishedAt": date, "images": public_images(images), "metadata": meta}
+
+
+def art_evidence(covers=(), sections=()):
+    """Keep publisher-selected covers separate from images attached to a named subsection."""
+    evidence = {}
+    approved = public_images(covers)
+    if len(approved) == 1:
+        evidence["articleCover"] = approved[0]
+    if sections:
+        evidence["imageSections"] = list(sections)
+    return evidence
+
+
+def rich_image_sections(inserts):
+    parser = _PlainHTML()
+    for op in inserts:
+        value = op.get("insert")
+        if isinstance(value, str):
+            parser.handle_data(value)
+        elif isinstance(value, dict) and value.get("image"):
+            image = value["image"]
+            url = image.get("url") or image.get("src") if isinstance(image, dict) else image
+            if isinstance(url,str):
+                parser.handle_starttag("img",[("src",url)])
+    return parser.image_sections()
 
 
 # Keep publisher material pertinent to calendars. This gate applies to titles (not footers).
@@ -303,6 +344,7 @@ def notices(game, src):
         canonical = content_url + "#:~:text=" + urllib.parse.quote(title)
         output.append(doc(game, src, key, title, body.text, canonical,
                           images=[item.get("banner")] + body.images,
+                          **art_evidence([item.get("banner")], body.image_sections()),
                           announcementId=key, category=info.get("type_label"),
                           visibilityStart=info.get("start_time"), visibilityEnd=info.get("end_time"),
                           officialLinks=body.links[:12]))
@@ -336,6 +378,8 @@ def cms(game, src):
             published = published.isoformat()
         output.append(doc(game, src, key, title, body.text, canonical, published,
                           images + body.images, category=item.get("sCategoryName"),
+                          **art_evidence([pic.get("url") for name in ("news-poster","news-banner")
+                                          for pic in (ext.get(name) or []) if isinstance(pic,dict)],body.image_sections()),
                           officialLinks=body.links[:12]))
     return output
 
@@ -383,6 +427,7 @@ def miyoushe(game, src):
                 canonical = "https://www.miyoushe.com/%s/article/%s" % (src["slug"], key)
                 output.append(doc(game, src, key, title, body or post.get("content", ""), canonical,
                                   from_unix(post["created_at"]), [post.get("cover")] + (post.get("images") or []),
+                                  **art_evidence([post.get("cover")],rich_image_sections(inserts)),
                                   categories=categories.get(key, []), uid=uid, officialLinks=links[:12],
                                   revisedAt=from_unix(post.get("updated_at"))))
             following = str(data.get("next_offset") or "")
@@ -490,7 +535,8 @@ def ggz(game, src):
                 r"<td\b[^>]*>(.*?)</td>", tables[1], re.I | re.S) if parse_html(cell).text]
         link = url_at("https://www.benghuai.com/news/", para="%s_%s" % (navigation, key))
         output.append(doc(game, src, key, title, body.text, link, published.isoformat(),
-                          [item.get("banner_src_url")] + body.images, **meta))
+                          [item.get("banner_src_url")] + body.images,
+                          **art_evidence([item.get("banner_src_url")], body.image_sections()), **meta))
     return output
 
 

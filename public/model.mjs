@@ -6,7 +6,8 @@ export const TYPES = {
   development: '开发进度', announcement: '官方公告'
 };
 export const STATES = {
-  active: '进行中', upcoming: '即将开始', ended: '已结束', unknown: '时间待官方公布',
+  active: '进行中', upcoming: '即将开始', ended: '已结束', unknown: '时间待核实',
+  deadline: '截止时间已确认', permanent: '永久开放',
   estimated: '预估', awaiting_confirmation: '待官方确认', cancelled: '已取消',
   postponed: '已延期', conflict: '时间待核实', unverified: '待核实'
 };
@@ -34,91 +35,131 @@ function relativeDate(day, now) {
   if (days === -1) return '昨天';
   return days > 0 ? days + ' 天后' : -days + ' 天前';
 }
+function calendarDate(value) {
+  if (typeof value !== 'string' || !CALENDAR.test(value)) return null;
+  const parsed=Date.parse(value+'T00:00:00Z');
+  return Number.isFinite(parsed) && new Date(parsed).toISOString().slice(0,10)===value ? value : null;
+}
 export function endpoint(e, side) {
-  const precision = e[side + 'TimePrecision'] || 'unknown';
-  const confidence = e[side + 'TimeConfidence'] || 'unknown';
-  const value = e[side + 'Time'];
-  const date = e[side + 'Date'];
-  const trusted = ['official', 'official_rule'].includes(confidence);
-  const exact = ['second', 'minute', 'hour'].includes(precision) ? epoch(value) : NaN;
-  const day = precision === 'day' && CALENDAR.test(date || value || '') ? date || value : null;
-  const supplied = ['range','relative','month','quarter','season','year'].includes(precision)
-    ? e[side + 'Condition'] || e.timeRange : null;
-  const range = typeof date === 'string' ? date : typeof value === 'string' ? value : typeof supplied === 'string' ? supplied : '';
-  return { precision, confidence, trusted, exact, day, range };
+  const value=e[side+'Time'], date=e[side+'Date'];
+  const precision=e[side+'TimePrecision'] || (date ? 'day' : 'unknown');
+  const confidence=e[side+'TimeConfidence'] || 'unknown';
+  const condition=e[side+'Condition'] || '';
+  const trusted=['official','official_rule'].includes(confidence) && !['conflict','unverified','not_announced'].includes(e[side+'EvidenceState']);
+  const exact=['second','minute','hour'].includes(precision) ? epoch(value) : NaN;
+  const day=precision==='day' ? calendarDate(date || value) : null;
+  const coarse=['range','relative','month','quarter','season','year'].includes(precision);
+  const range=coarse ? condition || date || value || e.timeRange || '' : condition;
+  return {precision,confidence,trusted,exact,day,range,condition};
 }
 export function timeLabel(e, side, now) {
-  const v = endpoint(e, side);
-  if (v.confidence === 'unverified') return '时间待核实';
-  const prefix = v.confidence === 'estimated' ? '预估 · ' : v.confidence === 'official_rule' ? '按官方规则 · ' : '';
-  if (Number.isFinite(v.exact)) return prefix + formatStamp(e[side + 'Time']);
-  if (v.day) return prefix + v.day + '（' + relativeDate(v.day, now) + '）';
-  if (v.range && ['relative','range','month','quarter','season','year'].includes(v.precision)) return prefix + v.range;
-  return '时间待官方公布';
+  const point=endpoint(e,side);
+  if (e.conflict || e.reviewRequired || e.status==='conflict') return '时间存在冲突，待核实';
+  if (side==='end' && e.availabilityScope==='permanent') return '永久开放';
+  if (point.confidence==='unverified' || e[side+'EvidenceState']==='conflict') return '时间待核实';
+  const prefix=point.confidence==='estimated' ? '预估 · ' : point.confidence==='official_rule' ? '按官方规则 · ' : '';
+  if (point.trusted || point.confidence==='estimated') {
+    const condition=point.condition ? ' · '+point.condition : '';
+    if (Number.isFinite(point.exact)) return prefix+formatStamp(e[side+'Time'])+condition;
+    if (point.day) return prefix+point.day+'（'+relativeDate(point.day,now)+'）'+condition;
+    if (point.range) return prefix+point.range;
+  }
+  // A verified conditional rule may have no calendar precision or numerical endpoint.
+  if (point.condition && (e.endedByRule || e.versionPeriodActive || e[side+'ConditionSourceUrl'])) return point.condition;
+  if (point.range) return '原文时间范围 · '+point.range;
+  return e[side+'EvidenceState']==='not_announced' ? '时间待官方公布' : '时间尚未核实';
 }
 export function timeState(e, now) {
-  if (['conflict','unverified','cancelled','postponed'].includes(e.status)) return e.status;
-  const start = endpoint(e, 'start'), end = endpoint(e, 'end');
-  const today = beijingDay(now);
-  if (end.trusted && (end.exact <= now || (end.day && end.day < today))) {
-    return e.requiresConfirmation || e.status === 'awaiting_confirmation' || (e.eventType === 'maintenance' && !e.actualOpenConfirmed) ? 'awaiting_confirmation' : 'ended';
+  if (e.cancelled || e.status==='cancelled') return 'cancelled';
+  if (e.status==='postponed') return 'postponed';
+  if (e.conflict || e.reviewRequired || ['conflict','unverified'].includes(e.status)) return 'conflict';
+  const start=endpoint(e,'start'), end=endpoint(e,'end'), today=beijingDay(now);
+  const permanent=e.availabilityScope==='permanent';
+  if (e.eventType==='maintenance' && e.actualOpenConfirmed===true) return 'ended';
+  if (!permanent && start.trusted && end.trusted) {
+    const first=Number.isFinite(start.exact) ? beijingDay(start.exact) : start.day;
+    const last=Number.isFinite(end.exact) ? beijingDay(end.exact) : end.day;
+    if (first && last && (first>last || (Number.isFinite(start.exact) && Number.isFinite(end.exact) && start.exact>end.exact))) return 'conflict';
   }
-  if (start.trusted && (start.exact > now || (start.day && start.day > today))) return 'upcoming';
-  if (e.status === 'awaiting_confirmation') return e.status;
-  if (e.status === 'ended') return 'ended';
-  if ([start,end].some(v => v.confidence === 'estimated')) return 'estimated';
-  if ((start.trusted && start.day === today) || (end.trusted && end.day === today)) return 'unknown';
-  if (e.startConditionMet && end.trusted && (end.exact > now || end.day > today)) return 'active';
-  if (start.trusted && (start.exact <= now || (start.day && start.day < today))) {
-    if (end.trusted && (end.exact > now || (end.day && end.day >= today))) return 'active';
-    if (e.requiresConfirmation || ['launch','test','maintenance'].includes(e.eventType)) return 'awaiting_confirmation';
-    if (e.status === 'active') return 'active';
-    return 'unknown';
+  const endPassed=end.exact<=now || (end.day!==null && end.day<today);
+  if (!permanent && ((end.trusted && endPassed) || e.endedByRule===true)) {
+    return e.eventType==='maintenance' && !e.actualOpenConfirmed ? 'awaiting_confirmation' : 'ended';
   }
-  if (e.status === 'active' && (end.exact > now || (end.day && end.day >= today))) return 'active';
-  return ['active','upcoming'].includes(e.status) ? e.status : 'unknown';
+  if (e.status==='ended') return 'ended';
+  if (e.eventType==='maintenance' && end.confidence==='estimated' && endPassed) return 'awaiting_confirmation';
+  if (e.isEstimated===true || e.status==='estimated') return 'estimated';
+  if (start.trusted && (start.exact>now || (start.day && start.day>today))) return 'upcoming';
+  if (e.status==='awaiting_confirmation') return 'awaiting_confirmation';
+  if (end.trusted && end.day===today && !permanent) return 'unknown';
+  const conditionMet=e.startConditionMet===true && start.trusted;
+  if (start.trusted && start.day===today && !conditionMet) return 'unknown';
+  const pastStart=start.trusted && (start.exact<=now || (start.day && start.day<today));
+  const hasStarted=conditionMet || (pastStart && !start.condition);
+  if (permanent) return hasStarted ? 'permanent' : 'unknown';
+  const endAhead=end.trusted && (end.exact>now || (end.day && end.day>today));
+  const versionWindow = e.versionPeriodActive===true && e.limitedToVersion && e.endCondition &&
+    !Number.isFinite(end.exact) && !end.day && end.confidence!=='estimated';
+  if ((hasStarted && endAhead) || versionWindow) return 'active';
+  if (endAhead) return 'deadline';
+  if ([start,end].some(v=>v.confidence==='estimated')) return 'estimated';
+  if (hasStarted && (e.requiresConfirmation || ['launch','test','maintenance'].includes(e.eventType))) return 'awaiting_confirmation';
+  return 'unknown';
+}
+export function stateLabel(e, now) {
+  const state=timeState(e,now);
+  if (state==='deadline' && !['claim','shop'].includes(e.eventType)) return e.startEvidenceState==='not_announced' ? '截止时间已确认，开始时间待官方公布' : '截止时间已确认，开始时间未核实';
+  if (state==='unknown') {
+    if (e.startEvidenceState==='not_announced' && e.endEvidenceState==='not_announced') return '时间待官方公布';
+    if (e.endEvidenceState==='not_announced') return '结束时间待官方公布';
+    if (e.startEvidenceState==='not_announced') return '开始时间待官方公布';
+    if (e.availabilityScope==='permanent') return '开放时间待核实';
+  }
+  if (state==='awaiting_confirmation' && e.eventType==='maintenance') return '实际开服待官方确认';
+  return STATES[state] || '待核实';
 }
 export function relevantSide(event, now) {
-  const state = timeState(event,now);
-  if (state === 'upcoming') return 'start';
-  if (state === 'active') return 'end';
-  if (state === 'unknown' && ['claim','shop'].includes(event.eventType) && endpoint(event,'end').trusted) return 'end';
-  if (state === 'unknown' || state === 'estimated') {
-    const today = beijingDay(now);
-    for (const side of ['start','end']) {
-      const point = endpoint(event,side);
-      if (point.day === today || point.confidence === 'estimated' || (point.range && ['month','quarter','year','season','range','relative'].includes(point.precision))) return side;
-    }
+  const state=timeState(event,now);
+  if (state==='upcoming') return 'start';
+  if (state==='active' || state==='deadline') return 'end';
+  if (state!=='unknown' && state!=='estimated') return null;
+  const today=beijingDay(now);
+  for (const side of ['start','end']) {
+    const point=endpoint(event,side);
+    if (point.day===today || point.confidence==='estimated' || point.range) return side;
   }
   return null;
 }
-export function schedule(events, now) {
-  const result = { ending: [], starting: [], approximate: [], unknown: [] };
-  const sortKey = (event, side) => {
-    const value = endpoint(event, side);
-    return Number.isFinite(value.exact) ? value.exact : Infinity;
-  };
-  for (const event of events) {
-    const state = timeState(event, now);
-    if (['ended','cancelled'].includes(state)) continue;
-    const side = relevantSide(event,now);
-    const point = side && endpoint(event, side);
-    if (point && point.trusted && Number.isFinite(point.exact) && point.exact > now) {
-      result[side === 'start' ? 'starting' : 'ending'].push(event);
-    } else if (state === 'estimated' || (point && (point.day || point.range))) {
-      result.approximate.push(event);
-    } else {
-      result.unknown.push(event);
-    }
-  }
-  const stable = (a, b) => String(a.eventId).localeCompare(String(b.eventId));
-  for (const [key, side] of [['starting','start'], ['ending','end']]) {
-    result[key].sort((a,b) => sortKey(a,side) - sortKey(b,side) || stable(a,b));
-  }
-  result.approximate.sort((a,b) => {
-    const key = e => endpoint(e,timeState(e,now) === 'active' ? 'end' : 'start').day || '\uffff';
-    return key(a).localeCompare(key(b)) || stable(a,b);
+export function listedEvents(events, now) {
+  return events.filter(e=>{
+    if (e.isStale) return false;
+    const state=timeState(e,now);
+    return ['active','upcoming'].includes(state) || (state==='deadline' && ['claim','shop'].includes(e.eventType));
   });
+}
+export function schedule(events, now) {
+  const result={ending:[],starting:[],approximate:[],unknown:[]};
+  for (const event of events) {
+    const state=timeState(event,now);
+    if (['ended','cancelled','permanent'].includes(state) || event.availabilityScope==='permanent' && state!=='upcoming') continue;
+    if (event.isStale || ['conflict','postponed','awaiting_confirmation'].includes(state)) {
+      result.unknown.push(event); continue;
+    }
+    const side=relevantSide(event,now), point=side && endpoint(event,side);
+    if (['active','upcoming','deadline'].includes(state) && point?.trusted && Number.isFinite(point.exact) && point.exact>now) {
+      result[side==='start' ? 'starting':'ending'].push(event);
+    } else if (state==='estimated' || point?.day || point?.range) {
+      result.approximate.push(event);
+    } else result.unknown.push(event);
+  }
+  const stable=(a,b)=>String(a.eventId).localeCompare(String(b.eventId));
+  for (const [key,side] of [['starting','start'],['ending','end']]) {
+    result[key].sort((a,b)=>endpoint(a,side).exact-endpoint(b,side).exact || stable(a,b));
+  }
+  const dateKey=e=>{
+    const side=relevantSide(e,now);
+    return (side && endpoint(e,side).day) || '\uffff';
+  };
+  result.approximate.sort((a,b)=>dateKey(a).localeCompare(dateKey(b)) || stable(a,b));
   result.unknown.sort(stable);
   return result;
 }
@@ -129,9 +170,37 @@ export function countdownText(ms) {
   const two = n => String(n).padStart(2, '0');
   return (days ? days + ' 天 ' : '') + [Math.floor(seconds / 3600), Math.floor(seconds % 3600 / 60), seconds % 60].map(two).join(':');
 }
+export function rankHighlights(events,games,now) {
+  const today=beijingDay(now);
+  const gameOrder=new Map(games.map((g,i)=>[g.id,i]));
+  const ranked=[];
+  const seen=new Set();
+  function marker(e,side) {
+    const p=endpoint(e,side);
+    if (!p.trusted) return null;
+    const day=Number.isFinite(p.exact) ? beijingDay(p.exact) : p.day;
+    if (!day) return null;
+    const offset=Number.isFinite(p.exact) ? (p.exact-now)/DAY : (Date.parse(day)-Date.parse(today))/DAY;
+    return {day,exact:p.exact,offset};
+  }
+  for (const e of events) {
+    if (e.isStale || ![0,1].includes(e.priority) || !gameOrder.has(e.gameId) || seen.has(e.eventId)) continue;
+    const state=timeState(e,now), start=marker(e,'start'), end=marker(e,'end');
+    const upcoming=state==='upcoming' && start && start.offset>=0 && start.offset<=14;
+    const ending=(state==='active' || (state==='deadline' && ['claim','shop'].includes(e.eventType))) && end && end.offset>=0 && end.offset<=14;
+    const recent=state==='active' && start && start.offset<=0 && start.offset>=-7;
+    if (!upcoming && !ending && !recent) continue;
+    seen.add(e.eventId);
+    ranked.push({e,when:upcoming || !ending ? start : end});
+  }
+  ranked.sort((a,b)=>a.e.priority-b.e.priority || a.when.day.localeCompare(b.when.day) ||
+    (Number.isFinite(a.when.exact) && Number.isFinite(b.when.exact) ? a.when.exact-b.when.exact : Number.isFinite(b.when.exact)-Number.isFinite(a.when.exact)) ||
+    gameOrder.get(a.e.gameId)-gameOrder.get(b.e.gameId) || String(a.e.eventId).localeCompare(String(b.e.eventId)));
+  return ranked.map(item=>item.e);
+}
 export function pickFeature(events, games, now) {
   const candidates = events.filter(e => {
-    if (e.isStale || e.priority > 1 || !['active','upcoming'].includes(timeState(e,now))) return false;
+    if (e.isStale || !Number.isFinite(e.priority) || e.priority > 1 || !['active','upcoming'].includes(timeState(e,now))) return false;
     const s = endpoint(e, 'start'), end = endpoint(e, 'end');
     const nowDay = Date.parse(beijingDay(now));
     const startAt = Number.isFinite(s.exact) ? s.exact : s.day ? Date.parse(s.day) - nowDay + now : NaN;

@@ -77,6 +77,20 @@ jobs:
           base = os.environ['GITHUB_SERVER_URL'] + '/' + os.environ['GITHUB_REPOSITORY']
           pathlib.Path('public/deployment.json').write_text(json.dumps({'workflowUrl': base + '/actions/workflows/collect.yml', 'runUrl': base + '/actions/runs/' + os.environ['GITHUB_RUN_ID']}))
           PY
+      - uses: actions/setup-node@v6
+        if: steps.collect.outputs.collected == 'true' || github.event_name == 'push'
+        with:
+          node-version: '24'
+      - name: Render the homepage and ten game pages from this release
+        if: steps.collect.outputs.collected == 'true' || github.event_name == 'push'
+        run: |
+          npx --yes pnpm@11.25.0 install --frozen-lockfile --ignore-scripts
+          if command -v google-chrome >/dev/null; then
+            export PLAYWRIGHT_CHROMIUM_EXECUTABLE="$(command -v google-chrome)"
+          else
+            ./node_modules/.bin/playwright install --with-deps chromium --only-shell
+          fi
+          node scripts/render-pages.cjs
       - name: Prepare complete Pages artifact
         if: steps.collect.outputs.collected == 'true' || github.event_name == 'push'
         uses: actions/upload-pages-artifact@v5

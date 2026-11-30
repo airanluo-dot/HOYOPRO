@@ -75,18 +75,27 @@ class Monet(unittest.TestCase):
             self.assertNotEqual(entry["theme"],other["theme"])
             self.assertNotEqual(entry["themeArtworkSha256"],other["themeArtworkSha256"])
 
-    def test_game_manifest_backfills_retained_art_without_downloading_assets(self):
+    def test_game_manifest_backfills_a_reverified_poster_without_downloading_image(self):
         with tempfile.TemporaryDirectory() as tmp:
             out=Path(tmp)
-            game="tears";url="https://uploadstatic.mihoyo.com/cover.webp"
-            image=poster("#94caee"); image.save(out/"tears.webp"); image.save(out/"tears-small.webp")
-            (out/"games.json").write_text(json.dumps({game:{"src":"assets/tears.webp",
-                "small":"assets/tears-small.webp","original":url,"source":"https://wd.mihoyo.com/"}}))
-            with patch.object(artwork,"official_art",return_value=({},{})), patch.object(artwork,"fetch",side_effect=AssertionError):
-                artwork.update(out)
-            row=json.loads((out/"games.json").read_text())[game]
-            self.assertEqual(row["themeArtworkSha256"],hashlib.sha256((out/"tears.webp").read_bytes()).hexdigest())
-            self.assertIn("background",row["theme"])
+            url='https://launcher-webstatic.mihoyo.com/cover.webp'
+            image=poster('#94caee')
+            for name in ('genshin.webp','genshin-small.webp'):
+                image.save(out/name)
+            (out/'games.json').write_text(json.dumps({'genshin':{'src':'assets/genshin.webp',
+                'small':'assets/genshin-small.webp','original':url}}))
+            def catalogue(endpoint,limit):
+                if endpoint==artwork.LAUNCHER:
+                    return json.dumps({'retcode':0,'data':{'games':[{'id':'1Z8W5NHUQb','biz':'hk4e_cn',
+                        'display':{'name':'原神','language':'zh-cn','background':{'url':url}}}]}}).encode()
+                if endpoint==url:raise AssertionError('matching verified pixels should be reused')
+                raise OSError('test has no other sources')
+            with patch.object(artwork,'fetch',side_effect=catalogue):
+                artwork.update(out,out/'http-cache')
+            row=json.loads((out/'games.json').read_text())['genshin']
+            self.assertEqual(row['themeArtworkSha256'],hashlib.sha256((out/'genshin.webp').read_bytes()).hexdigest())
+            self.assertEqual(row['gallerySrc'],row['src'])
+            self.assertIn('background',row['theme'])
 
     def test_event_manifest_backfills_cached_art_and_drops_legacy_edge_color(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -97,7 +106,9 @@ class Monet(unittest.TestCase):
                 data=Path("public/data/v1");data.mkdir(parents=True)
                 url="https://upload-bbs.miyoushe.com/example/game.png"
                 source="https://www.miyoushe.com/ys/article/1"
-                data.joinpath("overview.json").write_text(json.dumps({"featured":[{"sourceUrl":source,"assets":[{"url":url}]}]}))
+                data.joinpath("events.json").write_text(json.dumps({"events":[{"eventId":"verified","status":"active",
+                    "editorialAssets":[{"url":url,"sourceUrl":source,"evidence":"官方主题封面"}]},
+                    {"eventId":"unverified","status":"active","sourceUrl":source,"assets":[{"url":url}]}]}))
                 stem="event-"+hashlib.sha256(url.encode()).hexdigest()[:16]
                 image=poster("#ffba77")
                 for suffix in ("","-small"):
@@ -107,6 +118,7 @@ class Monet(unittest.TestCase):
                 with patch.object(event_artwork,"read_image",side_effect=AssertionError):
                     event_artwork.run()
                 result=json.loads(root.joinpath("events.json").read_text())[url]
+                self.assertEqual(result["eventIds"],["verified"])
                 self.assertIn("theme",result); self.assertNotIn("backdrop",result)
                 self.assertNotEqual(result["theme"]["background"],"#333333")
             finally:

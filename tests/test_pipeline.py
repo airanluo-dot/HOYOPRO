@@ -58,7 +58,7 @@ class Dates(unittest.TestCase):
         e, = parse(raw(body="活动时间：8.1版本更新后 ~ 2026/12/05 17:00"))
         self.assertEqual(e["endTime"], "2026-12-05T17:00:00+08:00")
         self.assertEqual(e["startCondition"],"8.1版本更新后")
-        self.assertEqual(status(e,instant(NOW)),"unknown")
+        self.assertEqual(status(e,instant(NOW)),"deadline")
 
     def test_expected_maintenance_is_not_reopening(self):
         d = raw("8.1版本「星」更新公告","【更新开始时间】\n2026/11/29 06:00（UTC+8）\n预计5个小时完成。\n活动时间：2026/12/1 12:00 ~ 2026/12/15 18:00")

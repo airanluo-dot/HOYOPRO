@@ -2,6 +2,7 @@
   "name": "hoyopro",
   "private": true,
   "scripts": {
+    "render:pages": "node scripts/render-pages.cjs",
     "test": "node --test tests/*.test.mjs",
     "test:browser": "node tests/browser.cjs && node tests/gallery.cjs"
   },

@@ -1,10 +1,11 @@
-"""Build a small local image set for the current editorial selection."""
-import json
+"""Cache official event illustrations with explicit identity and choose a legible aspect ratio."""
 import hashlib
-from pathlib import Path
-from tempfile import TemporaryDirectory
+import json
+import math
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 import sys
+from tempfile import TemporaryDirectory
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from collector.calendar_ocr import read_image, valid_image_url
 from PIL import Image, ImageOps
@@ -15,45 +16,68 @@ def run():
     output = Path('public/assets')
     path = output/'events.json'
     previous = json.loads(path.read_text()) if path.exists() else {}
-    overview = json.loads(Path('public/data/v1/overview.json').read_bytes())
-    chosen = {}
-    for event in overview['featured'][:12]:
-        for asset in event.get('assets', []):
-            if valid_image_url(asset['url']):
-                chosen[asset['url']] = event['sourceUrl']
-                break
+    events = json.loads(Path('public/data/v1/events.json').read_bytes())['events']
+    candidates, for_event = {}, {}
+    for event in events:
+        if event.get('status') not in ('active','upcoming') or event.get('isStale'):
+            continue
+        eid = event['eventId']
+        for asset in event.get('editorialAssets', []):
+            url = asset['url']
+            if not valid_image_url(url) or not asset.get('sourceUrl') or not asset.get('evidence'):
+                continue
+            urls = for_event.setdefault(eid, [])
+            if url in urls:
+                continue
+            urls.append(url)
+            group = candidates.setdefault(url, {'source':asset['sourceUrl'],'eventIds':[]})
+            group['eventIds'].append(eid)
+
     def convert(item):
-        url, source = item
-        ident = hashlib.sha256(url.encode()).hexdigest()[:16]
-        large = 'event-'+ident+'.webp'
-        small = 'event-'+ident+'-small.webp'
-        if url in previous and all((output/f).is_file() for f in (large,small)):
-            return url, themed(dict(previous[url], source=source), output/large)
+        url, group = item
+        stem = 'event-'+hashlib.sha256(url.encode()).hexdigest()[:16]
+        large, small = stem+'.webp', stem+'-small.webp'
+        entry = dict(src='assets/'+large,small='assets/'+small,source=group['source'],
+                     hasText=True,eventIds=sorted(group['eventIds']),preferredFor=[])
         try:
+            if url in previous and all((output/f).is_file() for f in (large,small)):
+                with Image.open(output/large) as image:
+                    entry.update(width=image.width,height=image.height)
+                return url, themed(dict(previous[url], **entry), output/large)
             img = read_image(url)
-            # A tall illustrated timetable needs a complete view. Keep its natural aspect ratio.
+            if min(img.size) < 64:
+                return url,None
             with TemporaryDirectory(dir=output) as staging:
-                for f,w,h in ((large,1600,2200),(small,800,1400)):
-                    thumb = ImageOps.contain(img,(min(img.width,w),min(img.height,h)),Image.Resampling.LANCZOS)
-                    thumb.save(Path(staging)/f,format='WEBP',quality=84,method=4)
-                entry = themed(dict(src='assets/'+large,small='assets/'+small,source=source,hasText=True),
-                               Path(staging)/large)
-                for f in (large,small):
-                    (Path(staging)/f).replace(output/f)
+                for name,width,height in ((large,1600,2200),(small,800,1400)):
+                    thumb=ImageOps.contain(img,(min(img.width,width),min(img.height,height)),Image.Resampling.LANCZOS)
+                    thumb.save(Path(staging)/name,format='WEBP',quality=84,method=4)
+                    if name==large:
+                        entry.update(width=thumb.width,height=thumb.height)
+                entry=themed(entry,Path(staging)/large)
+                for name in (large,small):
+                    (Path(staging)/name).replace(output/name)
             return url,entry
         except (OSError,ValueError) as exc:
-            print('Event image skipped:',type(exc).__name__)
+            print('Event image unavailable:',type(exc).__name__)
             return url,None
+
     with ThreadPoolExecutor(max_workers=3) as pool:
-        entries = {k:v for k,v in pool.map(convert,chosen.items()) if v}
-    tmp = path.with_suffix('.json.tmp')
+        entries={url:entry for url,entry in pool.map(convert,candidates.items()) if entry}
+    def suitability(url):
+        width,height=entries[url]['width'],entries[url]['height']
+        return (min(width,height)<200, abs(math.log((width/height)/(16/9))), -width)
+    for eid,urls in for_event.items():
+        available=[u for u in urls if u in entries]
+        if available:
+            entries[min(available,key=suitability)]['preferredFor'].append(eid)
+    tmp=path.with_suffix('.json.tmp')
     tmp.write_text(json.dumps(entries,ensure_ascii=False,indent=2,sort_keys=True)+'\n')
     tmp.replace(path)
-    keep = {Path(v[k]).name for v in entries.values() for k in ('src','small')}
+    keep={Path(e[k]).name for e in entries.values() for k in ('src','small')}
     for image in output.glob('event-*.webp'):
         if image.name not in keep:
             image.unlink()
-    print(f'{len(entries)} editorial images ready')
+    print(f'{len(entries)} verified event images ready for {sum(len(e["preferredFor"]) for e in entries.values())} events')
 
-if __name__ == '__main__':
+if __name__=='__main__':
     run()

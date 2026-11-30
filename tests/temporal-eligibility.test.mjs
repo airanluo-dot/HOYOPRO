@@ -1,0 +1,105 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { DAY, timeState, timeLabel, stateLabel, listedEvents, schedule, rankHighlights, pickFeature } from '../public/model.mjs';
+
+const at = Date.parse('2026-11-30T12:00:00+08:00');
+const iso = seconds => new Date(at+seconds*1000).toISOString();
+const game={id:'genshin'};
+const base = {gameId:'genshin',eventId:'one',eventType:'activity',priority:1,status:'unknown'};
+const start = seconds => ({startTime:iso(seconds),startTimePrecision:'minute',startTimeConfidence:'official'});
+const end = seconds => ({endTime:iso(seconds),endTimePrecision:'minute',endTimeConfidence:'official'});
+const everyList = e => Object.values(schedule([e],at)).flat();
+
+test('a past confirmed end excludes all expired rewards even if the opening is absent or conditional',()=>{
+  for (const opening of [{},{startCondition:'7.1版本更新后',startTimePrecision:'relative',startTimeConfidence:'official'},
+    {startCondition:'7.1版本更新后',startConditionMet:true,startTimePrecision:'relative',startTimeConfidence:'official'}]) {
+    const e={...base,...opening,...end(-60),eventType:'reward',status:'active',requiresConfirmation:true,
+      availabilityScope:'limited_rewards',permanentContentNote:'活动结束后仍可体验常驻内容。'};
+    assert.equal(timeState(e,at),'ended');
+    assert.deepEqual(listedEvents([e],at),[]);
+    assert.deepEqual(everyList(e),[]);
+    assert.deepEqual(rankHighlights([e],[game],at),[]);
+    assert.equal(pickFeature([e],[game],at),null);
+  }
+});
+test('headline, publication day, version number and a bare snapshot status cannot prove an open or upcoming window',()=>{
+  for (const status of ['unknown','active','upcoming']) {
+    const e={...base,status,version:'7.0',title:'活动现已开启',publishedAt:iso(-10000)};
+    assert.equal(timeState(e,at),'unknown');
+    assert.deepEqual(listedEvents([e],at),[]);
+    assert.deepEqual(schedule([e],at).starting,[]);
+  }
+  const cutoff={...base,status:'active',...end(200)};
+  assert.equal(timeState(cutoff,at),'deadline');
+  assert.deepEqual(listedEvents([cutoff],at),[]);
+  assert.deepEqual(schedule([cutoff],at).ending,[cutoff]);
+  assert.match(stateLabel(cutoff,at),/截止时间已确认，开始时间未核实/);
+  assert.equal(timeState({...base,status:'active',...start(-200)},at),'unknown');
+});
+test('verified rules support active and ended version windows without manufacturing an end clock',()=>{
+  const e={...base,limitedToVersion:'7.2',endCondition:'7.2版本结束前',endConditionSourceUrl:'https://ys.mihoyo.com/'};
+  assert.equal(timeState(e,at),'unknown');
+  assert.equal(timeState({...e,versionPeriodActive:true},at),'active');
+  assert.equal(timeState({...e,endedByRule:true},at),'ended');
+  assert.equal(timeState({...e,versionPeriodActive:true,...end(-100)},at),'ended');
+  assert.match(timeLabel({...e,endedByRule:true},'end',at),/7\.2版本结束前/);
+  assert.doesNotMatch(timeLabel(e,'end',at),/\d:\d/);
+});
+test('unparsed dates, conflicting evidence and an explicit official non-announcement are distinct',()=>{
+  assert.match(timeLabel(base,'end',at),/未核实/);
+  assert.match(timeLabel({...base,endEvidenceState:'unverified'},'end',at),/未核实/);
+  assert.equal(timeLabel({...base,endEvidenceState:'not_announced'},'end',at),'时间待官方公布');
+  assert.match(stateLabel({...base,endEvidenceState:'not_announced'},at),/结束时间待官方公布/);
+  assert.match(timeLabel({...base,status:'conflict',...end(300)},'end',at),/冲突/);
+  assert.doesNotMatch(timeLabel({...base,endTime:iso(0),endTimePrecision:'minute'},'end',at),/12:00/);
+});
+test('date plus update condition retains both boundaries without claiming same-day execution',()=>{
+  const e={...base,startDate:'2026-11-30',startTimePrecision:'day',startTimeConfidence:'official',
+    startCondition:'版本更新后',...end(86400*3)};
+  assert.equal(timeState(e,at),'unknown');
+  assert.equal(timeState(e,at+DAY),'deadline');
+  assert.equal(timeState({...e,startConditionMet:true},at),'active');
+  assert.match(timeLabel(e,'start',at),/2026-11-30.*今天.*版本更新后/);
+  assert.equal(timeState({...base,endDate:'2026-11-29',endTimePrecision:'day',endTimeConfidence:'official'},at),'ended');
+  const today={...base,...start(-DAY/1000),endDate:'2026-11-30',endTimePrecision:'day',endTimeConfidence:'official'};
+  assert.equal(timeState(today,at),'unknown');
+  assert.deepEqual(listedEvents([today],at),[]);
+  assert.deepEqual(schedule([today],at).approximate,[today]);
+});
+test('future redemption and shop deadlines can be published without asserting that redemption has opened',()=>{
+  for (const eventType of ['claim','shop']) {
+    const e={...base,eventType,...end(300)};
+    assert.equal(timeState(e,at),'deadline');
+    assert.deepEqual(schedule([e],at).ending,[e]);
+  }
+});
+test('permanent gameplay stays separate from its expired, related limited reward',()=>{
+  const e={...base,...start(-86400),availabilityScope:'permanent'};
+  const reward={...base,eventId:'cutoff',...end(-60),eventType:'reward',availabilityScope:'limited_rewards'};
+  assert.equal(timeState(e,at),'permanent');
+  assert.equal(timeLabel(e,'end',at),'永久开放');
+  assert.equal(timeState(reward,at),'ended');
+  assert.deepEqual(listedEvents([e,reward],at),[]);
+  assert.deepEqual(Object.values(schedule([e,reward],at)).flat(),[]);
+});
+test('estimated maintenance never proves reopening; an official reopening supersedes the planned end',()=>{
+  const e={...base,eventType:'maintenance',...start(-200),...end(-20),endTimeConfidence:'estimated'};
+  assert.equal(timeState(e,at),'awaiting_confirmation');
+  assert.deepEqual(listedEvents([e],at),[]);
+  assert.equal(timeState({...e,...end(3600),actualOpenConfirmed:true},at),'ended');
+});
+test('recent highlights retain multiple distinct events per game, ranked by priority then relevant deadline',()=>{
+  const ongoing={...base,...start(-86400*20),...end(86400*2)};
+  const other={...ongoing,eventId:'other',...end(86400)};
+  const future={...base,eventId:'future',priority:0,...start(86400*5)};
+  const filtered=[
+    {...base,eventId:'stale',...start(60),isStale:true},
+    {...base,eventId:'ordinary',priority:2,...start(60)},
+    {...base,eventId:'far',...start(86400*20)},
+    {...ongoing,eventId:'long',...end(86400*30)},
+    {...base,eventId:'rumour',status:'upcoming'},
+    {...base,eventId:'estimated',...start(10),isEstimated:true}
+  ];
+  assert.deepEqual(rankHighlights([ongoing,...filtered,other,future,other],[game],at).map(e=>e.eventId),['future','other','one']);
+  assert.deepEqual(listedEvents([filtered[0],filtered[4],filtered[5]],at),[]);
+});

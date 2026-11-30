@@ -5,7 +5,7 @@
 
 # HOYOPRO · 米哈游游戏进度
 
-一个面向玩家的中文日程网站。首页根据已核实的公开进度自动选取全宽重点内容，以固定顺序展示十款游戏，并汇总即将开始和结束的事项。每条重要记录都可以打开官方证据。游戏详情可通过 `?game=genshin` 一类链接直接访问。
+一个面向玩家的中文日程网站。首页以两项全宽重点开场，随后平铺近期事件卡片、按导航顺序轮播十款游戏的主视觉，最后汇总跨游戏日程。事件图片与官方公告内的具体事件对应。每条重要记录都可以打开官方证据。游戏详情可通过 `games/genshin/` 一类链接直接访问，旧的 `?game=genshin` 分享链接也会定位到相应游戏。
 
 [访问 HOYOPRO](https://airanluo-dot.github.io/HOYOPRO/) · [开发看板](https://github.com/users/airanluo-dot/projects/1) · [采集和发布时间记录](https://github.com/airanluo-dot/HOYOPRO/actions/workflows/collect.yml)
 
@@ -17,7 +17,7 @@
 python3 -m http.server 8732 --bind 127.0.0.1 --directory public
 ```
 
-`public/` 自带真实采集形成的首发快照。浏览器从同一批次的 JSON 生成页面，根据北京时间判断状态。页面底部提供最近核实时间、读取最新发布数据的按钮和逐源检查记录。
+`public/` 含已生成的首页和十个游戏详情页。标题、图片、导航和已核实的正文随首个 HTML 响应到达。浏览器再接管倒计时、筛选、弹窗和后台更新。页面底部提供最近核实时间以及逐源检查记录。
 
 ## 采集、验证与恢复
 
@@ -48,14 +48,15 @@ python3 -m pip install -r requirements-art.txt
 python3 -m unittest discover -s tests -p 'test_*.py'
 node --test tests/*.test.mjs
 pnpm install --frozen-lockfile
-pnpm exec playwright install chromium --only-shell
+pnpm exec playwright install --only-shell chromium webkit
+pnpm render:pages
 pnpm test:browser
 ```
 
 浏览器测试把网站放在仓库子路径下访问，覆盖十个详情直达链接、刷新、全站日程、来源弹窗和四种视口宽度。桌面和手机视觉基线使用隔离数据与固定图片。实际截图存于 `test-results/`，线上测试运行结束后可从 Actions 下载。
 
 - [官方来源、请求参数与限制](docs/sources.md)
-- [接口、状态与数据精度](docs/api.md)
+- [接口、状态与数据精度](docs/api.md) · [十款游戏截止时间核验](docs/deadline-audit.md)
 - [设计系统、整图取色与版式核验](docs/design.md)
 - [Apple 中美站公开源码采集范围](docs/apple-source.md) · [交互与动效实测](docs/apple-motion.md)
 - [GitHub Pages 自定义工作流](https://docs.github.com/en/pages/getting-started-with-github-pages/using-custom-workflows-with-github-pages)

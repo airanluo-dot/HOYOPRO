@@ -1,24 +1,28 @@
 import {mountGallery} from './gallery.mjs';
 import {mountOfficialMedia,unmountOfficialMedia} from './inline-media.mjs';
 import {renderNavigation} from './navigation.mjs';
-import { TYPES, STATES, DAY, epoch, formatStamp, beijingDay, endpoint, timeLabel, timeState,
-  schedule, countdownText, relevantSide, pickFeature, isStale } from './model.mjs';
+import { TYPES, DAY, epoch, formatStamp, beijingDay, endpoint, timeLabel, timeState, stateLabel,
+  schedule, listedEvents, rankHighlights, countdownText, relevantSide, pickFeature, isStale } from './model.mjs';
 
 const $ = id => document.getElementById(id);
 const main = $('main'), panel = $('panel');
-const siteTitle = 'HOYOPRO · 米哈游游戏进度';
-const loadingBrand = '<img class="boot-brand" src="./brand/hoyopro-wordmark-original.svg" alt="HOYOPRO" width="830" height="148">';
-const selected = new URLSearchParams(location.search).get('game');
+const page = document.documentElement;
+const building = page.dataset.build === 'prerender';
+const selected = page.dataset.game || null;
 const data = { overview: null, detail: null, assets: {}, eventImages: {}, status: null, workflowUrl: '', partialAgenda: false };
 const ui = { schedule: 'ending', gameFilter: '', more: new Set(), dialog: null };
 let loading = false, clockOffset = 0, boundary = Infinity, ticker = null, lastChecked = 0;
+let manualRequest = false;
+let partialSeed = false, publishedStatus = null, pendingList = false;
+let listFrame = 0;
 let releaseGallery = () => {};
 let sectionObserver = null;
 const enteredSections = new Set();
 const reducedMotion = matchMedia('(prefers-reduced-motion:reduce)');
 let eventById = new Map(), gameById = new Map(), failedImages = new Set(), noticeTimer;
 const now = () => Date.now() + clockOffset;
-const gameLink = (id, hash = '') => '?game=' + encodeURIComponent(id) + (hash ? '#' + encodeURIComponent(hash) : '');
+const gameLink = (id, hash = '') => './games/' + encodeURIComponent(id) + '/' + (hash ? '#' + encodeURIComponent(hash) : '');
+const localLink = anchor => (selected ? gameLink(selected) : './') + '#' + encodeURIComponent(anchor);
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const pictureHosts = ['mihoyo.com','miyoushe.com','hoyoverse.com','hoyolab.com','hoyoverse.cn','yuanshen.com','benghuai.com','hoyocdn.com','hyvstatic.com','bh3.com','biligame.com','hdslb.com','biliimg.com','b23.tv','akamaized.net'];
 function https(value) {
@@ -43,9 +47,10 @@ function icon(type) {
   return '<svg class="icon" viewBox="0 0 24 24" fill="none" aria-hidden="true" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">' + paths[type] + '</svg>';
 }
 function artEntry(src) {
-  return Object.values(data.assets).find(asset => asset.src === src) || Object.values(data.eventImages).find(asset => asset.src === src);
+  return Object.values(data.assets).find(asset => asset.src === src || (src && asset.gallerySrc === src)) || Object.values(data.eventImages).find(asset => asset.src === src);
 }
 function artTheme(src) {
+  if (!src) return null;
   const theme=artEntry(src)?.theme;
   return theme && ['background','foreground','link'].every(k=>typeof theme[k] === 'string' && /^#[a-f\d]{6}$/i.test(theme[k])) ? theme : null;
 }
@@ -64,7 +69,7 @@ function changeTheme(host,src) {
 function sourceImg(url, alt, className, eager = false) {
   const src = picture(url);
   const entry = artEntry(src);
-  const small = picture(entry?.small);
+  const small = picture(className==='gallery-img' ? entry?.gallerySmall : entry?.small);
   const revision = /^[a-f0-9]{64}$/i.test(entry?.themeArtworkSha256 || '') ? '?v='+entry.themeArtworkSha256.slice(0,12) : '';
   const responsive = small ? 'srcset="' + esc(small+revision) + ' 640w, ' + esc(src+revision) + ' 1600w" sizes="' + (className === 'tile-img' ? '(max-width: 734px) 100vw, 50vw' : '100vw') + '" ' : '';
   return src ? '<img class="' + className + '" data-art-key="'+esc(src)+'" src="' + esc(src+revision) + '" alt="' + esc(alt || '') + '" ' +
@@ -73,6 +78,19 @@ function sourceImg(url, alt, className, eager = false) {
 function gameArt(g) { return picture(data.assets[g?.id]?.src || g?.heroImage); }
 function eventArt(e) { return (e?.assets || []).map(a => picture(data.eventImages[a.url]?.src) || picture(a.url)).find(Boolean) || ''; }
 function editorialArt(e) { return (e?.assets || []).map(a => picture(data.eventImages[a.url]?.src)).find(src=>src && artTheme(src)) || ''; }
+function verifiedEventArt(e) {
+  let first = '';
+  for (const association of items(e?.editorialAssets)) {
+    if (!association?.url || !association.sourceUrl || !association.method || !association.evidence) continue;
+    const cached=data.eventImages[association.url];
+    if (!Array.isArray(cached?.eventIds) || !cached.eventIds.includes(e.eventId) || !/^assets\/(?:events\/)?[a-zA-Z0-9_-]+\.webp$/.test(cached.src || '')) continue;
+    const src=picture(cached.src);
+    if (!src || !artTheme(src)) continue;
+    if (Array.isArray(cached.preferredFor) && cached.preferredFor.includes(e.eventId)) return src;
+    if (!first) first=src;
+  }
+  return first;
+}
 function items(value) { return Array.isArray(value) ? value : []; }
 function typeName(e) { return TYPES[e.eventType] || '官方进度'; }
 function gameEvents(g) { return items(g?.events); }
@@ -86,7 +104,8 @@ function version(g) {
 }
 function recordId(e) { return e.eventId || e.id; }
 function itemButton(e, text, cls='record-link') {
-  return '<button type="button" class="' + cls + '" data-event="' + esc(recordId(e)) + '">' + esc(text || e.title) + '</button>';
+  const url = https(e.sourceUrl) || gameLink(e.gameId);
+  return '<a class="' + cls + '" href="' + esc(url) + '" data-event="' + esc(recordId(e)) + '">' + esc(text || e.title) + '</a>';
 }
 function toast(message) {
   const el = $('notice');
@@ -108,15 +127,39 @@ async function readJson(path, refresh = false, calibrate = false) {
   return res.json();
 }
 function sameSnapshot(a,b) { return a?.snapshotId && b?.snapshotId && a.snapshotId === b.snapshotId; }
+function indexRecords(overview,detail,catalogue) {
+  gameById = new Map(overview.games.map(g => [g.id,g]));
+  const records = [...overview.games.flatMap(gameEvents), ...items(overview.featured), ...items(catalogue?.events), ...items(detail?.events)];
+  eventById = new Map(records.filter(e => e?.eventId).map(e => [e.eventId,e]));
+}
+function attachPublishedPage() {
+  const seedEl = $('page-data');
+  if (!seedEl || !page.dataset.prerendered) return;
+  try {
+    const {overview,detail,catalogue,assets,eventImages,deploy,status,partial} = JSON.parse(seedEl.textContent);
+    if (overview?.snapshotId !== page.dataset.prerendered || !Array.isArray(overview.games) ||
+        (selected && (!sameSnapshot(overview,detail) || detail.game?.id !== selected))) return;
+    indexRecords(overview,detail,catalogue);
+    Object.assign(data,{overview,detail,assets:assets || {},eventImages:eventImages || {},workflowUrl:deploy?.workflowUrl || ''});
+    partialSeed = partial !== false;
+    publishedStatus = sameSnapshot(overview,status) ? status : null;
+    renderNav();
+    mountPage();
+    boundary = nextBoundary();
+  } catch { /* Keep the complete HTML usable while the independent snapshot check runs. */ }
+}
 async function archivedShard(overview, stablePath) {
   if (!/^[a-f0-9]{24}$/.test(overview?.snapshotId) || !stablePath.startsWith('./data/v1/')) return null;
   const path = stablePath.replace('./data/v1/', './data/releases/' + overview.snapshotId + '/');
   return readJson(path).catch(() => null);
 }
 async function load(refresh = false) {
+  if (refresh) {
+    manualRequest = true;
+    document.querySelectorAll('[data-refresh]').forEach(b => { b.disabled = true; b.setAttribute('aria-busy','true'); });
+  }
   if (loading) return;
   loading = true;
-  document.querySelectorAll('[data-refresh]').forEach(b => { b.disabled = true; b.textContent = '正在获取…'; });
   try {
     const detailURL = selected ? './data/v1/games/' + encodeURIComponent(selected) + '/index.json' : null;
     let [overview, detail, catalogue, assets, eventImages, deploy] = await Promise.all([
@@ -124,11 +167,12 @@ async function load(refresh = false) {
       detailURL && /^[\w-]+$/.test(selected) ? readJson(detailURL, refresh).catch(() => null) : null,
       selected ? null : readJson('./data/v1/events.json',refresh).catch(() => null),
       readJson('./assets/games.json',refresh).catch(() => data.assets),
-      readJson('./assets/events.json',refresh).catch(() => ({})),
-      data.overview ? { workflowUrl: data.workflowUrl } : readJson('./deployment.json').catch(() => ({}))
+      readJson('./assets/events.json',refresh).catch(() => data.eventImages),
+      readJson('./deployment.json',refresh).catch(() => ({ workflowUrl:data.workflowUrl }))
     ]);
     if (overview.schemaVersion !== 1 || !Array.isArray(overview.games) || !overview.games.length) throw new Error('invalid snapshot');
     const known = selected && overview.games.some(g => g.id === selected);
+    if (selected && !known) throw new Error('unknown game');
     if ((known && !sameSnapshot(overview,detail)) || (!selected && !sameSnapshot(overview,catalogue))) {
       const shardURL = selected ? detailURL : './data/v1/events.json';
       const archived = await archivedShard(overview,shardURL);
@@ -144,24 +188,37 @@ async function load(refresh = false) {
     }
     const first = !data.overview;
     const partialAgenda = !selected && !catalogue;
+    const hadSeed = partialSeed, requestedFilter = pendingList;
     const changed = first || !sameSnapshot(data.overview,overview) || data.partialAgenda !== partialAgenda ||
       JSON.stringify(data.eventImages) !== JSON.stringify(eventImages) || JSON.stringify(data.assets) !== JSON.stringify(assets);
     Object.assign(data,{ overview,detail,assets,eventImages,workflowUrl:deploy.workflowUrl || '',partialAgenda });
     if (changed) data.status = null;
-    gameById = new Map(overview.games.map(g => [g.id,g]));
-    const events = [...overview.games.flatMap(gameEvents), ...items(overview.featured), ...items(catalogue?.events), ...items(detail?.events)];
-    eventById = new Map(events.filter(e => e?.eventId).map(e => [e.eventId,e]));
-    if (changed) render();
+    if (!sameSnapshot(overview,publishedStatus)) publishedStatus = null;
+    partialSeed = false; pendingList = false;
+    indexRecords(overview,detail,catalogue);
+    const snapshotTime = epoch(overview.generatedAt);
+    const clockChanged = hadSeed && Number.isFinite(snapshotTime) &&
+      (beijingDay(now()) !== beijingDay(snapshotTime) || isStale(overview.lastVerifiedAt,now()) !== isStale(overview.lastVerifiedAt,snapshotTime) ||
+       [...eventById.values()].some(event => timeState(event,now()) !== timeState(event,snapshotTime)));
+    if (changed || clockChanged) render();
+    else if (requestedFilter) updateSchedule();
+    else if (hadSeed) boundary = nextBoundary();
     if (first && location.hash) requestAnimationFrame(() => {
       try { $(decodeURIComponent(location.hash.slice(1)))?.scrollIntoView(); } catch { /* invalid fragment */ }
     });
-    if (refresh) toast(partialAgenda ? '已获取首页摘要，完整日程暂时无法读取。' : '已获取最新发布的数据' + (overview.health === 'partial' ? '，部分来源待恢复。' : '。'));
+    if (manualRequest) toast(partialAgenda ? '已获取首页摘要，完整日程暂时无法读取。' : '已获取最新发布的数据' + (overview.health === 'partial' ? '，部分来源待恢复。' : '。'));
   } catch {
-    if (!data.overview) main.innerHTML = '<section class="boot">' + loadingBrand + '<h1>暂时无法读取进度</h1><p>请检查网络连接后重新获取数据。</p><button class="button primary" data-refresh>重新获取数据</button></section>';
-    else if (refresh) toast('获取失败，保留上次读取的数据。');
+    if (building) page.dataset.renderError = 'snapshot-unavailable';
+    else if (manualRequest || pendingList) toast('暂时无法获取更新，当前显示最近发布的内容。');
+    if (pendingList) {
+      pendingList=false; ui.schedule=document.querySelector('[data-tab][aria-pressed="true"]')?.dataset.tab || 'ending';
+      ui.gameFilter=''; if ($('game-filter')) $('game-filter').value='';
+      ui.more.clear();
+    }
   } finally {
     loading = false; lastChecked = Date.now();
-    document.querySelectorAll('[data-refresh]').forEach(b => { b.disabled = false; b.innerHTML = icon('reload') + '获取最新已发布数据'; });
+    if (manualRequest) document.querySelectorAll('[data-refresh]').forEach(b => { b.disabled = false; b.removeAttribute('aria-busy'); });
+    manualRequest = false;
   }
 }
 function renderNav() {
@@ -171,12 +228,11 @@ function renderNav() {
     entries.push(['announcements','官方公告']);
     return {id:g.id,name:g.name,href:gameLink(g.id),selected:g.id===selected,sections:entries.map(([id,label]) => ({label,href:gameLink(g.id,id)}))};
   }));
+  if (!building) page.classList.add('nav-ready');
 }
-function hero(g,feature,detail=false,secondary=false) {
-  const eventImage = feature && editorialArt(feature);
-  const art = eventImage || gameArt(g);
-  const isPoster = Boolean(eventImage || data.assets[g.id]?.hasText || (feature && art));
-  const separateArt = Boolean(feature && !eventImage && art);
+function hero(g,feature,secondary=false) {
+  const art = verifiedEventArt(feature);
+  const isPoster = Boolean(art);
   const heading = g.name;
   let summary = feature?.title || version(g) || (canOperate(g) ? '卡池、活动与版本日程' : '开发进度与官方日程');
   let timing = feature ? eventTiming(feature) : '';
@@ -188,18 +244,18 @@ function hero(g,feature,detail=false,secondary=false) {
     const distance = Math.round((Date.parse(feature.startDate)-Date.parse(beijingDay(now())))/DAY);
     timing = distance === 1 ? '明天' : distance + ' 天后';
   }
-  const primary = detail ? (canOperate(g) ? '#progress' : '#milestones') : gameLink(g.id);
-  const action = detail ? '查看最新进度' : '查看游戏进度';
-  const next = detail ? '#announcements' : '#schedule';
-  const alt = detail ? '官方公告' : '跨游戏日程';
+  const primary = gameLink(g.id);
+  const action = '查看游戏进度';
+  const next = localLink('schedule');
+  const alt = '跨游戏日程';
   const ctas = '<div class="actions"><a class="button primary" href="' + primary + '">' + action + '</a><a class="button outline" href="' + next + '">' + alt + '</a></div>';
   const summaryEl = feature ? itemButton(feature,summary,'hero-record') : esc(summary);
-  const image = art && sourceImg(art,eventImage ? feature.title : g.name + '官方视觉图','hero-img',!secondary);
+  const image = art && sourceImg(art,feature.title,'hero-img',!secondary);
   const label = secondary ? 'secondary-title' : 'hero-title';
   const tag = secondary ? 'h2' : 'h1';
-  return '<section class="hero ' + (art ? 'with-art' : 'text-hero') + (isPoster ? ' poster-hero' : '') + (detail ? ' detail-hero' : '') +
-    (secondary ? ' secondary-feature' : '') + '" data-game-art="' + esc(g.id) + '"' + themeAttributes(art) + ' aria-labelledby="' + label + '">' +
-    (art ? '<figure class="hero-media">' + image + (separateArt ? '<figcaption>图为' + esc(g.name) + '官方主视觉</figcaption>' : '') + '</figure>' : '') +
+  return '<section class="hero ' + (art ? 'with-art' : 'text-hero') + (isPoster ? ' poster-hero' : '') +
+    (secondary ? ' secondary-feature' : '') + '" data-game-art="' + esc(g.id) + '"' + (feature ? ' data-event-id="'+esc(feature.eventId)+'"' : '') + themeAttributes(art) + ' aria-labelledby="' + label + '">' +
+    (art ? '<figure class="hero-media">' + image + '</figure>' : '') +
     '<div class="hero-copy"><' + tag + ' id="' + label + '">' + esc(heading) + '</' + tag + '><p>' + summaryEl + '</p>' +
     ctas + (timing ? '<div class="feature-time">' + timing + '</div>' : '') + '</div></section>';
 }
@@ -212,55 +268,48 @@ function statusLabel(g) {
 }
 function eventTiming(e) {
   const s = timeState(e,now());
+  if (e.isStale && !['ended','cancelled'].includes(s)) return '<span class="timing">当前状态待重新核实</span>';
   const side = relevantSide(e,now());
-  if (!side) return '<span class="timing">' + esc(STATES[s] || s) + '</span>';
+  if (!side) return '<span class="timing">' + esc(stateLabel(e,now())) + '</span>';
   const p = endpoint(e,side);
-  const verb = side === 'end' ? '结束' : '开始';
+  const verb = s === 'deadline' ? '截止' : side === 'end' ? '结束' : '开始';
   if (p.trusted && Number.isFinite(p.exact) && p.exact > now()) {
+    if (building) return '<span class="timing" data-ssr-deadline="'+p.exact+'" data-ssr-boundary="'+side+'" data-ssr-verb="'+verb+'">'+verb+'于 <time datetime="'+new Date(p.exact).toISOString()+'">'+esc(timeLabel(e,side,now()))+'</time></span>';
     return '<span class="timing" title="' + esc(timeLabel(e,side,now())) + '">距' + verb + ' <span class="digits" data-until="' + p.exact + '">' + countdownText(p.exact-now()) + '</span></span>';
   }
   return '<span class="timing">' + esc(timeLabel(e,side,now())) + (p.day || p.range ? ' ' + verb : '') + '</span>';
 }
 function names(list) { return items(list).map(x => typeof x === 'string' ? x : [x.rarity ? x.rarity + '★' : '', x.name].filter(Boolean).join(' ')).filter(Boolean).join('、'); }
-function gameTile(g) {
-  const events = [...eventById.values()].filter(e => e.gameId === g.id);
-  const feature = pickFeature(events,[g],now());
-  const news = g.latestAnnouncement;
-  const message = feature ? itemButton(feature,feature.title,'tile-story') :
-    news ? external(news.sourceUrl,news.title,'tile-story') : '<span class="tile-story">官方进度待核实</span>';
-  const art = gameArt(g);
-  const meta = [version(g) || lifecycle(g),statusLabel(g)].filter(Boolean).join(' · ');
-  return '<article class="game-tile' + (art ? ' art-tile' : '') + '"' + themeAttributes(art) + '>' +
-    '<div class="tile-content"><h3><a href="' + gameLink(g.id) + '">' + esc(g.name) + '</a></h3><p class="tile-meta">' + esc(meta) + '</p>' +
-    '<div class="tile-story-wrap">' + message + '</div>' +
-    (feature ? '<p class="tile-timing">' + eventTiming(feature) + '</p>' : '') +
-    '<div class="tile-actions"><a class="button primary" href="' + gameLink(g.id) + '">查看进度</a><a class="text-link" href="' + gameLink(g.id,'announcements') + '">官方公告' + icon('right') + '</a></div></div>' +
-    (art ? '<a class="tile-art" href="' + gameLink(g.id) + '" aria-label="' + esc(g.name) + '游戏进度">' + sourceImg(art,'','tile-img') + '</a>' : '') + '</article>';
+function highlightCard(e) {
+  const game=gameById.get(e.gameId), art=verifiedEventArt(e), href=https(e.sourceUrl) || gameLink(game.id);
+  const imageLink=art ? '<a class="tile-art" href="'+esc(href)+'" data-event="'+esc(e.eventId)+'" aria-label="'+esc(e.title)+'">'+sourceImg(art,'','tile-img')+'</a>' : '';
+  return '<article class="game-tile highlight-card'+(art ? ' art-tile':' text-tile')+'" data-event-id="'+esc(e.eventId)+'" data-game-id="'+esc(game.id)+'"'+themeAttributes(art)+'>' +
+    '<div class="tile-content"><p class="tile-meta">'+esc(game.name+' / '+typeName(e))+'</p><h3>'+itemButton(e,e.title,'highlight-title')+'</h3>' +
+    '<p class="tile-timing">'+eventTiming(e)+'</p><div class="tile-actions">'+itemButton(e,'查看事件','button primary') +
+    '<a class="text-link" href="'+gameLink(game.id)+'">游戏详情'+icon('right')+'</a></div></div>'+imageLink+'</article>';
 }
 function sectionHead(title,tail='') {
   return '<div class="section-head"><h2>' + esc(title) + '</h2>' + tail + '</div>';
 }
-function featureGallery(events,games) {
-  const featured = games.map(g => pickFeature(events.filter(e => e.gameId === g.id),[g],now())).filter(Boolean);
-  if (featured.length < 2) return '';
-  const slides = featured.map((e,i) => {
-    const game=gameById.get(e.gameId), eventImage=editorialArt(e), artwork=eventImage || gameArt(game);
-    return '<article class="gallery-item' + (i===0 ? ' is-active':'') + '" data-gallery-game="' + esc(game.id) + '"' + themeAttributes(artwork) + ' aria-label="' + esc(game.name+' '+e.title) + '">' +
-      '<div class="gallery-picture">' + (artwork ? sourceImg(artwork,eventImage ? e.title : game.name+'官方主视觉','gallery-img') : '') + '</div>' +
-      '<div class="gallery-caption"><p class="meta">' + esc(game.name+' / '+typeName(e)) + '<span class="gallery-credit">' + (!eventImage && artwork ? ' · 图为游戏主视觉' : '') + '</span></p>' +
-      itemButton(e,e.title,'gallery-title') + '<p class="gallery-timing">' + eventTiming(e) + '</p></div></article>';
-  }).join('');
-  const dots = featured.map((e,i) => '<button type="button" role="tab" aria-selected="' + (i===0) + '" data-gallery-index="' + i + '" aria-label="' + esc('查看'+gameById.get(e.gameId).name+'重点日程') + '"><span></span></button>').join('');
-  return '<section id="feature-gallery" aria-labelledby="gallery-heading" aria-roledescription="轮播"><div class="wrap"><h2 id="gallery-heading">近期重点</h2></div>' +
-    '<div data-gallery-viewport tabindex="0" aria-label="使用左右方向键浏览重点日程"><div data-gallery-track>' + slides + '</div></div>' +
-    '<div class="gallery-controls"><div role="tablist" aria-label="选择重点日程" class="gallery-dots">' + dots + '</div><div class="gallery-buttons">' +
-    '<button type="button" data-gallery-prev aria-label="上一项">' + icon('right') + '</button>' +
-    '<button type="button" data-gallery-next aria-label="下一项">' + icon('right') + '</button>' +
-    '<button type="button" data-gallery-play aria-label="播放重点日程"><svg viewBox="0 0 20 20" aria-hidden="true"><path class="play-glyph" d="M5 3.5 16 10 5 16.5Z"/><path class="pause-glyph" d="M5 4h3.4v12H5zm6.6 0H15v12h-3.4z"/></svg></button></div></div></section>';
+function highlights(events,games) {
+  const rows=rankHighlights(events,games,now());
+  return '<section class="shelf" id="highlights"><div class="wrap">'+sectionHead('近期重点')+'</div>'+
+    (rows.length ? '<div class="tile-grid">'+rows.map(highlightCard).join('')+'</div>' : '<p class="empty wrap">暂无符合近期范围的已核实重点。</p>')+'</section>';
 }
-function allGames() {
-  return '<section class="shelf" id="games"><div class="wrap">' + sectionHead('全部游戏') +
-    '</div><div class="tile-grid">' + data.overview.games.map(gameTile).join('') + '</div></section>';
+function allGames(games) {
+  const slides=games.map((g,i)=>{
+    const src=picture(data.assets[g.id]?.gallerySrc);
+    return '<article class="gallery-item'+(i===0 ? ' is-active':'')+(src ? '' : ' name-only')+'" data-gallery-game="'+esc(g.id)+'"'+themeAttributes(src)+'>'+
+      '<a class="gallery-game-link" href="'+gameLink(g.id)+'" aria-label="'+esc(g.name)+'">'+
+      (src ? '<div class="gallery-picture">'+sourceImg(src,'','gallery-img')+'</div>' : '')+
+      '<div class="gallery-caption"><h3 class="gallery-title">'+esc(g.name)+'</h3></div></a></article>';
+  }).join('');
+  const dots=games.map((g,i)=>'<button type="button" role="tab" aria-selected="'+(i===0)+'" data-gallery-index="'+i+'" aria-label="'+esc(g.name)+'"><span></span></button>').join('');
+  return '<section class="game-gallery" id="games" aria-labelledby="gallery-heading" aria-roledescription="轮播"><div class="wrap"><h2 id="gallery-heading">全部游戏</h2></div>'+
+    '<div data-gallery-viewport tabindex="0" aria-label="使用左右方向键浏览游戏"><div data-gallery-track>'+slides+'</div></div>'+
+    '<div class="gallery-controls"><div role="tablist" aria-label="选择游戏" class="gallery-dots">'+dots+'</div><div class="gallery-buttons">'+
+    '<button type="button" data-gallery-prev aria-label="上一款游戏">'+icon('right')+'</button><button type="button" data-gallery-next aria-label="下一款游戏">'+icon('right')+'</button>'+
+    '<button type="button" data-gallery-play aria-label="播放游戏轮播"><svg viewBox="0 0 20 20" aria-hidden="true"><path class="play-glyph" d="M5 3.5 16 10 5 16.5Z"/><path class="pause-glyph" d="M5 4h3.4v12H5zm6.6 0H15v12h-3.4z"/></svg></button></div></div></section>';
 }
 function scheduleRow(e) {
   const g = gameById.get(e.gameId);
@@ -271,11 +320,19 @@ function scheduleRow(e) {
   return '<li class="entry"><div class="entry-main"><div class="meta">' + esc([g?.name,typeName(e),e.isStale ? '数据可能过期':''].filter(Boolean).join(' / ')) + '</div>' +
     itemButton(e) + (up ? '<p class="up-list">UP · ' + esc(up) + '</p>' : '') + '</div><div class="entry-time">' + absolute + eventTiming(e) + '</div></li>';
 }
+function moreLabel(expanded,total) {
+  return (expanded ? '收起' : '显示全部 ' + total + ' 项') + icon(expanded ? 'up' : 'right');
+}
 function paginate(rows,key,template,empty='暂无已核实的相关事项。',limit=6) {
   if (!rows.length) return '<p class="empty">' + esc(empty) + '</p>';
   const expanded = ui.more.has(key);
-  return '<ul class="entries">' + (expanded ? rows : rows.slice(0,limit)).map(template).join('') + '</ul>' +
-    (rows.length > limit ? '<button type="button" class="text-link more" data-more="' + esc(key) + '" aria-expanded="' + expanded + '">' + (expanded ? '收起' : '显示全部 ' + rows.length + ' 项') + icon(expanded ? 'up':'right') + '</button>' : '');
+  const first = rows.slice(0,limit).map(template).join('');
+  if (rows.length <= limit) return '<ul class="entries">'+first+'</ul>';
+  const tail = rows.slice(limit).map(template).join('');
+  const listId = 'list-'+esc(key);
+  return '<div data-page-list="'+esc(key)+'" data-limit="'+limit+'" data-total="'+rows.length+'"><ul class="entries" id="'+listId+'">' +
+    first+(expanded ? tail : '')+'</ul><template data-page-tail>'+(expanded ? '' : tail)+'</template>' +
+    '<button type="button" class="text-link more" data-more="'+esc(key)+'" aria-controls="'+listId+'" aria-expanded="'+expanded+'">'+moreLabel(expanded,rows.length)+'</button></div>';
 }
 function scheduleArea() {
   const recent = now() - 30*DAY;
@@ -288,7 +345,9 @@ function scheduleArea() {
     data.overview.games.map(g => '<option value="' + esc(g.id) + '"' + (ui.gameFilter === g.id ? ' selected':'') + '>' + esc(g.name) + '</option>').join('') + '</select></label>';
   const list = lists[ui.schedule];
   const side = ui.schedule === 'starting' ? 'start' : ui.schedule === 'ending' ? 'end' : null;
-  const dateOnly = side ? lists.approximate.filter(e => relevantSide(e,now()) === side && endpoint(e,side).trusted && endpoint(e,side).day) : [];
+  const dateOnly = side ? lists.approximate.filter(e => !e.isStale &&
+    (side==='start' ? timeState(e,now())==='upcoming' : ['active','deadline'].includes(timeState(e,now()))) &&
+    relevantSide(e,now())===side && endpoint(e,side).trusted && endpoint(e,side).day) : [];
   const note = {ending:'按结束时刻排列，时间为北京时间。',starting:'按开始时刻排列，时间为北京时间。',approximate:'保留官方公布的时间精度，推算时间单独标注。',unknown:'事项的时间或实际状态仍需官方确认。'}[ui.schedule];
   return '<section class="band" id="schedule"><div class="wrap">' + sectionHead('跨游戏日程',filter) +
     '<div class="tabbar" aria-label="日程分类">' + tabs + '</div><p class="caption">' + note + (data.partialAgenda ? ' 完整日程暂时无法读取，当前仅显示首页摘要。' : '') + '</p>' +
@@ -301,8 +360,8 @@ function home() {
   const feature = pickFeature(input,games,now());
   const game = gameById.get(feature?.gameId) || games[0];
   const next = pickFeature(input.filter(e => e.gameId !== game.id),games,now());
-  const second = next && gameById.has(next.gameId) ? hero(gameById.get(next.gameId),next,false,true) : '';
-  return hero(game,feature) + second + allGames() + featureGallery(input,games) + scheduleArea();
+  const second = next && gameById.has(next.gameId) ? hero(gameById.get(next.gameId),next,true) : '';
+  return hero(game,feature) + second + highlights(input,games) + allGames(games) + scheduleArea();
 }
 function chapterIcon(id) {
   const paths = {
@@ -320,21 +379,28 @@ function categoryFeature(g,e) {
   const eventImage=editorialArt(e), art=eventImage || gameArt(g);
   const headline=e ? itemButton(e,e.title,'category-story') : '<span>' + esc(version(g) || lifecycle(g)) + '</span>';
   return '<section id="detail-feature" class="category-feature"'+themeAttributes(art)+'><div class="category-copy"><h2>'+headline+'</h2>' +
-    (e ? '<p>'+eventTiming(e)+'</p>' : '') + '<a class="button primary" href="#announcements">查看官方公告</a></div>' +
+    (e ? '<p>'+eventTiming(e)+'</p>' : '') + '<a class="button primary" href="'+localLink('announcements')+'">查看官方公告</a></div>' +
     (art ? '<figure class="category-media"' + (eventImage ? '' : ' data-game-kv') + '>' + sourceImg(art,eventImage ? e.title : g.name+'官方主视觉','category-img',true) +
-      (!eventImage ? '<figcaption>'+esc(g.name)+'官方主视觉</figcaption>':'') + '</figure>' : '') + '</section>';
+      '</figure>' : '') + '</section>';
 }
 function announcementRow(a) {
+  const noted=[...eventById.values()].filter(e => e.gameId === a.gameId && e.sourceUrl === a.sourceUrl &&
+    (e.permanentContentNote || e.endedByRule===true || e.availabilityScope==='permanent') &&
+    (e.eventId===a.id || e.eventId.startsWith(a.id+'-')));
+  const notes=noted.map(e=>{
+    const scope=e.availabilityScope==='limited_rewards' ? '限时奖励' : e.availabilityScope==='permanent' ? '开放规则' : '版本时限';
+    return '<p class="archive-timing">'+itemButton(e,scope+' · '+stateLabel(e,now()),'text-link')+'</p>';
+  }).join('');
   return '<li class="entry"><div class="entry-main"><div class="meta">' + esc(TYPES[a.eventType] || '官方公告') + ' · ' + esc(a.publishedAt ? formatStamp(a.publishedAt) : '发布时间待核实') + (a.isStale ? ' · 数据可能过期' : '') + '</div>' +
-    external(a.sourceUrl,a.title,'news-link') + (a.description && a.description !== a.title ? '<p class="excerpt">' + esc(a.description) + '</p>' : '') + '</div></li>';
+    external(a.sourceUrl,a.title,'news-link') + (a.description && a.description !== a.title ? '<p class="excerpt">' + esc(a.description) + '</p>' : '') + notes + '</div></li>';
 }
 function detailsPage() {
   const detail = data.detail;
-  if (!gameById.has(selected) || !detail) return '<section class="boot">' + loadingBrand + '<h1>找不到这款游戏</h1><a class="button primary" href="./">返回首页</a></section>';
+  if (!gameById.has(selected) || !detail) throw new Error('missing detail snapshot');
   const g = { ...gameById.get(selected), ...detail.game }, events = items(detail.events);
-  const ongoing = events.filter(e => !['ended','cancelled'].includes(timeState(e,now())));
+  const ongoing = listedEvents(events,now());
   const scheduleGroups = schedule(ongoing,now());
-  const future = [...scheduleGroups.starting, ...scheduleGroups.approximate.filter(e => timeState(e,now()) !== 'active')];
+  const future = [...scheduleGroups.starting, ...scheduleGroups.approximate.filter(e => timeState(e,now())==='upcoming')];
   const feature = !statusLabel(g).includes('过期') && pickFeature(ongoing,[g],now());
   const live = canOperate(g);
   const byType = types => ongoing.filter(e => types.includes(e.eventType));
@@ -348,7 +414,7 @@ function detailsPage() {
   const declarations = Array.isArray(g.supportedTypes) ? g.supportedTypes : null;
   const visible = sections.filter(([id,,rows]) => rows.length || (live && id !== 'other' && !(id === 'banners' && declarations && !declarations.includes('banner'))) || (!live && id === 'milestones'));
   const nav = [...visible.map(([id,title]) => [id,title]),['announcements','官方公告']];
-  const navMarkup = '<nav class="chapter-nav" aria-label="详情页分区"><div class="chapter-scroll">' + nav.map(([id,title],i) => '<a href="#'+id+'" style="--i:'+i+'">'+chapterIcon(id)+'<span>'+esc(title)+'</span></a>').join('') + '</div></nav>';
+  const navMarkup = '<nav class="chapter-nav" aria-label="详情页分区"><div class="chapter-scroll">' + nav.map(([id,title],i) => '<a href="'+localLink(id)+'" style="--i:'+i+'">'+chapterIcon(id)+'<span>'+esc(title)+'</span></a>').join('') + '</div></nav>';
   const intro = '<header class="category-header"><h1 id="hero-title">' + esc(g.name) + '</h1><p>' + esc(version(g) || lifecycle(g)) + '</p></header>';
   const empty = g.health === 'error' || g.health === 'unconfigured' ? '当前数据源未能提供可核实的记录。' : '暂无已核实的相关记录。';
   const progress = '<div class="detail-wrap wrap" id="progress"><div class="game-overview"><div><p class="meta">游戏状态</p><strong>' + esc(lifecycle(g)) + '</strong>' +
@@ -361,9 +427,9 @@ function detailsPage() {
 function footer() {
   const overview = data.overview;
   const freshness = isStale(overview.lastVerifiedAt,now()) ? ' · 数据可能过期' : '';
-  return '<div class="wrap"><div class="footer-head"><a href="./" class="footer-brand" aria-label="HOYOPRO · 米哈游游戏进度首页"><img src="./brand/hoyopro-wordmark-original.svg" alt="" width="830" height="148"><span>米哈游游戏进度</span></a><a class="text-link" href="#main">回到顶部' + icon('up') + '</a></div>' +
+  return '<div class="wrap"><div class="footer-head"><a href="./" class="footer-brand" aria-label="HOYOPRO · 米哈游游戏进度首页"><img src="./brand/hoyopro-wordmark-original.svg" alt="" width="830" height="148"><span>米哈游游戏进度</span></a><a class="text-link" href="'+localLink('main')+'">回到顶部' + icon('up') + '</a></div>' +
     '<div class="footer-data"><p>最近成功核实（北京时间）<br><strong>' + esc(formatStamp(overview.lastVerifiedAt)) + esc(freshness) + '</strong></p>' +
-    '<div class="footer-actions"><button type="button" class="secondary-action" data-refresh>' + icon('reload') + '获取最新已发布数据</button><button type="button" class="text-link" data-status>数据来源与状态' + icon('right') + '</button></div></div>' +
+    '<div class="footer-actions"><button type="button" class="secondary-action" data-refresh>' + icon('reload') + '获取最新已发布数据</button><a class="text-link" data-status href="./data/v1/status.json">数据来源与状态' + icon('right') + '</a></div></div>' +
     '<p class="legal">本网站由玩家制作，依据游戏官方公开资料汇总。游戏名称、图像及相关商标归各权利人所有。</p></div>';
 }
 function nextBoundary() {
@@ -409,9 +475,27 @@ function mountSectionHeadings() {
     if (pending) sectionObserver.observe(title);
   }
 }
+function activateTimers(root) {
+  for (const mark of root.querySelectorAll('.timing[data-ssr-deadline]')) {
+    const end = Number(mark.dataset.ssrDeadline);
+    if (!Number.isFinite(end) || end <= now()) continue;
+    const digits = document.createElement('span');
+    digits.className = 'digits'; digits.dataset.until = String(end); digits.textContent = countdownText(end - now());
+    const verb = mark.dataset.ssrVerb || (mark.dataset.ssrBoundary === 'end' ? '结束' : '开始');
+    mark.replaceChildren('距'+verb+' ',digits);
+    delete mark.dataset.ssrDeadline; delete mark.dataset.ssrBoundary;
+  }
+}
+function mountPage() {
+  activateTimers(main);
+  mountSectionHeadings();
+  releaseGallery = mountGallery($('games'));
+  if (selected) mountOfficialMedia(main.querySelector('#detail-feature .category-media[data-game-kv]'),data.assets[selected],gameById.get(selected)?.name);
+}
 function render() {
+  if (partialSeed) return;
   renderNav();
-  document.title = selected && gameById.has(selected) ? gameById.get(selected).name + ' · ' + siteTitle : siteTitle;
+  document.title = 'HOYOPRO';
   const focus = describeFocus();
   const scroll = window.scrollY;
   const anchor = document.elementFromPoint(innerWidth * .5,Math.min(innerHeight - 5,135))?.closest('section[id]');
@@ -420,13 +504,15 @@ function render() {
   unmountOfficialMedia();
   const chapterShown = Boolean(main.querySelector('.chapter-nav'));
   main.innerHTML = selected ? detailsPage() : home();
-  if (chapterShown) main.querySelector('.chapter-nav')?.classList.add('already-entered');
-  mountSectionHeadings();
-  releaseGallery = mountGallery($('feature-gallery'));
-  if (selected) mountOfficialMedia(main.querySelector('#detail-feature .category-media[data-game-kv]'),data.assets[selected],gameById.get(selected)?.name);
   $('footer').innerHTML = footer();
+  if (building) {
+    page.dataset.renderedSnapshot = data.overview.snapshotId;
+    return;
+  }
+  if (chapterShown) main.querySelector('.chapter-nav')?.classList.add('already-entered');
+  mountPage();
   boundary = nextBoundary();
-  if (scroll > 0 && anchor && $(anchor.id) && Number.isFinite(anchorY)) window.scrollBy(0,$(anchor.id).getBoundingClientRect().top - anchorY);
+  if (scroll > 0 && anchor && $(anchor.id) && Number.isFinite(anchorY)) scrollDocumentTo(window.scrollY+$(anchor.id).getBoundingClientRect().top-anchorY);
   restoreFocus(focus);
   if (ui.dialog?.type === 'event') openEvent(ui.dialog.id,true);
   if (ui.dialog?.type === 'status') openStatus(true);
@@ -449,8 +535,12 @@ function restoreFocus(saved) {
 function tick() {
   if (!data.overview || document.hidden) return;
   const t = now();
-  if (t >= boundary) { render(); return; }
+  if (t >= boundary) {
+    if (!partialSeed) { render(); return; }
+    boundary = nextBoundary();
+  }
   for (const el of document.querySelectorAll('[data-until]')) {
+    if (partialSeed && Number(el.dataset.until)<=t) { el.closest('.timing')?.replaceChildren('已到公布时刻'); continue; }
     const text = countdownText(Number(el.dataset.until)-t);
     if (el.textContent !== text) el.textContent = text;
   }
@@ -491,7 +581,7 @@ async function openStatus(refresh=false) {
   const gameId = selected && gameById.has(selected) ? selected : '';
   const token = ui.dialog = {type:'status'};
   const workflowApi = workflowEndpoint(data.workflowUrl);
-  let workflowState = workflowApi ? '正在检查…' : scheduleUnknown;
+  let workflowState = scheduleUnknown;
   function paint(status) {
     const sources = status ? items(status.sources).filter(s => !gameId || s.gameId === gameId) : gameId ? gameSources() : [];
     const sourceNames = {'in-game':'游戏内公告', miyoushe:'米游社官方资讯', website:'游戏官网公告', launcher:'启动器资源', miyolive:'前瞻直播兑换码', youtube:'官方视频频道'};
@@ -513,10 +603,10 @@ async function openStatus(refresh=false) {
       times.map(([k,v]) => '<div><dt>' + k + '</dt><dd>' + esc(v ? formatStamp(v) : '暂无记录') + '</dd></div>').join('') +
       '<div><dt>采集工作流</dt><dd id="workflow-state" aria-live="polite">' + workflowState + '</dd></div>' +
       '<div><dt>数据时效</dt><dd>' + freshness + '</dd></div></dl>' +
-      (records ? '<h3>官方来源</h3><ul class="source-list">' + records + '</ul>' : '<p class="muted">' + (status ? '暂无来源状态记录。' : '正在读取来源状态…') + '</p>') +
+      (records ? '<h3>官方来源</h3><ul class="source-list">' + records + '</ul>' : '<p class="muted">暂无已核实的来源状态记录。</p>') +
       (workflowApi ? external(data.workflowUrl,'前往 GitHub Actions 发起采集') : '<p class="dialog-note">仓库维护者可在 GitHub Actions 工作流中发起重新采集。</p>'),refresh);
   }
-  paint(data.status);
+  paint(data.status || publishedStatus);
   if (workflowApi) checkWorkflow(workflowApi).then(result => {
     workflowState = result;
     if (ui.dialog === token) $('workflow-state')?.replaceChildren(result);
@@ -538,31 +628,94 @@ function openEvent(id,refresh=false) {
   if (!e) { if (panel.open) panel.close(); return; }
   ui.dialog = {type:'event',id};
   const facts = [
-    ['游戏',gameById.get(e.gameId)?.name], ['类型',typeName(e)], ['当前状态',STATES[timeState(e,now())]],
+    ['游戏',gameById.get(e.gameId)?.name], ['类型',typeName(e)], ['当前状态',stateLabel(e,now())],
+    ['时间适用范围',e.availabilityScope==='limited_rewards' ? '限时奖励' : e.availabilityScope==='permanent' ? '永久开放内容' : null],
+    ['限时结束后',e.permanentContentNote],
     ['所属版本',e.version],['适用服务器',e.server],['开始',timeLabel(e,'start',now())],['结束',timeLabel(e,'end',now())],
     ['UP 角色',names(e.upCharacters)],['UP 装备',names(e.upEquipment)],['奖励',Array.isArray(e.rewards) ? names(e.rewards) : e.rewards],
+    ['可选定轨角色',names(e.selectableCharacters)],['可选定轨装备',names(e.selectableEquipment)],
     ['参与条件',e.conditions],['核实时间',e.lastVerifiedAt ? formatStamp(e.lastVerifiedAt) : null]
   ].filter(([,v]) => v && typeof v !== 'object');
   const art = eventArt(e);
   const evidence = e.sourceText && e.sourceText !== e.description;
   let code = '';
   const codes = [...new Set([e.code,...items(e.codes)].filter(Boolean))];
-  if (codes.length && timeState(e,now()) !== 'ended') code = codes.map(value => '<div class="redeem"><code>' + esc(value) + '</code><button type="button" class="text-link" data-copy="' + esc(value) + '">复制兑换码</button></div>').join('');
+  if (codes.length && !e.isStale && timeState(e,now())==='active') code = codes.map(value => '<div class="redeem"><code>' + esc(value) + '</code><button type="button" class="text-link" data-copy="' + esc(value) + '">复制兑换码</button></div>').join('');
   setDialog('event',e.title,(art ? sourceImg(art,e.title,'dialog-img') : '') + '<p class="event-timer">' + eventTiming(e) + '</p>' +
     (e.description ? '<p class="description">' + esc(e.description) + '</p>' : '') + code +
     '<dl class="facts">' + facts.map(([k,v]) => '<div><dt>' + k + '</dt><dd>' + esc(v) + '</dd></div>').join('') + '</dl>' +
     (e.isStale ? '<p class="warning">此记录可能已过期。</p>' : '') +
     (evidence ? '<details class="evidence"><summary>查看原文依据</summary><blockquote>' + esc(e.sourceText) + '</blockquote></details>' : '') +
-    external(e.sourceUrl,'查看官方原文'),refresh);
+    external(e.sourceUrl,'查看官方原文') + (e.endConditionSourceUrl && e.endConditionSourceUrl!==e.sourceUrl ? '<p>'+external(e.endConditionSourceUrl,'查看版本时限依据')+'</p>' : ''),refresh);
 }
 function updateSchedule() {
+  if (needFullLists()) return;
   const section = $('schedule');
   if (!section) return;
   const focus = describeFocus();
   section.outerHTML = scheduleArea();
   restoreFocus(focus);
 }
+function scrollDocumentTo(top) {
+  const doc = document.scrollingElement || document.documentElement;
+  const max = Math.max(0,doc.scrollHeight-document.documentElement.clientHeight);
+  window.scrollTo({left:window.scrollX,top:Math.max(0,Math.min(top,max)),behavior:'instant'});
+}
+function toggleList(button,keyboard) {
+  const group=button.closest('[data-page-list]');
+  if (!group) return;
+  const list=group.querySelector('.entries'), tail=group.querySelector('template').content;
+  const limit=Number(group.dataset.limit), key=button.dataset.more;
+  const collapse=button.getAttribute('aria-expanded') === 'true';
+  const old=button.getBoundingClientRect(), previousTop=window.scrollY;
+  const view=window.visualViewport;
+  const min=(view?.offsetTop || 0)+document.querySelector('.global').offsetHeight+12;
+  const max=(view?.offsetTop || 0)+(view?.height || innerHeight)-old.height-12;
+  const targetY=Math.max(min,Math.min(old.top,max));
+
+  cancelAnimationFrame(listFrame);
+  page.classList.add('list-resizing');
+  if (collapse) {
+    const retained=list.children[limit-1], firstExtra=list.children[limit];
+    if (!retained || !firstExtra) { page.classList.remove('list-resizing'); return; }
+    // Move the viewport into the retained document before removing a long tail. WebKit can
+    // otherwise keep a composited scroll position past the new bottom for multiple frames.
+    const removedHeight=list.lastElementChild.getBoundingClientRect().bottom-retained.getBoundingClientRect().bottom;
+    scrollDocumentTo(previousTop+old.top-removedHeight-targetY);
+    const range=document.createRange();
+    range.setStartBefore(firstExtra); range.setEndAfter(list.lastElementChild);
+    tail.append(range.extractContents());
+    ui.more.delete(key);
+  } else {
+    list.append(tail);
+    ui.more.add(key);
+    activateTimers(list);
+  }
+  button.setAttribute('aria-expanded',String(!collapse));
+  button.innerHTML=moreLabel(!collapse,Number(group.dataset.total));
+  if (collapse) {
+    button.focus({preventScroll:true});
+    scrollDocumentTo(window.scrollY+button.getBoundingClientRect().top-targetY);
+  } else {
+    if (keyboard) list.children[limit]?.querySelector('a[href],button')?.focus({preventScroll:true});
+    scrollDocumentTo(previousTop);
+  }
+  listFrame=requestAnimationFrame(()=>{
+    if (collapse && button.isConnected) {
+      const rect=button.getBoundingClientRect();
+      if (rect.top<min-1 || rect.top>max+1) scrollDocumentTo(window.scrollY+rect.top-targetY);
+    }
+    page.classList.remove('list-resizing');
+  });
+}
+function needFullLists() {
+  if (data.overview && !partialSeed) return false;
+  pendingList=true;
+  load();
+  return true;
+}
 function runTicker() {
+  if (building) return;
   clearInterval(ticker);
   if (!document.hidden) {
     tick();
@@ -572,14 +725,24 @@ function runTicker() {
 }
 document.addEventListener('click',e => {
   if (e.target === panel) { panel.close(); return; }
+  const record=e.target.closest('a[data-event]');
+  if (record) {
+    if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || !eventById.has(record.dataset.event)) return;
+    e.preventDefault(); openEvent(record.dataset.event); return;
+  }
+  const statusLink=e.target.closest('a[data-status]');
+  if (statusLink) {
+    if (!data.overview || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+    e.preventDefault(); openStatus(); return;
+  }
   const button = e.target.closest('button'); if (!button) return;
   const a = button.dataset;
   if ('event' in a) openEvent(a.event);
-  else if ('status' in a) openStatus();
+  else if ('status' in a && data.overview) openStatus();
   else if ('close' in a) panel.close();
   else if ('refresh' in a) load(true);
   else if ('tab' in a) { ui.schedule = a.tab; updateSchedule(); }
-  else if ('more' in a) { ui.more.has(a.more) ? ui.more.delete(a.more) : ui.more.add(a.more); a.more.startsWith('agenda-') ? updateSchedule() : render(); }
+  else if ('more' in a) toggleList(button,e.detail === 0);
   else if ('copy' in a) {
     if (navigator.clipboard) navigator.clipboard.writeText(a.copy).then(() => toast('兑换码已复制。')).catch(() => toast('请选中兑换码后复制。'));
     else toast('请选中兑换码后复制。');
@@ -603,37 +766,45 @@ document.addEventListener('error',e => {
   if (src) failedImages.add(src);
   if (el.matches('.hero-img')) {
     const host = el.closest('.hero');
-    const g = gameById.get(host.dataset.gameArt);
-    const fallback = gameArt(g);
-    if (fallback && fallback !== src) {
-      changeTheme(host,fallback);
-      host.classList.add('poster-hero'); host.classList.remove('wide-poster');
-      el.parentElement.innerHTML = sourceImg(fallback,g.name + '官方主视觉','hero-img',!host.classList.contains('secondary-feature')) + '<figcaption>图为' + esc(g.name) + '官方主视觉</figcaption>';
-    } else {
-      changeTheme(host,null);
-      host.classList.remove('with-art','poster-hero','wide-poster');
-      host.classList.add('text-hero');
-      el.parentElement.remove();
+    const event = eventById.get(host.dataset.eventId), alternative = verifiedEventArt(event);
+    if (alternative) {
+      changeTheme(host,alternative);
+      el.parentElement.innerHTML=sourceImg(alternative,event.title,'hero-img',!host.classList.contains('secondary-feature'));
+      return;
     }
+    changeTheme(host,null);
+    host.classList.remove('with-art','poster-hero','wide-poster');
+    host.classList.add('text-hero');
+    el.parentElement.remove();
   }
   else if (el.matches('.category-img')) {
     const g=gameById.get(selected), fallback=gameArt(g), frame=el.closest('.category-media');
     if (frame && fallback && fallback!==src) {
       changeTheme(frame.closest('.category-feature'),fallback);
       frame.dataset.gameKv='';
-      frame.innerHTML=sourceImg(fallback,g.name+'官方主视觉','category-img',true)+'<figcaption>'+esc(g.name)+'官方主视觉</figcaption>';
+      frame.innerHTML=sourceImg(fallback,g.name+'官方主视觉','category-img',true);
       mountOfficialMedia(frame,data.assets[selected],g.name);
     } else if (frame) { changeTheme(frame.closest('.category-feature'),null); frame.remove(); }
   }
   else if (el.matches('.gallery-img')) {
-    const host=el.closest('.gallery-item'), g=gameById.get(host.dataset.galleryGame), fallback=gameArt(g);
-    if (fallback && fallback!==src) {
-      changeTheme(host,fallback);
-      host.querySelector('.gallery-credit').textContent=' · 图为游戏主视觉';
-      el.parentElement.innerHTML=sourceImg(fallback,g.name+'官方主视觉','gallery-img');
-    } else { changeTheme(host,null); el.remove(); }
+    const host=el.closest('.gallery-item');
+    changeTheme(host,null);
+    host.classList.add('name-only');
+    el.closest('.gallery-picture')?.remove();
   }
-  else if (el.matches('.tile-img')) { changeTheme(el.closest('.game-tile'),null); el.closest('.tile-art')?.remove(); }
+  else if (el.matches('.tile-img')) {
+    const card=el.closest('.highlight-card');
+    if (card) {
+      const event=eventById.get(card.dataset.eventId), alternative=verifiedEventArt(event);
+      if (alternative) {
+        changeTheme(card,alternative);
+        el.parentElement.innerHTML=sourceImg(alternative,'','tile-img');
+        return;
+      }
+      changeTheme(card,null);card.classList.remove('art-tile');card.classList.add('text-tile');
+    }
+    el.closest('.tile-art')?.remove();
+  }
   else el.remove();
 },true);
 document.addEventListener('visibilitychange',runTicker);
@@ -644,6 +815,9 @@ window.addEventListener('resize',()=>{
   headingResizeFrame=requestAnimationFrame(()=>{ headingResizeFrame=0; mountSectionHeadings(); });
 });
 window.addEventListener('pageshow',runTicker);
-setInterval(() => { if (!document.hidden && Date.now()-lastChecked >= 300000) load(); }, 60000);
+if (!building) {
+  attachPublishedPage();
+  setInterval(() => { if (!document.hidden && Date.now()-lastChecked >= 300000) load(); }, 60000);
+  runTicker();
+}
 load();
-runTicker();

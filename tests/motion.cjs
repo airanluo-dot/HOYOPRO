@@ -1,6 +1,5 @@
 const assert = require('node:assert/strict');
-const fs = require('node:fs/promises');
-const path = require('node:path');
+const {installHomeFixture}=require('./home-fixture.cjs');
 
 // Apple CN home, measured at these CSS viewports from the public 2026-11-30 response.
 const reference = [
@@ -8,25 +7,12 @@ const reference = [
   {width:820,height:900,nav:48,hero:650,headline:48,cta:44},
   {width:390,height:844,nav:48,hero:500,headline:32,cta:36}
 ];
-function fixtureUrl(k){ return path.join(__dirname,'../public/data/v1',k); }
 async function checkMotion(browser,base) {
   const page = await browser.newPage({viewport:{width:1291,height:858},reducedMotion:'no-preference',locale:'zh-CN'});
   try {
-    const overview = JSON.parse(await fs.readFile(fixtureUrl('overview.json')));
-    const archive = JSON.parse(await fs.readFile(fixtureUrl('events.json')));
-    const now=Date.now(),stamp=new Date(now).toISOString();
-    const records=overview.games.slice(0,3).map((game,i)=>({
-      ...archive.events.find(e=>e.gameId===game.id),eventId:'isolated-motion-'+i,gameId:game.id,
-      title:'测试专用日程'+(i+1),eventType:'banner',priority:1,status:'active',reviewRequired:false,conflict:false,isStale:false,
-      startTime:new Date(now-3600000).toISOString(),endTime:new Date(now+86400000+i*60000).toISOString(),
-      startTimeConfidence:'official',endTimeConfidence:'official',startTimePrecision:'second',endTimePrecision:'second',
-      startDate:null,endDate:null,isEstimated:false,assets:[],lastVerifiedAt:stamp
-    }));
-    for(const game of overview.games) Object.assign(game,{events:records.filter(e=>e.gameId===game.id),lastVerifiedAt:stamp});
-    Object.assign(overview,{featured:records,starting:[],ending:records,lastVerifiedAt:stamp});
-    await page.route('**/overview.json',r=>r.fulfill({json:overview}));
-    await page.route('**/data/v1/events.json',r=>r.fulfill({json:{...archive,events:records}}));
-    await page.goto(base,{waitUntil:'domcontentloaded'});await page.locator('#hero-title').waitFor();
+    const fixture=await installHomeFixture(page);
+    await page.goto(base,{waitUntil:'domcontentloaded'});
+    await page.locator('main > .hero[data-event-id="'+fixture.a.eventId+'"] .hero-img').first().waitFor();
     for(const c of reference) {
       await page.setViewportSize({width:c.width,height:c.height});
       const measured=await page.evaluate(()=>{const hero=document.querySelector('.hero');return {nav:document.querySelector('.global').getBoundingClientRect().height,hero:hero.getBoundingClientRect().height,headline:parseFloat(getComputedStyle(document.querySelector('#hero-title')).fontSize),cta:hero.querySelector('.button').getBoundingClientRect().height};});
@@ -42,8 +28,8 @@ async function checkMotion(browser,base) {
     const timing=await page.locator('#nav-curtain').evaluate(e=>({duration:getComputedStyle(e).transitionDuration,delay:getComputedStyle(e).transitionDelay}));
     assert.ok(timing.duration.includes('0.32s')&&timing.delay.includes('0.08s'));
     await page.keyboard.press('Escape');
-    const gallery=page.locator('#feature-gallery');await gallery.waitFor();await gallery.scrollIntoViewIfNeeded();
-    await page.locator('[data-gallery-next]').click();await page.waitForFunction(()=>document.querySelector('#feature-gallery').dataset.galleryActive==='1');
+    const gallery=page.locator('#games');await gallery.waitFor();await gallery.scrollIntoViewIfNeeded();
+    await page.locator('[data-gallery-next]').click();await page.waitForFunction(()=>document.querySelector('#games').dataset.galleryActive==='1');
     const transition=await page.locator('[data-gallery-track]').evaluate(e=>getComputedStyle(e).transitionDuration);
     assert.ok(transition.includes('1s'),'Gallery uses the measured one-second move.');
     await page.emulateMedia({reducedMotion:'reduce'});await page.locator('[data-gallery-next]').click();
@@ -52,9 +38,11 @@ async function checkMotion(browser,base) {
     assert.equal(await page.locator('.nav-row').first().evaluate(e=>getComputedStyle(e).transitionDuration),'0s');
     await page.keyboard.press('Escape');
     // Ensure a matched official film remains a still image until explicitly requested under reduced motion.
-    const detail=JSON.parse(await fs.readFile(fixtureUrl('games/tears/index.json')));detail.events=[];
-    await page.route('**/data/v1/games/tears/index.json',r=>r.fulfill({json:detail}));
+    await page.goto(base+'?game=starrail',{waitUntil:'domcontentloaded'});
+    await page.locator('#detail-feature .category-img[data-art-key="'+fixture.address('secondary')+'"]').waitFor();
+    assert.equal(await page.locator('.official-film').count(),0,'A game film cannot replace an event-specific image.');
     await page.goto(base+'?game=tears',{waitUntil:'domcontentloaded'});
+    await page.locator('#detail-feature [data-game-kv] .category-img[data-art-key="'+fixture.address('game-tears')+'"]').waitFor();
     const film=page.locator('.official-film');await film.waitFor({state:'attached'});
     assert.equal(await film.getAttribute('src'),null);
     await page.locator('.film-control').scrollIntoViewIfNeeded();await page.locator('.film-control').click();

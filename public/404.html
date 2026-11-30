@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <base href="/HOYOPRO/">
+  <script>
+    // Pages also serves this file for missing nested routes. A direct local copy uses its own directory.
+    if (location.pathname.endsWith('/404.html')) document.querySelector('base').href = new URL('./', location.href).href;
+  </script>
+  <title>HOYOPRO</title>
+  <meta property="og:title" content="HOYOPRO">
+  <link rel="icon" href="./brand/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <main class="missing-page wrap">
+    <a href="./" aria-label="HOYOPRO 首页"><img src="./brand/hoyopro-wordmark-original.svg" alt="HOYOPRO" width="830" height="148"></a>
+    <h1>找不到这个页面</h1>
+    <p>这个地址没有对应的游戏或页面。</p>
+    <a class="button primary" href="./">返回首页</a>
+  </main>
+</body>
+</html>

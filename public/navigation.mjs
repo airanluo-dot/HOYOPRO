@@ -54,7 +54,7 @@ function setState() {
   header.classList.toggle('nav-open', opened);
   curtain.classList.toggle('active', opened && !mobile);
   document.documentElement.classList.toggle('nav-locked', opened && mobile);
-  nav.inert = mobile && (!expanded || panel);
+  nav.inert = models.length > 0 && mobile && (!expanded || panel);
   flyout.inert = !panel;
   back.inert = !mobile || !panel;
   homeLink.inert = mobile && expanded;
@@ -109,7 +109,7 @@ function showSections(id, focusFirst=false) {
     activeId = id;
     const group = create('div','flyout-primary');
     group.append(create('p','flyout-label','浏览'+game.name),
-      anchor({label:game.name+'游戏进度',href:game.href},'flyout-main-link',0));
+      anchor({label:game.name,href:game.href},'flyout-main-link',0));
     const links = create('div','flyout-sections');
     links.append(create('p','flyout-label','游戏分区'));
     links.style.setProperty('--group-count', game.sections.length);

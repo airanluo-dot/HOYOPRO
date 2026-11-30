@@ -74,33 +74,53 @@ def patch_times(e, body):
 
 
 def split_star_rail(e, body):
-    pattern = r'(?m)^(「[^」\n]{1,70}」)(角色|光锥)(?:活动|联动)跃迁期间[，,]([^\n]+)'
+    """Associate each named warp with its own table or its featured five-star roster."""
+    from .parser import CLOCK_TAG, SCHEDULE_SPAN, window_fields
+    pattern = r'(?m)^[●•▌\s]*(「[^」\n]{1,70}」)(角色|光锥)(?:活动|联动)跃迁期间[，,]([^\n]+)'
     headers = list(re.finditer(pattern, body))
     if not headers:
         return []
+    def normalized(s):
+        return re.sub(r"\s+", "", unicodedata.normalize("NFKC",s)).replace("·","•")
+    summaries=[]
+    family_note = re.search(r"「([^」\n]+联动跃迁)」(?:为)?长期开放[，,]无关闭时间", body)
+    if family_note and normalized(family_note[1] + "说明") != normalized(e["title"]):
+        family_note = None
+    for line in body[:headers[0].start()].splitlines():
+        if "跃迁时间为" not in line or "5星" not in line: continue
+        roster,span=line.split("跃迁时间为",1)
+        match=SCHEDULE_SPAN.match(CLOCK_TAG.sub(" ",unicodedata.normalize("NFKC",span)).lstrip(" :："))
+        if match:
+            summaries.append((normalized(roster),window_fields(e,match)))
     out = []
     for i, match in enumerate(headers):
         subject = match[1] + match[2] + "跃迁"
         section = body[match.end():headers[i+1].start() if i+1 < len(headers) else len(body)]
-        # Official table near this banner has its own time, different for reruns.
         table = re.search(r"活动时间(.{0,180})", re.sub(r"\s+", " ", section))
         item = dict(e, assets=[], eventId=e["eventId"] + "-" + stable(subject)[:10], title=subject, reviewRequired=False,
                     startTime=None, endTime=None, startDate=None, endDate=None, originalTimeText=None,
                     startTimePrecision="unknown", endTimePrecision="unknown", startTimeConfidence="unknown", endTimeConfidence="unknown",
                     timeRange=None, startCondition=None, upCharacters=[], upEquipment=[], relatedEvents=[])
+        item.pop("endEvidenceState",None)
         field = "upCharacters" if match[2] == "角色" else "upEquipment"
         item[field] = re.findall(r"[「“]([^」”]{1,65})[」”]", match[3])
+        fields=None
         if table:
-            relative = re.search(r"([\d.]+版本更新后)\s*[-~～至]\s*(" + DATE_TOKEN + ")", table[1])
-            exact = WINDOW.search(table[1])
-            if relative:
-                item.update(startCondition=relative[1], timeRange=relative[1], startTimeConfidence="official",
-                            startTimePrecision="relative", originalTimeText=relative[0])
-                put_time(item, "end", time_value(relative[2]))
-            elif exact:
-                put_time(item, "start", time_value(exact[1]))
-                put_time(item, "end", time_value(exact[2]))
-                item["originalTimeText"] = exact[0]
+            window=SCHEDULE_SPAN.search(unicodedata.normalize("NFKC",table[1]))
+            if window:
+                fields=window_fields(e,window)
+        if not fields:
+            top=re.search(r"5星"+match[2]+r"「([^」]+)」",match[3])
+            compatible=[f for roster,f in summaries if f and top and normalized("「"+top[1]+"」") in roster]
+            if len(compatible)==1:
+                fields=compatible[0]
+        if fields:
+            item.update(fields)
+        else:
+            item["endEvidenceState"]="unverified"
+        if family_note:
+            item["bannerFamilyScope"] = "open_ended"
+            item["bannerFamilyNote"] = family_note[0]
         item["sourceText"] = short(match[0] + " " + (item["originalTimeText"] or ""), 400)
         out.append(item)
     return out
@@ -201,3 +221,93 @@ def cycle_entries(notice, body, version):
             e.update(startTimeConfidence="official_rule",calendarYearBasis=rule)
         entries.append(e)
     return entries
+
+
+def birthday_rerun_sections(parent, body):
+    """Separate named birthday reruns, exchange periods and the currency recovery in an official roundup."""
+    from .parser import (SCHEDULE_SPAN, _calendar_value, choose_window, short, stable,
+                         window_fields)
+    if "系列限时复刻" not in parent["title"] or "女神之影" not in body:
+        return []
+    headers = list(re.finditer(r"(?m)^(?:[一二三四五六七八九十]+、(「[^\n]{2,90})|✨([^\n]{2,60}上架商城))\s*$", body))
+    children = []
+    def child(kind, title, segment):
+        result = dict(parent, eventId=parent["eventId"]+"-"+stable(kind,title)[:10],eventType=kind,
+                      title=title,description=short(segment,260),priority=1 if kind=="banner" else 2,assets=[],
+                      upCharacters=[],upEquipment=[],relatedEvents=[],reviewRequired=False,
+                      startTime=None,endTime=None,startDate=None,endDate=None,startTimeConfidence="unknown",
+                      endTimeConfidence="unknown",startTimePrecision="unknown",endTimePrecision="unknown",
+                      originalTimeText=None,timeRange=None,availabilityScope="limited")
+        for k in ("endEvidenceState","calendarYearBasis","startCondition","permanentContentNote"):
+            result.pop(k,None)
+        return result
+    for i, heading in enumerate(headers):
+        name=(heading[1] or heading[2]).strip()
+        block=body[heading.end():headers[i+1].start() if i+1<len(headers) else len(body)]
+        if "活动时间" in block and "女神之影" in block:
+            e=child("banner",name,block)
+            choose_window(e,unicodedata.normalize("NFKC",block))
+            if e["endTime"] or e["endDate"]:
+                e["upCharacters"]=re.findall(r"(?:活动思绪)([^，。\n]{1,45}【[^】]{1,35}】)概率提升",block)
+                choices=re.search(r"可选择(?:生日限定思绪)?((?:【[^】]+】[、或和]*)+)概率提升",block)
+                if choices:e["choicePoolItems"]=re.findall(r"【([^】]+)】",choices[1])
+                e["sourceText"]=e["originalTimeText"];children.append(e)
+        elif "兑换" in name or "商城" in name:
+            for line in block.splitlines():
+                span=unicodedata.normalize("NFKC",line).lstrip(" \t-•")
+                window=SCHEDULE_SPAN.match(span)
+                if window:
+                    detail=span[window.end():].strip(" ,，。")
+                    if not detail:continue
+                    # Keep the exchanged item or offer as identity; avoid an index that shifts on revision.
+                    title=short(name+" · "+detail.split("。")[0],125)
+                    e=child("shop" if "兑换" in name else "activity",title,detail)
+                    fields=window_fields(e,window)
+                    if fields and (fields.get("endTime") or fields.get("endDate")):
+                        e.update(fields,sourceText=short(line,400));children.append(e)
+                recovery=re.match(r"※?\s*("+DATE_TOKEN+r")[，,]\s*未使用的【([^】]+)】将.{0,100}?回收",span)
+                if recovery:
+                    point,inferred=_calendar_value(parent,recovery[1],following=True)
+                    if point:
+                        e=child("activity","【"+recovery[2]+"】回收",line)
+                        put_time(e,"start",point)
+                        if inferred:e["startTimeConfidence"]="official_rule"; e["calendarYearBasis"]="按此次官方复刻公告日期核实年份。"
+                        e.update(milestoneKind="currency_recovery",availabilityScope="milestone",
+                                 originalTimeText=recovery[1],sourceText=short(line,350))
+                        children.append(e)
+    return children if sum(e["eventType"]=="banner" for e in children)>=2 else []
+
+
+def official_opening(event, body):
+    """Subject-specific single milestones, never dates of a different activity in a preview."""
+    from .parser import CLOCK_TAG, FOREIGN_ZONE, _calendar_value
+    kind = event["eventType"]
+    if kind == "livestream":
+        subject, actions, marker = r"(?:前瞻(?:特别)?节目|前瞻直播)", r"(?:正式)?(?:开播|播出|直播|开启)", "broadcast_start"
+    elif kind == "preload":
+        subject, actions, marker = r"(?:版本)?预下载", r"(?:正式)?(?:开启|开放|开始)", "preload_start"
+    elif kind == "test" and "资格发放" in event["title"]:
+        subject, actions, marker = r"(?:全部)?测试资格", r"(?:起)?(?:陆续)?发放(?:完毕|完成)?", "qualification_issue"
+    else:
+        return
+    for original in body.splitlines()[:12]:
+        if FOREIGN_ZONE.search(original):
+            continue
+        line=CLOCK_TAG.sub(" ",unicodedata.normalize("NFKC",original))
+        line=re.sub(r"(?<=\d)\s+(?=[年月日])","",line)
+        # A weekday annotates the already-stated date and does not increase its precision.
+        line=re.sub(r"[（(](?:本周|本星期|星期|周)[一二三四五六日天][)）]"," ",line)
+        match=re.search(subject+r"[，,\s]*(?:将|已)?于\s*("+DATE_TOKEN+r")\s*("+actions+")",line)
+        if match:
+            completed=kind=="test" and re.search(r"完毕|完成",match[2])
+            side="end" if completed else "start"
+            if event.get(side+"Time") or event.get(side+"Date"):
+                return
+            point,inferred=_calendar_value(event,match[1])
+            if point:
+                put_time(event,side,point)
+                if inferred:
+                    event[side+"TimeConfidence"]="official_rule"
+                    event["calendarYearBasis"]="按发布本场直播、预下载或资格通知的官方公告日期核实年份。"
+                event.update(milestoneKind=marker,originalTimeText=match[0],sourceText=short(original,350))
+            return

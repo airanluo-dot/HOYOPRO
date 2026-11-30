@@ -1,8 +1,9 @@
 // Run against a real static server mounted below a repository-like prefix.
 // Production routes use the delivered evidence. Visual baselines use isolated fixture responses.
-const { chromium } = require('playwright');
+const { chromium, webkit } = require('playwright');
 const { PNG } = require('pngjs');
 const assert = require('node:assert/strict');
+const {installHomeFixture,assertGameGallery}=require('./home-fixture.cjs');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const http = require('node:http');
@@ -24,42 +25,80 @@ async function layout(page) {
   assert.ok(x.body <= x.screen + 1, `horizontal overflow at ${x.screen}, document ${x.body}`);
   assert.ok(x.nav === 44 || x.nav === 48, `Unexpected nav height ${x.nav}`);
 }
-async function visual(page, base, reference) {
-  // Fixed registry, stable text, no schedule, and a fixed illustrated test asset keep new events out of comparisons.
-  const sample = JSON.parse(await fs.readFile(path.join(root,'data/v1/overview.json'),'utf8'));
-  for (const g of sample.games) Object.assign(g,{events:[],latestAnnouncement:null,currentVersion:null,currentVersionName:null,health:'ok',lastVerifiedAt:'2090-01-01T00:00:00Z'});
-  Object.assign(sample,{featured:[],starting:[],ending:[],health:'ok',snapshotId:'visual-test',lastVerifiedAt:'2090-01-01T00:00:00Z'});
-  await page.route('**/overview.json', r => r.fulfill({json:sample}));
-  await page.route('**/data/v1/events.json', r => r.fulfill({json:{schemaVersion:1,snapshotId:'visual-test',events:[]}}));
-  const fixture = await fs.readFile(path.join(__dirname,'visual','art.webp'));
-  const theme={seed:'#6487af',background:'#bcdaff',foreground:'#14202f',link:'#294e72',dark:false};
-  const fixedAssets=Object.fromEntries(sample.games.map(g=>[g.id,{src:'assets/visual.webp',small:'assets/visual.webp',theme,hasText:false}]));
-  await page.route('**/assets/games.json',r=>r.fulfill({json:fixedAssets}));
-  await page.route('**/assets/events.json',r=>r.fulfill({json:{}}));
-  await page.route(/\/assets\/[^/?]+\.webp(?:\?v=[a-f0-9]+)?$/, r => r.fulfill({body:fixture, contentType:'image/webp'}));
-  await page.goto(base); await page.locator('#hero-title').waitFor();
-  for (const size of [viewport[0], viewport[2]]) {
-    await page.setViewportSize(size); await page.locator('.hero-img').evaluate(el => el.decode());
-    await layout(page);
-    const bytes = await page.screenshot({animations:'disabled'});
-    const png = PNG.sync.read(bytes);
-    // Average each tile rather than comparing subpixel font rasterization across macOS and Linux.
-    const cells=[];
-    for (let j=0; j<24; j++) for (let i=0; i<16; i++) {
-      const rgb=[0,0,0]; let n=0;
-      for (let y=Math.floor(j*png.height/24);y<(j+1)*png.height/24;y+=3) for(let x=Math.floor(i*png.width/16);x<(i+1)*png.width/16;x+=3){
-        const p=4*(y*png.width+x); for(let k=0;k<3;k++) rgb[k]+=png.data[p+k]; n++;
+async function visualBaseline(page,size,section,record) {
+  await page.evaluate(async name=>{
+    if (name==='home') window.scrollTo(0,0);
+    else document.getElementById(name).scrollIntoView({block:'start',behavior:'instant'});
+    const images=[...document.querySelectorAll('main img')].filter(img=>{
+      const rect=img.getBoundingClientRect();
+      return rect.top<innerHeight && rect.bottom>0 && rect.left<innerWidth && rect.right>0;
+    });
+    await Promise.all(images.map(img=>img.decode()));
+    await new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)));
+  },section);
+  const fileName=section+'-'+size.width;
+  const bytes=await page.screenshot({path:path.join(resultDir,'fixture-'+fileName+'.png'),animations:'disabled'});
+  const png=PNG.sync.read(bytes),cells=[];
+  // Compare tile means to avoid cross-platform subpixel font and antialiasing differences.
+  for(let j=0;j<24;j++)for(let i=0;i<16;i++){
+    const rgb=[0,0,0];let count=0;
+    for(let y=Math.floor(j*png.height/24);y<(j+1)*png.height/24;y+=3){
+      for(let x=Math.floor(i*png.width/16);x<(i+1)*png.width/16;x+=3){
+        const p=4*(y*png.width+x);
+        for(let k=0;k<3;k++) rgb[k]+=png.data[p+k];
+        count++;
       }
-      cells.push(...rgb.map(v=>Math.round(v/n)));
     }
-    const file=path.join(__dirname,'visual',`home-${size.width}.json`);
-    if(reference) await fs.writeFile(file,JSON.stringify(cells)+'\n');
-    else {
-      const expected=JSON.parse(await fs.readFile(file,'utf8'));
-      const diffs=cells.map((v,i)=>Math.abs(v-expected[i]));
-      assert.ok(diffs.reduce((a,b)=>a+b,0)/diffs.length<9 && diffs.filter(d=>d>45).length/diffs.length<0.055, `Visual baseline changed at ${size.width}px. Inspect rendered page before accepting.`);
-    }
+    cells.push(...rgb.map(value=>Math.round(value/count)));
   }
+  const baseline=path.join(__dirname,'visual',fileName+'.json');
+  if(record) {await fs.writeFile(baseline,JSON.stringify(cells)+'\n');return;}
+  const expected=JSON.parse(await fs.readFile(baseline,'utf8'));
+  assert.equal(expected.length,cells.length);
+  const diffs=cells.map((value,i)=>Math.abs(value-expected[i]));
+  assert.ok(diffs.reduce((a,b)=>a+b,0)/diffs.length<9 && diffs.filter(d=>d>45).length/diffs.length<.055,
+    'Visual baseline changed for '+fileName+'. Inspect the supplied screenshot before accepting.');
+}
+async function visual(page, base, reference) {
+  const fixture=await installHomeFixture(page);
+  await page.goto(base);
+  await page.locator('.hero-img[data-art-key="'+fixture.address('preferred')+'"]').first().waitFor();
+  await assertGameGallery(page,fixture.games,fixture.maps);
+  for(const [i,expected] of [fixture.a,fixture.b].entries()) {
+    const hero=page.locator('main > .hero').nth(i);
+    assert.equal(await hero.getAttribute('data-event-id'),expected.eventId);
+    const expectedImage=fixture.address(i===0 ? 'preferred':'secondary');
+    assert.equal(await hero.locator('.hero-img').getAttribute('data-art-key'),expectedImage);
+    assert.equal(await page.locator('#highlights [data-event-id="'+expected.eventId+'"] img').getAttribute('data-art-key'),expectedImage);
+  }
+  assert.deepEqual(await page.locator('#highlights .highlight-card').evaluateAll(cards=>cards.map(c=>c.dataset.eventId)),fixture.expected);
+  for(const e of [fixture.foreign,fixture.raw]) assert.equal(await page.locator('#highlights [data-event-id="'+e.eventId+'"] img').count(),0);
+  assert.equal(await page.locator('#games [data-gallery-game="'+fixture.games.at(-1).id+'"]:not([data-gallery-clone]) img').count(),0);
+  assert.equal(await page.locator('#games [data-gallery-game="ggz"]:not([data-gallery-clone]) img').evaluate(img=>getComputedStyle(img).objectFit),'contain');
+  assert.deepEqual(await page.locator('main > section').evaluateAll(es=>es.map(e=>e.id||'hero')),['hero','hero','highlights','games','schedule']);
+  for (const size of [viewport[0],viewport[2]]) {
+    await page.setViewportSize(size);
+    await layout(page);
+    for (const section of ['home','highlights','games']) await visualBaseline(page,size,section,reference);
+  }
+  // Trigger genuine resource failures. Only the fallback associated with the same event may appear.
+  const primary=page.locator('main > .hero').first(),card=page.locator('#highlights [data-event-id="'+fixture.a.eventId+'"]');
+  await page.route('**/assets/test-preferred.webp',r=>r.abort('failed'));
+  await page.reload();
+  await primary.locator('[data-art-key="'+fixture.address('narrow')+'"]').waitFor();
+  await card.scrollIntoViewIfNeeded();
+  await card.locator('[data-art-key="'+fixture.address('narrow')+'"]').waitFor();
+  await page.route('**/assets/test-narrow.webp',r=>r.abort('failed'));
+  await page.reload();
+  await primary.locator('[data-event="'+fixture.a.eventId+'"]').waitFor();
+  await primary.evaluate(el=>el.scrollIntoView());
+  await page.waitForFunction(()=>document.querySelector('main > .hero')?.classList.contains('text-hero'));
+  await card.scrollIntoViewIfNeeded();
+  await page.waitForFunction(id=>!document.querySelector('#highlights [data-event-id="'+id+'"] img'),fixture.a.eventId);
+  assert.equal(await primary.locator('img').count(),0);
+  assert.equal(await card.locator('img').count(),0);
+  assert.equal(await primary.getAttribute('data-art-theme'),null);
+
 }
 async function main() {
   await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
@@ -72,18 +111,28 @@ async function main() {
     await page.goto(base, {waitUntil:'domcontentloaded'}); await page.locator('#hero-title').waitFor();
     const links=await page.locator('#global-nav a').evaluateAll(els=>els.map(a=>[a.textContent,a.href]));
     assert.equal(links.length,10);
-    assert.equal(await page.locator('#games .game-tile').count(),10);
+    await page.waitForFunction(()=>document.documentElement.classList.contains('nav-ready'));
+    assert.equal(await page.title(),'HOYOPRO');
+    for (const [i,[name,url]] of links.entries()) {
+      await page.locator('#global-nav .global-link').nth(i).press('ArrowDown');
+      const primary=page.locator('#nav-flyout-content .flyout-main-link');
+      assert.equal(await primary.textContent(),name);
+      assert.equal(await primary.evaluate(link=>link.href),url);
+      await page.keyboard.press('Escape');
+    }
+    const live=JSON.parse(await fs.readFile(path.join(root,'data/v1/games.json')));
+    await assertGameGallery(page,live.games,JSON.parse(await fs.readFile(path.join(root,'assets/games.json'))));
     assert.equal(await page.getByText('管理常驻游戏').count(),0);
     for (const size of viewport) {
       await page.setViewportSize(size); await layout(page);
-      await page.locator('.hero-img').first().evaluate(img=>img.decode()).catch(()=>{});
+      await page.locator('.hero-img').evaluateAll(imgs=>Promise.all(imgs.map(img=>img.decode().catch(()=>{}))));
       await page.screenshot({path:path.join(resultDir,`home-${size.width}.png`),animations:'disabled'});
     }
     await page.locator('#menu').click(); await page.locator('#global-nav a').last().click();
     await page.waitForFunction(()=>document.querySelector('#hero-title')?.textContent==='Varsapura');
     for(const [name,url] of links) {
       await page.goto(url,{waitUntil:'domcontentloaded'}); await page.locator('#hero-title').waitFor();
-      assert.equal(await page.locator('#hero-title').textContent(),name); await layout(page);
+      assert.equal(await page.locator('#hero-title').textContent(),name); assert.equal(await page.title(),'HOYOPRO'); await layout(page);
       assert.equal(await page.locator('#announcements').count(),1);
     }
     await page.goto(links[0][1]); await page.locator('#hero-title').waitFor(); await page.reload(); await page.locator('#announcements').waitFor({state:'attached'});
@@ -95,18 +144,23 @@ async function main() {
     const first=page.locator('[data-event]').first(); if(await first.count()) { await first.click(); await page.locator('#panel[open]').waitFor(); assert.ok(await page.locator('#panel a[href^="https://"]').count()>0); await page.keyboard.press('Escape'); }
     await page.locator('[data-refresh]').click(); await page.waitForFunction(()=>document.querySelector('#notice')?.textContent.includes('已发布') || document.querySelector('#notice')?.textContent.includes('最新发布'));
     // A returning visitor may still have pre-release preferences in this origin.
-    const before = await page.locator('#games .game-tile h3').allTextContents();
+    const before = await page.locator('#games .gallery-item:not([data-gallery-clone]) h3').allTextContents();
     await page.evaluate(()=>localStorage.setItem('hoyo-progress:pins:v1','["zzz"]'));
     await page.reload({waitUntil:'domcontentloaded'}); await page.locator('#hero-title').waitFor();
-    assert.deepEqual(await page.locator('#games .game-tile h3').allTextContents(),before);
+    assert.deepEqual(await page.locator('#games .gallery-item:not([data-gallery-clone]) h3').allTextContents(),before);
     assert.equal(before.length,10);
     // A failed refresh preserves the already displayed release and reports the failure.
     const hero = await page.locator('#hero-title').textContent();
     await page.route('**/overview.json', r=>r.abort('internetdisconnected'));
-    await page.locator('[data-refresh]').click(); await page.locator('#notice').filter({hasText:'获取失败'}).waitFor();
+    await page.locator('[data-refresh]').click(); await page.locator('#notice').filter({hasText:'当前显示最近发布的内容'}).waitFor();
     assert.equal(await page.locator('#hero-title').textContent(),hero);
     await page.unroute('**/overview.json');
     assert.deepEqual(errors,[]);
+    await require('./first-paint.cjs')(browser,base);
+    const checkListCollapse = require('./list-collapse.cjs');
+    await checkListCollapse(browser,base);
+    const safariEngine = await webkit.launch();
+    try { await checkListCollapse(safariEngine,base); } finally { await safariEngine.close(); }
     await require('./workflow-status.cjs')(browser,base);
     await require('./motion.cjs')(browser,base);
     await require('./art-fill.cjs')(browser,base);
@@ -115,7 +169,8 @@ async function main() {
     await page.route('**/data/releases/*/games/genshin/index.json',r=>r.fulfill({json:sourceDetail}));
     await page.goto(base+'?game=genshin'); await page.locator('#hero-title').waitFor();
     assert.equal(await page.locator('#hero-title').textContent(),links[0][0]);
-    await visual(page,base,process.argv.includes('--update-visual'));
+    const visualPage=await browser.newPage({viewport:viewport[0],locale:'zh-CN',reducedMotion:'reduce'});
+    try {await visual(visualPage,base,process.argv.includes('--update-visual'));} finally {await visualPage.close();}
     console.log('Passed 10 direct game routes, 4 screen sizes, reload, common editorial homepage, navigation, calendar, source dialog, refresh, and desktop/mobile visual baselines.');
   } finally { await browser.close(); }
 }

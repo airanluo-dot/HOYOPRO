@@ -1,9 +1,18 @@
 {
   "genshin": {
+    "artRole": "official-launcher-background",
+    "evidenceField": "games[biz=hk4e_cn].display.background.url",
+    "evidenceGameId": "1Z8W5NHUQb",
+    "evidenceLocale": "zh-cn",
+    "evidenceUrl": "https://hyp-api.mihoyo.com/hyp/hyp-connect/api/getGames?launcher_id=jGHBHlcOq1&language=zh-cn",
+    "gallerySmall": "assets/genshin-small.webp",
+    "gallerySrc": "assets/genshin.webp",
     "hasText": false,
+    "height": 1080,
     "original": "https://launcher-webstatic.mihoyo.com/launcher-public/2026/10/26/92a99b0d88182fd97689c8c81dbec67e_8179057238173878114.webp",
     "small": "assets/genshin-small.webp",
     "source": "https://ys.mihoyo.com/",
+    "sourceCheckedAt": "2026-11-30T11:08:40.911101+00:00",
     "src": "assets/genshin.webp",
     "theme": {
       "background": "#bcdaff",
@@ -13,29 +22,52 @@
       "seed": "#6487af"
     },
     "themeAlgorithm": "mcu-celebi-score-hct-v1",
-    "themeArtworkSha256": "2d60150fb76fa9828d3f38658c57cf50ea7427c1808e8f219ccd1b9db3b4249e"
+    "themeArtworkSha256": "2d60150fb76fa9828d3f38658c57cf50ea7427c1808e8f219ccd1b9db3b4249e",
+    "width": 1920
   },
   "ggz": {
-    "hasText": false,
-    "original": "https://static-event.benghuai.com/new_mihoyo_homepage/images/download/cg/origin/2024-03-05.jpg",
+    "artRole": "current-publisher-storefront-cover",
+    "evidenceField": "screenshotUrls[0]",
+    "evidenceGameId": "com.miHoYo.HSoDv2CN",
+    "evidenceLocale": "zh-cn",
+    "evidenceReleaseDate": "2026-10-14T01:07:19Z",
+    "evidenceUrl": "https://itunes.apple.com/lookup?id=737651307&country=cn",
+    "evidenceVersion": "13.4.3",
+    "gallerySmall": "assets/ggz-small.webp",
+    "gallerySrc": "assets/ggz.webp",
+    "hasText": true,
+    "height": 887,
+    "original": "https://is1-ssl.mzstatic.com/image/thumb/PurpleSource221/v4/c1/aa/53/c1aa539e-981b-647d-4300-0c18d6f1a9bf/1-x.jpg/2400x1109bb.jpg",
     "small": "assets/ggz-small.webp",
-    "source": "https://www.benghuai.com/",
+    "source": "https://apps.apple.com/cn/app/id737651307",
+    "sourceCheckedAt": "2026-11-30T11:02:09.711816+00:00",
     "src": "assets/ggz.webp",
+    "templateCheckedAt": "2026-11-30T10:58:03.516429+00:00",
     "theme": {
-      "background": "#cedd75",
+      "background": "#cdd1ff",
       "dark": false,
-      "foreground": "#1e210b",
-      "link": "#475000",
-      "seed": "#b8c661"
+      "foreground": "#1c1e30",
+      "link": "#364399",
+      "seed": "#8996f2"
     },
     "themeAlgorithm": "mcu-celebi-score-hct-v1",
-    "themeArtworkSha256": "622dcafb2f1ad0d01a25ee6c86224917a7e175615e71da78e7475ab7ce0befcb"
+    "themeArtworkSha256": "76bfae90be403af449aa9cb64c7720545cffb2d0afc0922d0bd8f37291d20cab",
+    "width": 1920
   },
   "honkai3": {
+    "artRole": "official-launcher-background",
+    "evidenceField": "games[biz=bh3_cn].display.background.url",
+    "evidenceGameId": "osvnlOc0S8",
+    "evidenceLocale": "zh-cn",
+    "evidenceUrl": "https://hyp-api.mihoyo.com/hyp/hyp-connect/api/getGames?launcher_id=jGHBHlcOq1&language=zh-cn",
+    "gallerySmall": "assets/honkai3-small.webp",
+    "gallerySrc": "assets/honkai3.webp",
     "hasText": false,
+    "height": 1080,
     "original": "https://launcher-webstatic.mihoyo.com/launcher-public/2026/11/19/1f7885396430c82dc2b66daca9130ea8_5009499945213282984.webp",
     "small": "assets/honkai3-small.webp",
     "source": "https://bh3.mihoyo.com/",
+    "sourceCheckedAt": "2026-11-30T11:08:40.911101+00:00",
     "src": "assets/honkai3.webp",
     "theme": {
       "background": "#1630b1",
@@ -45,13 +77,23 @@
       "seed": "#223dcb"
     },
     "themeAlgorithm": "mcu-celebi-score-hct-v1",
-    "themeArtworkSha256": "1f531c3b2f028b800c96f062c600e1a73adb0c06ac2aecaa201d2eed4c71cf71"
+    "themeArtworkSha256": "1f531c3b2f028b800c96f062c600e1a73adb0c06ac2aecaa201d2eed4c71cf71",
+    "width": 1920
   },
   "nexus": {
+    "artRole": "official-launcher-background",
+    "evidenceField": "games[biz=abc_cn].display.background.url",
+    "evidenceGameId": "m8TGERqknS",
+    "evidenceLocale": "zh-cn",
+    "evidenceUrl": "https://hyp-api.mihoyo.com/hyp/hyp-connect/api/getGames?launcher_id=jGHBHlcOq1&language=zh-cn",
+    "gallerySmall": "assets/nexus-small.webp",
+    "gallerySrc": "assets/nexus.webp",
     "hasText": true,
+    "height": 1080,
     "original": "https://launcher-webstatic.mihoyo.com/launcher-public/2026/11/04/aafc6028c4211dcb9890608b26469d25_7296885075160660886.webp",
     "small": "assets/nexus-small.webp",
-    "source": "https://hna.mihoyo.com/",
+    "source": "https://yyjl.mihoyo.com/",
+    "sourceCheckedAt": "2026-11-30T11:08:40.911101+00:00",
     "src": "assets/nexus.webp",
     "theme": {
       "background": "#d8d6ff",
@@ -61,29 +103,50 @@
       "seed": "#6261c1"
     },
     "themeAlgorithm": "mcu-celebi-score-hct-v1",
-    "themeArtworkSha256": "8eac13a7e0e04ee15cf05faa2e9f85a83123147e555b76d2624f9f020e8eaad0"
+    "themeArtworkSha256": "8eac13a7e0e04ee15cf05faa2e9f85a83123147e555b76d2624f9f020e8eaad0",
+    "width": 1920
   },
   "origin": {
+    "artRole": "official-prerelease-reveal-poster",
+    "evidenceField": "entry/yt:videoId",
+    "evidenceGameId": "UCOz-noNqSkUIj-bYo77jc1g",
+    "evidencePublishedAt": "2026-08-25T21:06:08+00:00",
+    "evidenceTitle": "Nodusfall First Reveal Trailer: \"Wield Divinity, Sever the Dreadnodus\"",
+    "evidenceUrl": "https://www.youtube.com/feeds/videos.xml?channel_id=UCOz-noNqSkUIj-bYo77jc1g",
+    "gallerySmall": "assets/origin-small.webp",
+    "gallerySrc": "assets/origin.webp",
     "hasText": true,
-    "original": "https://i.ytimg.com/vi/-Po_n2PrOT4/maxresdefault.jpg",
+    "height": 720,
+    "original": "https://i.ytimg.com/vi/SNuPN_7kz1M/maxresdefault.jpg",
     "small": "assets/origin-small.webp",
-    "source": "https://www.youtube.com/watch?v=-Po_n2PrOT4",
+    "source": "https://www.youtube.com/watch?v=SNuPN_7kz1M",
+    "sourceCheckedAt": "2026-11-30T11:08:41.051323+00:00",
     "src": "assets/origin.webp",
     "theme": {
-      "background": "#492c0c",
+      "background": "#4f2d00",
       "dark": true,
-      "foreground": "#fff4ee",
-      "link": "#fac89d",
-      "seed": "#6e4b29"
+      "foreground": "#fff5ee",
+      "link": "#ffc78e",
+      "seed": "#ca8c47"
     },
     "themeAlgorithm": "mcu-celebi-score-hct-v1",
-    "themeArtworkSha256": "46b673038c10d0f55a371636c9f4134c883fd3c8f48c37290e04022bfe2a40d6"
+    "themeArtworkSha256": "0bc11f49fdc59b925a1e117eb802aaaa11975e292c89713d44af138e2ed59f76",
+    "width": 1280
   },
   "petit": {
+    "artRole": "official-launcher-background",
+    "evidenceField": "games[biz=hyg_cn].display.background.url",
+    "evidenceGameId": "ERYDdvf0w8",
+    "evidenceLocale": "zh-cn",
+    "evidenceUrl": "https://hyp-api.mihoyo.com/hyp/hyp-connect/api/getGames?launcher_id=jGHBHlcOq1&language=zh-cn",
+    "gallerySmall": "assets/petit-small.webp",
+    "gallerySrc": "assets/petit.webp",
     "hasText": true,
+    "height": 1080,
     "original": "https://launcher-webstatic.mihoyo.com/launcher-public/2026/10/28/5e24614b9a86a2d44152d74b34c5ffc6_4173629394120064665.webp",
     "small": "assets/petit-small.webp",
     "source": "https://planet.mihoyo.com/",
+    "sourceCheckedAt": "2026-11-30T11:08:40.911101+00:00",
     "src": "assets/petit.webp",
     "theme": {
       "background": "#b9d7ff",
@@ -93,13 +156,23 @@
       "seed": "#1f619d"
     },
     "themeAlgorithm": "mcu-celebi-score-hct-v1",
-    "themeArtworkSha256": "066f1ca81afc3fb6590559934c7277325ab644e9e10540d55676dd79db695f93"
+    "themeArtworkSha256": "066f1ca81afc3fb6590559934c7277325ab644e9e10540d55676dd79db695f93",
+    "width": 1920
   },
   "starrail": {
+    "artRole": "official-launcher-background",
+    "evidenceField": "games[biz=hkrpg_cn].display.background.url",
+    "evidenceGameId": "64kMb5iAWu",
+    "evidenceLocale": "zh-cn",
+    "evidenceUrl": "https://hyp-api.mihoyo.com/hyp/hyp-connect/api/getGames?launcher_id=jGHBHlcOq1&language=zh-cn",
+    "gallerySmall": "assets/starrail-small.webp",
+    "gallerySrc": "assets/starrail.webp",
     "hasText": false,
+    "height": 1080,
     "original": "https://launcher-webstatic.mihoyo.com/launcher-public/2026/11/06/ce3ebbe8a36cd9d322f90b5e0d27d4c4_4237664407428768550.webp",
     "small": "assets/starrail-small.webp",
     "source": "https://sr.mihoyo.com/",
+    "sourceCheckedAt": "2026-11-30T11:08:40.911101+00:00",
     "src": "assets/starrail.webp",
     "theme": {
       "background": "#ffc3bf",
@@ -109,34 +182,53 @@
       "seed": "#db2030"
     },
     "themeAlgorithm": "mcu-celebi-score-hct-v1",
-    "themeArtworkSha256": "36c5c060c5d86588af15aa50f2efa19f6594d0e36fc6e4a3dd48931c36144533"
+    "themeArtworkSha256": "36c5c060c5d86588af15aa50f2efa19f6594d0e36fc6e4a3dd48931c36144533",
+    "width": 1920
   },
   "tears": {
-    "hasText": false,
-    "motion": {
-      "original": "https://webstatic.mihoyo.com/upload/op-public/2020/06/23/2a4e0b4597b488da86772b385ba9aa62_8761126201432260190.mp4",
-      "source": "https://wd.mihoyo.com/",
-      "src": "assets/tears-568a7ebccb23.mp4"
-    },
-    "original": "https://uploadstatic.mihoyo.com/contentweb/20200423/2020042314184977055.jpg",
+    "artRole": "current-publisher-storefront-cover",
+    "evidenceField": "ipadScreenshotUrls[0]",
+    "evidenceGameId": "com.miHoYo.wd",
+    "evidenceLocale": "zh-cn",
+    "evidenceReleaseDate": "2026-11-05T00:01:44Z",
+    "evidenceUrl": "https://itunes.apple.com/lookup?id=1507310279&country=cn",
+    "evidenceVersion": "6.2.0",
+    "gallerySmall": "assets/tears-small.webp",
+    "gallerySrc": "assets/tears.webp",
+    "hasText": true,
+    "height": 1920,
+    "original": "https://is1-ssl.mzstatic.com/image/thumb/PurpleSource221/v4/d7/8c/73/d78c7347-43d9-869d-ee94-fa7ab567dc7d/_U9996_U56fe.png/1799x2400bb.jpg",
     "small": "assets/tears-small.webp",
-    "source": "https://wd.mihoyo.com/",
+    "source": "https://apps.apple.com/cn/app/id1507310279",
+    "sourceCheckedAt": "2026-11-30T11:02:09.663215+00:00",
     "src": "assets/tears.webp",
+    "templateCheckedAt": "2026-11-30T10:58:02.321426+00:00",
     "theme": {
-      "background": "#0033a4",
+      "background": "#2f3663",
       "dark": true,
       "foreground": "#f7f5ff",
-      "link": "#c6d0ff",
-      "seed": "#597bf3"
+      "link": "#c9cfff",
+      "seed": "#1b224e"
     },
     "themeAlgorithm": "mcu-celebi-score-hct-v1",
-    "themeArtworkSha256": "7e7d17f2fbf9e3f2c85f39729cff0058cd9e7362b51b69b8eccd775ab744f04d"
+    "themeArtworkSha256": "893951d409d458c1370866056d92f51198b648cd99af1c3abb300c29bd7ba535",
+    "width": 1439
   },
   "varsapura": {
+    "artRole": "official-prerelease-reveal-poster",
+    "evidenceField": "entry/yt:videoId",
+    "evidenceGameId": "UC0S7mjW7Rjh2TYFJouHduBg",
+    "evidencePublishedAt": "2025-11-21T00:59:01+00:00",
+    "evidenceTitle": "Varsapura - 31 Minutes Gameplay Demo | HoYoverse",
+    "evidenceUrl": "https://www.youtube.com/feeds/videos.xml?channel_id=UC0S7mjW7Rjh2TYFJouHduBg",
+    "gallerySmall": "assets/varsapura-small.webp",
+    "gallerySrc": "assets/varsapura.webp",
     "hasText": true,
+    "height": 720,
     "original": "https://i.ytimg.com/vi/4NccLyRQQZY/maxresdefault.jpg",
     "small": "assets/varsapura-small.webp",
     "source": "https://www.youtube.com/watch?v=4NccLyRQQZY",
+    "sourceCheckedAt": "2026-11-30T11:08:42.521262+00:00",
     "src": "assets/varsapura.webp",
     "theme": {
       "background": "#0f3c49",
@@ -146,13 +238,23 @@
       "seed": "#535a5d"
     },
     "themeAlgorithm": "mcu-celebi-score-hct-v1",
-    "themeArtworkSha256": "9d043526f7ec42ab70c39e5cdee95e13613edefcc23bbc9f2862d85bdb90105b"
+    "themeArtworkSha256": "9d043526f7ec42ab70c39e5cdee95e13613edefcc23bbc9f2862d85bdb90105b",
+    "width": 1280
   },
   "zzz": {
+    "artRole": "official-launcher-background",
+    "evidenceField": "games[biz=nap_cn].display.background.url",
+    "evidenceGameId": "x6znKlJ0xK",
+    "evidenceLocale": "zh-cn",
+    "evidenceUrl": "https://hyp-api.mihoyo.com/hyp/hyp-connect/api/getGames?launcher_id=jGHBHlcOq1&language=zh-cn",
+    "gallerySmall": "assets/zzz-small.webp",
+    "gallerySrc": "assets/zzz.webp",
     "hasText": false,
+    "height": 1080,
     "original": "https://launcher-webstatic.mihoyo.com/launcher-public/2026/10/15/bca19f05a213ae991b0e45a8e83b391a_4777448468433556029.webp",
     "small": "assets/zzz-small.webp",
     "source": "https://zzz.mihoyo.com/",
+    "sourceCheckedAt": "2026-11-30T11:08:40.911101+00:00",
     "src": "assets/zzz.webp",
     "theme": {
       "background": "#2e4961",
@@ -162,6 +264,7 @@
       "seed": "#4b657d"
     },
     "themeAlgorithm": "mcu-celebi-score-hct-v1",
-    "themeArtworkSha256": "78d3bef9693e0215b25ace69453858cfc037b3fa98a3e5eefe86fc5d579f1d03"
+    "themeArtworkSha256": "78d3bef9693e0215b25ace69453858cfc037b3fa98a3e5eefe86fc5d579f1d03",
+    "width": 1920
   }
 }

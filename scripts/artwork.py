@@ -1,127 +1,170 @@
-"""Build responsive local WebP assets from official public game artwork."""
+"""Build game-level responsive WebP assets from official publisher sources."""
 import argparse
+import base64
+import gzip
+import hashlib
 import io
 import json
 import re
 import sys
 from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timezone
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from urllib.parse import urlparse
-from urllib.request import Request, urlopen
+from urllib.parse import urlsplit
+from urllib.request import HTTPRedirectHandler, Request, build_opener
 from PIL import Image, ImageOps
-from palette import refresh_manifest, themed
+from game_art_sources import LAUNCHER, LAUNCHER_GAMES, SITES, applicable, candidates
+from palette import themed
 
-LAUNCHER = 'https://hyp-api.mihoyo.com/hyp/hyp-connect/api/getGames?launcher_id=jGHBHlcOq1&language=zh-cn'
-GAMES = {'hk4e_cn':'genshin', 'hkrpg_cn':'starrail', 'nap_cn':'zzz', 'bh3_cn':'honkai3', 'abc_cn':'nexus', 'hyg_cn':'petit'}
-SITES = {'genshin':'https://ys.mihoyo.com/', 'starrail':'https://sr.mihoyo.com/', 'zzz':'https://zzz.mihoyo.com/', 'honkai3':'https://bh3.mihoyo.com/', 'nexus':'https://hna.mihoyo.com/', 'petit':'https://planet.mihoyo.com/'}
-HOSTS = {'hyp-api.mihoyo.com','launcher-webstatic.mihoyo.com','wd.mihoyo.com','uploadstatic.mihoyo.com','webstatic.mihoyo.com','fastcdn.mihoyo.com','static-event.benghuai.com','i.ytimg.com'}
-
-
-def fetch(url, limit):
-    addr = urlparse(url)
-    if addr.scheme != 'https' or addr.hostname not in HOSTS:
-        raise ValueError('unexpected artwork host')
-    with urlopen(Request(url, headers={'User-Agent':'HOYOPRO/1.0'}), timeout=20) as response:
-        if urlparse(response.url).hostname not in HOSTS:
-            raise ValueError('unexpected redirect')
-        data = response.read(limit + 1)
-    if len(data) > limit:
-        raise ValueError('artwork exceeds byte budget')
-    return data
+HOSTS={'hyp-api.mihoyo.com','launcher-webstatic.mihoyo.com','www.youtube.com','i.ytimg.com',
+       'itunes.apple.com','apps.apple.com'}
 
 
-def official_art():
-    videos = {}
-    entries = {
-        'ggz': ('https://www.benghuai.com/', 'https://static-event.benghuai.com/new_mihoyo_homepage/images/download/cg/origin/2024-03-05.jpg', False),
-        'origin': ('https://www.youtube.com/watch?v=-Po_n2PrOT4', 'https://i.ytimg.com/vi/-Po_n2PrOT4/maxresdefault.jpg', True),
-        'varsapura': ('https://www.youtube.com/watch?v=4NccLyRQQZY', 'https://i.ytimg.com/vi/4NccLyRQQZY/maxresdefault.jpg', True),
-    }
-    try:
-        official = json.loads(fetch(LAUNCHER, 2_000_000))
-        for item in official['data']['games']:
-            game = GAMES.get(item['biz'])
-            if game and item['display']['background']['url']:
-                entries[game] = (SITES[game], item['display']['background']['url'], game in ('petit','nexus'))
-    except (OSError, KeyError, ValueError) as exc:
-        print(f'Launcher artwork unavailable: {exc}', file=sys.stderr)
-    try:
-        html = fetch('https://wd.mihoyo.com/', 2_000_000).decode().replace('\\u002F', '/')
-        cover = re.search(r'\bkvCover:"(https://[^"<>]+)"', html)
-        if cover:
-            entries['tears'] = ('https://wd.mihoyo.com/', cover.group(1), False)
-            clip = re.search(r'\bkv:"(https://[^"<>]+\.mp4)"', html)
-            if clip:
-                videos['tears'] = (cover.group(1), clip.group(1))
-    except (OSError, ValueError) as exc:
-        print(f'Tears artwork unavailable: {exc}', file=sys.stderr)
-    return entries, videos
+def approved(url):
+    addr=urlsplit(url)
+    return (addr.scheme=='https' and not addr.username and not addr.password and addr.port in (None,443) and
+            (addr.hostname in HOSTS or re.fullmatch(r'is[0-9]+-ssl\.mzstatic\.com',addr.hostname or '')))
 
 
-def update(output):
-    output.mkdir(parents=True, exist_ok=True)
-    manifest = output / 'games.json'
-    previous = json.loads(manifest.read_text()) if manifest.exists() else {}
-    entries, videos = official_art()
-    def convert(item):
-        game, (source, image_url, has_text) = item
-        large, small = output / f'{game}.webp', output / f'{game}-small.webp'
-        if previous.get(game, {}).get('original') == image_url and large.exists() and small.exists():
-            return game, themed(previous[game], large)
+class DescriptorCache:
+    """Limit repeated catalog requests, keeping the actual verification time of each response."""
+    def __init__(self,directory):
+        self.directory=directory
+        self.times={}
+        directory.mkdir(parents=True,exist_ok=True)
+
+    def path(self,url):
+        return self.directory/(hashlib.sha256(url.encode()).hexdigest()+'.json.gz')
+
+    def store(self,url,body,when):
+        entry={'url':url,'checkedAt':when,'body':base64.b64encode(body).decode()}
+        target=self.path(url)
+        temp=target.with_suffix('.tmp')
+        temp.write_bytes(gzip.compress(json.dumps(entry).encode(),mtime=0))
+        temp.replace(target)
+
+    def read(self,url,limit):
+        old=None
+        last=None
+        now=datetime.now(timezone.utc)
         try:
-            payload = fetch(image_url, 15_000_000)
-            with Image.open(io.BytesIO(payload)) as image:
-                if image.width * image.height > 25_000_000 or image.width < 400 or image.height < 200:
-                    raise ValueError('unsupported artwork dimensions')
-                rgb = ImageOps.exif_transpose(image).convert('RGB')
-                entry = {'src':'assets/'+large.name, 'small':'assets/'+small.name,
-                         'source':source, 'original':image_url, 'hasText':has_text}
-                with TemporaryDirectory(dir=output) as staging:
-                    for destination, width in ((large, 1920), (small, 800)):
-                        scaled = ImageOps.contain(rgb, (min(width, rgb.width), rgb.height), Image.Resampling.LANCZOS)
-                        scaled.save(Path(staging)/destination.name, format='WEBP', quality=85, method=4)
-                    entry = themed(entry, Path(staging)/large.name)
-                    for destination in (large, small):
-                        (Path(staging)/destination.name).replace(destination)
-            return game, entry
-        except (OSError, ValueError) as exc:
-            print(f'{game}: retaining prior artwork ({exc})', file=sys.stderr)
-            return game, previous.get(game)
-    with ThreadPoolExecutor(max_workers=3) as pool:
-        for game, result in pool.map(convert, entries.items()):
-            if result:
-                previous[game] = result
-    # Expose only a video explicitly paired with the very same poster in the official page configuration.
-    for game,(cover,url) in videos.items():
-        entry = previous.get(game, {})
-        if cover != entry.get('original'):
-            continue
-        import hashlib
-        file = output / (game+'-'+hashlib.sha256(url.encode()).hexdigest()[:12]+'.mp4')
-        if entry.get('motion',{}).get('original') == url and file.exists():
-            continue
+            obj=json.loads(gzip.decompress(self.path(url).read_bytes()))
+            if obj['url']==url:
+                last=datetime.fromisoformat(obj['checkedAt'])
+                old=base64.b64decode(obj['body'],validate=True)
+                if len(old)>limit or last.tzinfo is None or last>now:old=None
+        except (OSError,KeyError,ValueError,TypeError):pass
+        if old is not None and (now-last).total_seconds()<3600:
+            self.times[url]=last.isoformat()
+            return old
         try:
-            payload = fetch(url, 8_000_000)
-            if len(payload) < 16 or payload[4:8] != b'ftyp':
-                raise ValueError('not an MP4 container')
-            part = file.with_suffix('.tmp'); part.write_bytes(payload); part.replace(file)
-            entry['motion'] = {'src':'assets/'+file.name,'source':entry['source'],'original':url}
+            payload=fetch(url,limit)
+        except OSError:
+            if old is None or (now-last).total_seconds()>6*3600:raise
+            self.times[url]=last.isoformat()
+            return old
+        self.times[url]=now.isoformat()
+        self.store(url,payload,self.times[url])
+        return payload
+
+
+class PublisherRedirect(HTTPRedirectHandler):
+    def redirect_request(self,req,fp,code,msg,headers,newurl):
+        if not approved(newurl):raise ValueError('unexpected artwork redirect')
+        return super().redirect_request(req,fp,code,msg,headers,newurl)
+
+
+def fetch(url,limit):
+    if not approved(url):raise ValueError('unexpected artwork source')
+    request=Request(url,headers={'User-Agent':'HOYOPRO/1.0'})
+    with build_opener(PublisherRedirect()).open(request,timeout=20) as response:
+        payload=response.read(limit+1)
+    if len(payload)>limit:raise ValueError('artwork exceeds byte budget')
+    return payload
+
+
+def unavailable(game,previous):
+    # Never license an unverified replacement, promotional tile, or stale video as current game artwork.
+    return {'source':SITES[game],'artRole':'unverified','src':'','small':'','gallerySrc':None,'gallerySmall':None,
+            'previousOriginal':previous.get('original') or previous.get('previousOriginal')}
+
+
+def recent_certified(game,previous,output):
+    """Serve recent, unchanged verified bytes on a transient transport failure only."""
+    try:
+        age=(datetime.now(timezone.utc)-datetime.fromisoformat(previous['sourceCheckedAt'])).total_seconds()
+    except (KeyError,TypeError,ValueError):return None
+    if not (0<=age<=6*3600 and previous.get('gallerySrc')=='assets/'+game+'.webp' and
+            previous.get('gallerySmall')=='assets/'+game+'-small.webp' and previous.get('evidenceUrl')):
+        return None
+    large=output/(game+'.webp')
+    if not (large.is_file() and (output/(game+'-small.webp')).is_file()):return None
+    if hashlib.sha256(large.read_bytes()).hexdigest()!=previous.get('themeArtworkSha256'):return None
+    return {**previous,'verification':'retained-recent-verification'}
+
+
+def update(output,evidence_cache=None):
+    output.mkdir(parents=True,exist_ok=True)
+    path=output/'games.json'
+    previous=json.loads(path.read_text()) if path.exists() else {}
+    transient=set()
+    def warn(game,exc):
+        if isinstance(exc,OSError) and getattr(exc,'code',None) in (None,429,500,502,503,504):
+            transient.update((g[0] for g in LAUNCHER_GAMES.values()) if game=='launcher' else [game])
+        print(f'{game}: game artwork not verified ({exc})',file=sys.stderr)
+    cache=DescriptorCache(evidence_cache or (output.parent/'state/game-art-http'))
+    catalogue=output.parent/'data/v1/games.json'
+    games={g['id']:g for g in json.loads(catalogue.read_text())['games']} if catalogue.is_file() else {}
+    choices=candidates(cache.read,warn,previous)
+    for item in choices.values():
+        required=[item['evidenceUrl']]
+        if item['artRole']=='current-publisher-storefront-cover' and item['source'] in cache.times:
+            item['templateCheckedAt']=cache.times[item['source']]
+            required.append(item['source'])
+        item['sourceCheckedAt']=min(cache.times[url] for url in required)
+
+    def convert(game):
+        candidate=choices.get(game)
+        prior=previous.get(game,{})
+        if candidate is None:
+            retained=recent_certified(game,prior,output) if game in transient else None
+            return game,(retained if retained and applicable(retained,games.get(game,{})) else unavailable(game,prior))
+        if not applicable(candidate,games.get(game,{})):
+            return game,unavailable(game,prior)
+        large,small=output/f'{game}.webp',output/f'{game}-small.webp'
+        entry={**candidate,'src':'assets/'+large.name,'small':'assets/'+small.name}
+        entry.update(gallerySrc=entry['src'],gallerySmall=entry['small'])
+        try:
+            if prior.get('original')==entry['original'] and large.is_file() and small.is_file():
+                # Existing file bytes may predate the provenance fields; renew exclusively from today's match.
+                for key in ('theme','themeAlgorithm','themeArtworkSha256'):
+                    if key in prior:entry[key]=prior[key]
+                with Image.open(large) as picture:entry['width'],entry['height']=picture.size
+                return game,themed(entry,large)
+            with Image.open(io.BytesIO(fetch(entry['original'],18_000_000))) as source:
+                if source.width*source.height>25_000_000 or min(source.size)<400:
+                    raise ValueError('unusable game poster dimensions')
+                rgb=ImageOps.exif_transpose(source).convert('RGB')
+            with TemporaryDirectory(dir=output) as temp:
+                for dest,maximum in ((large,1920),(small,800)):
+                    scaled=rgb.copy();scaled.thumbnail((maximum,maximum),Image.Resampling.LANCZOS)
+                    scaled.save(Path(temp)/dest.name,format='WEBP',quality=85,method=4)
+                    if dest==large:entry['width'],entry['height']=scaled.size
+                entry=themed(entry,Path(temp)/large.name)
+                for dest in (large,small):(Path(temp)/dest.name).replace(dest)
+            return game,entry
         except (OSError,ValueError) as exc:
-            entry.pop('motion',None)
-            print(f'{game}: official film unavailable ({exc})',file=sys.stderr)
-    for game in entries:
-        if game not in videos and game in previous:
-            previous[game].pop('motion',None)
-    keep = {v['motion']['src'].split('/')[-1] for v in previous.values() if v.get('motion')}
-    for old in output.glob('*.mp4'):
-        if old.name not in keep:
-            old.unlink()
-    temp = manifest.with_suffix('.tmp'); temp.write_text(json.dumps(previous, ensure_ascii=False, indent=2, sort_keys=True)+'\n'); temp.replace(manifest)
-    refresh_manifest(manifest)
-    print(f'{len(previous)} games have official artwork')
+            warn(game,exc);return game,unavailable(game,prior)
 
-if __name__ == '__main__':
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--output', type=Path, default=Path('public/assets'))
-    update(parser.parse_args().output)
+    with ThreadPoolExecutor(max_workers=3) as pool:entries=dict(pool.map(convert,SITES))
+    temp=path.with_suffix('.json.tmp')
+    temp.write_text(json.dumps(entries,ensure_ascii=False,indent=2,sort_keys=True)+'\n')
+    temp.replace(path)
+    print('%d/10 game-level posters verified' % sum(bool(v.get('gallerySrc')) for v in entries.values()))
+
+
+if __name__=='__main__':
+    cli=argparse.ArgumentParser(description=__doc__);cli.add_argument('--output',type=Path,default=Path('public/assets'))
+    cli.add_argument('--evidence-cache',type=Path,default=Path('state/game-art-http'))
+    args=cli.parse_args();update(args.output,args.evidence_cache)
