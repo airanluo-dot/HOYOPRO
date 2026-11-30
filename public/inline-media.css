@@ -6,3 +6,8 @@
 .film-control:hover::before { background:#f5f5f7; }
 .film-control svg { position:relative; }
 .film-control[hidden],.official-film[hidden] { display:none; }
+@media (prefers-color-scheme:dark) {
+  .film-control {color:var(--ink);}
+  .film-control::before {background:rgba(42,42,45,.94);}
+  .film-control:hover::before {background:#414145;}
+}

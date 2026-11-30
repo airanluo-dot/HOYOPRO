@@ -11,6 +11,17 @@ function apiPath(url) {
 }
 const waiting = /正在读取已发布数据|正在加载(?:页面|游戏进度|游戏数据)|请启用 JavaScript 以查看最新进度/;
 
+async function assertStaticAppearance(page, scheme) {
+  await page.waitForFunction(dark => {
+    const root = getComputedStyle(document.documentElement);
+    const rgb = root.backgroundColor.match(/[\d.]+/g)?.slice(0,3).map(Number);
+    const logo = document.querySelector('.home img');
+    const file = dark ? 'hoyopro-wordmark-white.svg' : 'hoyopro-wordmark-original.svg';
+    return rgb?.length === 3 && rgb.every(channel => dark ? channel < 60 : channel > 230)
+      && root.colorScheme.includes(dark ? 'dark' : 'light') && logo?.currentSrc.endsWith(file);
+  }, scheme === 'dark', {timeout:5000});
+}
+
 async function assertReadable(page, games, game, snapshotId, checkFirstViewport=true) {
   assert.equal(await page.title(),'HOYOPRO','The initial browser tab title is the site name on every route');
   const heading = page.locator('#hero-title');
@@ -78,7 +89,7 @@ module.exports = async function firstPaint(browser, base) {
   assert.equal(games.length,10);
   const direct = g => g ? new URL('games/'+g.id+'/',base).href : base;
   const options = {viewport:{width:1291,height:858},locale:'zh-CN'};
-  const staticContext = await browser.newContext({...options,javaScriptEnabled:false});
+  const staticContext = await browser.newContext({...options,javaScriptEnabled:false,colorScheme:'dark'});
   try {
     const page = await staticContext.newPage();
     await staticContext.route('**/*',route =>
@@ -88,6 +99,7 @@ module.exports = async function firstPaint(browser, base) {
       const response = await page.goto(direct(game),{waitUntil:'domcontentloaded'});
       assert.equal(response.status(),200);
       await assertReadable(page,games,game,snapshotId);
+      await assertStaticAppearance(page,'dark');
     }
     // Detail layouts differ on narrow screens for running and pre-release games.
     await page.setViewportSize({width:390,height:844});
@@ -97,6 +109,7 @@ module.exports = async function firstPaint(browser, base) {
     }
     // Opening the detail link uses an ordinary document navigation without JS click handlers.
     await page.goto(base);
+    await assertStaticAppearance(page,'dark');
     await page.locator('.unbound-menu').click();
     await page.locator('#global-nav .global-link').last().click();
     assert.equal(new URL(page.url()).pathname,new URL(direct(games.at(-1))).pathname);
@@ -122,6 +135,10 @@ module.exports = async function firstPaint(browser, base) {
     page.on('pageerror',err => errors.push(err.message));
     await page.goto(base,{waitUntil:'commit'});
     await assertReadable(page,games,null,snapshotId);
+    await page.emulateMedia({colorScheme:'dark'});
+    await assertStaticAppearance(page,'dark');
+    await page.emulateMedia({colorScheme:'light'});
+    await assertStaticAppearance(page,'light');
     // Observe the actual frames while enhancement, a failed refresh, and recovery run.
     await page.evaluate(() => {
       window.firstPaintRegressions = [];
