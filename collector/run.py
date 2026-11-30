@@ -15,7 +15,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from .polling import CADENCE, plan, retry_deadlines
+from .polling import NORMAL_REFRESH_MINUTES, plan, retry_deadlines
 from .editorial import bind_event_art
 from .banner_windows import reconcile_banners
 from .templates import observed_version
@@ -123,7 +123,7 @@ def ingest(state, game, documents, reports, now):
             "lastGoodCount": len(seen) if ok else prior.get("lastGoodCount", 0),
             "error": None if ok else short(error or "来源暂不可用", 240),
             "consecutiveFailures": 0 if ok else prior.get("consecutiveFailures", 0) + 1,
-            "parserVersion": PARSER_VERSION, "refreshIntervalMinutes": CADENCE.get(config.get("tier"), 60)}
+            "parserVersion": PARSER_VERSION, "refreshIntervalMinutes": NORMAL_REFRESH_MINUTES}
     # A listing page can drop a live event. Preserve it and its verification time.
     # Keep past records bounded after an extended absence, except future deadlines.
     oldest = instant(now) - timedelta(days=RETAIN_DAYS)
@@ -278,7 +278,7 @@ def track_changes(state, now):
 def materialize(registry, state, now):
     generated = instant(now)
     cutoff = generated - timedelta(hours=STALE_HOURS)
-    sources = list(state["sources"].values())
+    sources = [dict(report, refreshIntervalMinutes=NORMAL_REFRESH_MINUTES) for report in state["sources"].values()]
     source_map = {(s["gameId"], s["sourceId"]): s for s in sources}
     games, details, all_events = [], {}, []
     for game in registry:

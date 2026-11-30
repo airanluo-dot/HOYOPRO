@@ -38,18 +38,20 @@ def event(boundary):
 
 
 class Schedule(unittest.TestCase):
-    def test_cadences_by_source_and_manual(self):
+    def test_uniform_two_hour_cadence_and_manual(self):
         state = state_at(NOW)
         self.assertEqual(ids(plan([GAME],state,[],NOW+timedelta(minutes=6),True)),[])
-        self.assertEqual(ids(plan([GAME],state,[],NOW+timedelta(minutes=15),True)),["notices","miyoushe","live"])
-        self.assertEqual(ids(plan([GAME],state,[],NOW+timedelta(minutes=30),True)),["notices","miyoushe","website","live"])
-        self.assertEqual(len(ids(plan([GAME],state,[],NOW+timedelta(hours=1),True))),5)
+        self.assertEqual(ids(plan([GAME],state,[],NOW+timedelta(minutes=15),True)),[])
+        self.assertEqual(ids(plan([GAME],state,[],NOW+timedelta(minutes=30),True)),[])
+        self.assertEqual(len(ids(plan([GAME],state,[],NOW+timedelta(hours=1),True))),0)
+        self.assertEqual(len(ids(plan([GAME],state,[],NOW+timedelta(hours=2),True))),5)
         self.assertEqual(len(ids(plan([GAME],state,[],NOW,False))),5)
 
-    def test_acceleration_only_for_verified_exact_moments(self):
+    def test_event_acceleration_is_paused_but_eligibility_is_preserved(self):
         near = event(NOW+timedelta(minutes=15))
         state = state_at(NOW-timedelta(minutes=15))
-        self.assertEqual(len(ids(plan([GAME],state,[near],NOW,True))),5)
+        self.assertEqual(nearby_games([near],NOW),{"fixture"})
+        self.assertEqual(ids(plan([GAME],state,[near],NOW,True)),[])
         for change in ({"startTime":None,"startDate":"2026-11-30"},{"startTimeConfidence":"estimated"},
                        {"isStale":True},{"status":"conflict"},{"status":"cancelled"},
                        {"eventType":"activity"},{"startTime":(NOW+timedelta(hours=2)).isoformat()}):
@@ -67,14 +69,14 @@ class Schedule(unittest.TestCase):
         self.assertIn("notices",ids(plan([GAME],state,[],NOW+delay,True)))
 
     def test_dependency_requires_same_run_and_cannot_force_early_retry(self):
-        state=state_at(NOW-timedelta(hours=1))
+        state=state_at(NOW-timedelta(hours=2))
         state["sources"]["fixture/miyoushe"].update(ok=False,checkedAt=NOW.isoformat(),consecutiveFailures=2)
         self.assertNotIn("live",ids(plan([GAME],state,[],NOW,True)))
         # Defense in depth: a misleading positive dependent response is rejected if its prerequisite is invalid.
         reports = [{"sourceId":"miyoushe","ok":True}, {"sourceId":"live","ok":True,"allowEmpty":True,"emptyReason":"test"}]
         ingest(state,GAME,[],reports,NOW.isoformat())
         self.assertFalse(state["sources"]["fixture/live"]["ok"])
-        self.assertEqual(state["sources"]["fixture/live"]["lastSuccessAt"],(NOW-timedelta(hours=1)).isoformat())
+        self.assertEqual(state["sources"]["fixture/live"]["lastSuccessAt"],(NOW-timedelta(hours=2)).isoformat())
 
     def test_retry_after_may_exceed_generic_backoff_and_blocks_other_adapters(self):
         state=state_at(NOW)
@@ -124,6 +126,8 @@ class Schedule(unittest.TestCase):
             same=next(r for r in updated["records"].values() if r["raw"]["sourceId"]=="video")
             self.assertEqual(same,old_row)
             self.assertEqual(updated["sources"]["fixture/notices"]["lastSuccessAt"],reported)
+            status = json.loads((base/"output"/"status.json").read_bytes())
+            self.assertEqual({s["refreshIntervalMinutes"] for s in status["sources"]}, {120})
 
     def test_429_without_retry_after_protects_shared_host_on_manual_runs(self):
         state=state_at(NOW)
