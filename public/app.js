@@ -439,7 +439,7 @@ function detailsPage() {
 function footer() {
   const overview = data.overview;
   const freshness = isStale(overview.lastVerifiedAt,now()) ? ' · 数据可能过期' : '';
-  return '<div class="wrap"><div class="footer-head"><a href="./" class="footer-brand" aria-label="HOYOPRO · 米哈游游戏进度首页"><picture><source media="(prefers-color-scheme: dark)" srcset="./brand/hoyopro-wordmark-white.svg"><img src="./brand/hoyopro-wordmark-original.svg" alt="" width="830" height="148"></picture><span>米哈游游戏进度</span></a><a class="text-link" href="'+localLink('main')+'">回到顶部' + icon('up') + '</a></div>' +
+  return '<div class="wrap"><div class="footer-head"><a href="./" class="footer-brand" aria-label="HOYOPRO · 米哈游游戏进度首页"><picture><source media="(prefers-color-scheme: dark)" srcset="./brand/hoyopro-wordmark-white.svg"><img src="./brand/hoyopro-wordmark-original.svg" alt="" width="830" height="148"></picture><span>米哈游游戏进度</span></a></div>' +
     '<div class="footer-data"><p>最近成功核实（北京时间）<br><strong>' + esc(formatStamp(overview.lastVerifiedAt)) + esc(freshness) + '</strong></p>' +
     '<div class="footer-actions"><button type="button" class="secondary-action" data-refresh>' + icon('reload') + '获取最新已发布数据</button><a class="text-link" data-status href="./data/v1/status.json">数据来源与状态' + icon('right') + '</a></div></div>' +
     '<p class="legal">本网站由玩家制作，依据游戏官方公开资料汇总。游戏名称、图像及相关商标归各权利人所有。</p></div>';
