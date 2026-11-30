@@ -2,7 +2,8 @@ name: 采集官方进度并发布 Pages
 on:
   workflow_dispatch:
   schedule:
-    - cron: '4,19,34,49 * * * *'
+    - cron: '4-59/15 * * * *'
+      timezone: 'Asia/Shanghai'
   push:
     branches: [main]
 permissions: {}
