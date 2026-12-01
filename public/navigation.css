@@ -33,6 +33,9 @@
 @media(max-width:833px) {
   :root {--nav:48px;}
   html.nav-locked,html.nav-locked body {overflow:hidden;}
+  /* Reserve the header's place while the open menu is pinned to the viewport. */
+  html.nav-locked body {padding-top:var(--nav);}
+  .global.menu-open {position:fixed;inset:0 0 auto;}
   .global-inner {padding:0 16px;gap:0;}
   .home img {width:108px;height:auto;}
   .home {transition:opacity .24s var(--nav-ease) 80ms;}
