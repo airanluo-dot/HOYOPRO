@@ -18,6 +18,7 @@ from urllib.parse import urlsplit
 from .polling import NORMAL_REFRESH_MINUTES, plan, retry_deadlines
 from .editorial import bind_event_art
 from .banner_windows import reconcile_banners
+from .version_launch import opening_evidence_available
 from .templates import observed_version
 from .parser import (PARSER_VERSION, PRIORITY, TZ, instant, parse_document,
                      safe_url, short, stable, status, valid_day)
@@ -101,7 +102,7 @@ def ingest(state, game, documents, reports, now):
                 changed = digest != old.get("hash")
                 if changed or old.get("parserVersion") != PARSER_VERSION:
                     revised = changed and not (old and initial_art_enrichment(old["raw"],doc))
-                    notice, events = parse_document(doc, checked, extra_hosts)
+                    notice, events = parse_document(doc, checked, extra_hosts, game_name=game.get("name"))
                     revisions = old.get("revisions", [])
                     archive = old.get("archive", [])
                     if revised and old:
@@ -169,20 +170,82 @@ def linked(a, b):
     return len(a["description"]) >= 35 and a["description"] == b["description"] and pa and pb and abs(pa - pb) < timedelta(days=4)
 
 
+def source_evidence(event):
+    fields = ("sourceUrl", "sourceId", "sourceText", "publishedAt", "lastVerifiedAt", "startTime", "endTime", "startDate", "endDate")
+    return {key: event[key] for key in fields}
+
+
+def add_source(match, e):
+    match["additionalSources"].append(source_evidence(e))
+    match["lastVerifiedAt"] = max(match["lastVerifiedAt"], e["lastVerifiedAt"])
+    match["isStale"] = match["isStale"] and e["isStale"]
+    for asset in e.get("editorialAssets", []):
+        if asset not in match.setdefault("editorialAssets", []):
+            match["editorialAssets"].append(asset)
+
+
+def merge_version_launch(reports):
+    # Only an explicitly announced reschedule with known chronology supersedes earlier dates.
+    corrections = [e for e in reports if e.get("launchRescheduled") and instant(e["publishedAt"])]
+    amendment = max(corrections, key=lambda e: instant(e["publishedAt"]), default=None)
+    superseded, current = [], []
+    for e in reports:
+        earlier = amendment and instant(e["publishedAt"]) and instant(e["publishedAt"]) < instant(amendment["publishedAt"])
+        if earlier:
+            superseded.append(e)
+        else:
+            current.append(e)
+    # Prefer a source that actually states the selected precision. A confirmation without a
+    # clock time can establish availability, but its publication time is never the launch time.
+    primary = min(current, key=lambda e: (not bool(e["startTime"]), not bool(e["startDate"]), not bool(e.get("launchRescheduled"))))
+    merged = copy.deepcopy(primary)
+    version = ".".join(map(str, release_number(primary["version"])))
+    merged["eventId"] = stable(primary["gameId"], primary["server"], "version_launch", version)
+    dates = {e["startDate"] or instant(e["startTime"]).astimezone(TZ).date().isoformat()
+             for e in current if e["startDate"] or e["startTime"]}
+    times = {instant(e["startTime"]) for e in current if e["startTime"]}
+    undated_delays = [e for e in current if e.get("launchRescheduled") and not (e["startTime"] or e["startDate"])]
+    unresolved_delay = any(not (instant(primary["publishedAt"]) and instant(e["publishedAt"])
+                                 and instant(primary["publishedAt"]) > instant(e["publishedAt"])) for e in undated_delays)
+    if len(dates) > 1 or len(times) > 1 or (dates and unresolved_delay) or any(e.get("reviewRequired") for e in current):
+        merged.update(conflict=True, startTimeConfidence="unverified")
+    for proof in current:
+        if not proof.get("actualOpenConfirmed"):
+            continue
+        # Publication is an upper bound for “already open”, never the opening time itself.
+        observed = instant(proof["publishedAt"]) or instant(proof["lastVerifiedAt"])
+        if observed and (any(t > observed for t in times) or any(d > observed.astimezone(TZ).date().isoformat() for d in dates)):
+            merged.update(conflict=True, startTimeConfidence="unverified")
+        else:
+            merged.update(actualOpenConfirmed=True, actualOpenSourceUrl=proof["sourceUrl"])
+    for e in current:
+        if e is not primary:
+            add_source(merged, e)
+    if amendment:
+        for old in superseded:
+            merged["revisionHistory"].append(dict(changedAt=amendment["publishedAt"], sourceUrl=amendment["sourceUrl"],
+                previousSourceUrl=old["sourceUrl"], previousStartDate=old["startDate"], previousStartTime=old["startTime"], change="rescheduled"))
+            # Keep superseded evidence without making the new schedule look freshly verified.
+            merged["additionalSources"].append(source_evidence(old))
+    if merged.get("conflict"):
+        merged.pop("actualOpenConfirmed", None)
+        merged.pop("actualOpenSourceUrl", None)
+    return merged
+
+
 def merge_events(items):
     groups = defaultdict(list)
+    launches = defaultdict(list)
     for e in sorted(items, key=lambda x: (not bool(x.get("yearEvidenceUrl")), x.get("sourceTier") or "P9", x["eventId"])):
+        if e.get("milestoneKind") == "version_launch" and release_number(e.get("version")):
+            launches[(e["gameId"], e["server"], release_number(e["version"]))].append(e)
+            continue
         candidates = groups[group_identity(e)]
         match = next((prior for prior in candidates if linked(prior, e)), None)
         if not match:
             candidates.append(e)
             continue
-        match["additionalSources"].append({k: e[k] for k in ("sourceUrl", "sourceId", "sourceText", "publishedAt", "lastVerifiedAt", "startTime", "endTime", "startDate", "endDate")})
-        match["lastVerifiedAt"] = max(match["lastVerifiedAt"], e["lastVerifiedAt"])
-        match["isStale"] = match["isStale"] and e["isStale"]
-        for asset in e.get("editorialAssets", []):
-            if asset not in match.setdefault("editorialAssets", []):
-                match["editorialAssets"].append(asset)
+        add_source(match, e)
         for side in ("start", "end"):
             old = match[side + "Time"] or match[side + "Date"]
             new = e[side + "Time"] or e[side + "Date"]
@@ -192,7 +255,7 @@ def merge_events(items):
             elif not old and new:
                 for suffix in ("Time", "Date", "TimeConfidence", "TimePrecision"):
                     match[side + suffix] = e[side + suffix]
-    return [e for candidates in groups.values() for e in candidates]
+    return [e for candidates in groups.values() for e in candidates] + [merge_version_launch(reports) for reports in launches.values()]
 
 
 def apply_corrections(events):
@@ -204,6 +267,7 @@ def apply_corrections(events):
             continue
         candidates = [e for e in events if e is not amendment and not e.get("correctionTarget") and
                       e["eventType"] == amendment["eventType"] and e["server"] == amendment["server"] and
+                      e.get("milestoneKind") != "version_launch" and
                       e.get("version") == amendment["version"] and
                       name in re.findall(r"[「【]([^」】]{1,65})[」】]", e["title"]) and
                       instant(e.get("publishedAt")) and instant(e["publishedAt"]) < announced]
@@ -298,7 +362,9 @@ def materialize(registry, state, now):
                 resources.append(dict(raw["metadata"], title=raw["title"], sourceUrl=raw["url"], lastVerifiedAt=verified, isStale=stale))
             if row["announcement"]:
                 notices.append(dict(row["announcement"], lastVerifiedAt=verified, isStale=stale))
-            from_document = [dict(copy.deepcopy(e), lastVerifiedAt=verified, isStale=stale) for e in row["events"]]
+            as_of = min(generated, instant(verified))
+            from_document = [dict(copy.deepcopy(e), lastVerifiedAt=verified, isStale=stale) for e in row["events"]
+                             if opening_evidence_available(e, as_of)]
             bind_event_art(raw, from_document)
             events.extend(from_document)
             meta = raw.get("metadata") or {}
@@ -352,7 +418,7 @@ def materialize(registry, state, now):
             public.update(lifecycle=lifecycle_updates[0][1]["lifecycle"], lifecycleSourceUrl=lifecycle_updates[0][2], lifecycleStale=lifecycle_updates[0][3])
         events.sort(key=lambda e: (e["priority"], e.get("startTime") or e.get("startDate") or "~", e["eventId"]))
         # Older text-only notices remain available on the game page. Keep the overview small.
-        visible = [e for e in events if e["status"] in ("upcoming", "active","deadline") or
+        visible = [e for e in events if e["status"] in ("upcoming", "active","deadline", "scheduled_today") or
                    (e["status"] in ("unknown", "awaiting_confirmation") and not e["isStale"] and
                     ((e["publishedAt"] or "")[:10] >= (generated-timedelta(days=14)).date().isoformat()
                      or (e["endTime"] or e["endDate"] or "")[:10] >= now[:10]))]
@@ -364,7 +430,7 @@ def materialize(registry, state, now):
     def eligible(e, side):
         return (not e["isStale"] and e["status"] not in ("cancelled", "conflict", "ended", "awaiting_confirmation")
                 and e[side + "TimeConfidence"] in ("official", "official_rule"))
-    starting = sorted((e for e in all_events if eligible(e, "start") and e["status"] == "upcoming"),
+    starting = sorted((e for e in all_events if eligible(e, "start") and e["status"] in ("upcoming", "scheduled_today")),
                       key=lambda e: (not bool(e["startTime"]), e["startTime"] or e["startDate"] or "~", e["eventId"]))
     def expiring(e):
         if not eligible(e, "end"):
@@ -378,7 +444,7 @@ def materialize(registry, state, now):
                     key=lambda e: (not bool(e["endTime"]), e["endTime"] or e["endDate"] or "~", e["eventId"]))
     soon = generated + timedelta(days=30)
     featured = [e for e in all_events if not e["isStale"] and e["priority"] <= 2 and
-                (e["status"] == "active" or (e["status"] == "upcoming" and
+                (e["status"] == "active" or (e["status"] in ("upcoming", "scheduled_today") and
                  (e["startTime"] or e["startDate"] or "~")[:10] <= soon.astimezone(TZ).date().isoformat()))]
     order = {g["id"]: i for i,g in enumerate(registry)}
     featured.sort(key=lambda e: (e["priority"], e["status"] != "active", e.get("endTime") or e.get("startTime") or "~", order[e["gameId"]], e["eventId"]))
@@ -462,7 +528,7 @@ def migrate_records(registry, state, force=False):
         raw = row["raw"]
         game = by_id[raw["gameId"]]
         host = urlsplit(game.get("officialUrl") or "").hostname
-        notice, events = parse_document(raw, row["lastVerifiedAt"], (host,) if host else ())
+        notice, events = parse_document(raw, row["lastVerifiedAt"], (host,) if host else (), game_name=game.get("name"))
         for entry in ([notice] if notice else []) + events:
             entry.update(firstDiscoveredAt=row["firstDiscoveredAt"], updatedAt=row["updatedAt"], revisionHistory=row["revisions"])
         row.update(announcement=notice, events=events, parserVersion=PARSER_VERSION)

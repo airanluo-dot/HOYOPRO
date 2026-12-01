@@ -7,10 +7,12 @@ export const TYPES = {
 };
 export const STATES = {
   active: '进行中', upcoming: '即将开始', ended: '已结束', unknown: '时间待核实',
+  scheduled_today: '今日上线，具体时间待官方确认',
   deadline: '截止时间已确认', permanent: '永久开放',
   estimated: '预估', awaiting_confirmation: '待官方确认', cancelled: '已取消',
   postponed: '已延期', conflict: '时间待核实', unverified: '待核实'
 };
+export const pendingStart = state => state==='upcoming' || state==='scheduled_today';
 const beijing = new Intl.DateTimeFormat('zh-CN', {
   timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit',
   hour: '2-digit', minute: '2-digit', hourCycle: 'h23'
@@ -75,6 +77,8 @@ export function timeState(e, now) {
   if (e.conflict || e.reviewRequired || ['conflict','unverified'].includes(e.status)) return 'conflict';
   const start=endpoint(e,'start'), end=endpoint(e,'end'), today=beijingDay(now);
   const permanent=e.availabilityScope==='permanent';
+  const versionLaunch=e.eventType==='version' && e.milestoneKind==='version_launch';
+  if (versionLaunch && e.actualOpenConfirmed===true) return 'ended';
   if (e.eventType==='maintenance' && e.actualOpenConfirmed===true) return 'ended';
   if (!permanent && start.trusted && end.trusted) {
     const first=Number.isFinite(start.exact) ? beijingDay(start.exact) : start.day;
@@ -89,6 +93,8 @@ export function timeState(e, now) {
   if (e.eventType==='maintenance' && end.confidence==='estimated' && endPassed) return 'awaiting_confirmation';
   if (e.isEstimated===true || e.status==='estimated') return 'estimated';
   if (start.trusted && (start.exact>now || (start.day && start.day>today))) return 'upcoming';
+  if (versionLaunch && start.trusted && start.day===today) return 'scheduled_today';
+  if (versionLaunch && start.trusted && (start.exact<=now || (start.day && start.day<today))) return 'awaiting_confirmation';
   if (e.status==='awaiting_confirmation') return 'awaiting_confirmation';
   if (end.trusted && end.day===today && !permanent) return 'unknown';
   const conditionMet=e.startConditionMet===true && start.trusted;
@@ -107,6 +113,7 @@ export function timeState(e, now) {
 }
 export function stateLabel(e, now) {
   const state=timeState(e,now);
+  if (state==='ended' && e.milestoneKind==='version_launch' && e.actualOpenConfirmed===true) return '已上线';
   if (state==='deadline' && !['claim','shop'].includes(e.eventType)) return e.startEvidenceState==='not_announced' ? '截止时间已确认，开始时间待官方公布' : '截止时间已确认，开始时间未核实';
   if (state==='unknown') {
     if (e.startEvidenceState==='not_announced' && e.endEvidenceState==='not_announced') return '时间待官方公布';
@@ -119,7 +126,7 @@ export function stateLabel(e, now) {
 }
 export function relevantSide(event, now) {
   const state=timeState(event,now);
-  if (state==='upcoming') return 'start';
+  if (pendingStart(state)) return 'start';
   if (state==='active' || state==='deadline') return 'end';
   if (state!=='unknown' && state!=='estimated') return null;
   const today=beijingDay(now);
@@ -133,7 +140,7 @@ export function listedEvents(events, now) {
   return events.filter(e=>{
     if (e.isStale) return false;
     const state=timeState(e,now);
-    return ['active','upcoming'].includes(state) || (state==='deadline' && ['claim','shop'].includes(e.eventType));
+    return state==='active' || pendingStart(state) || (state==='deadline' && ['claim','shop'].includes(e.eventType));
   });
 }
 export function schedule(events, now) {
@@ -186,7 +193,7 @@ export function rankHighlights(events,games,now) {
   for (const e of events) {
     if (e.isStale || ![0,1].includes(e.priority) || !gameOrder.has(e.gameId) || seen.has(e.eventId)) continue;
     const state=timeState(e,now), start=marker(e,'start'), end=marker(e,'end');
-    const upcoming=state==='upcoming' && start && start.offset>=0 && start.offset<=14;
+    const upcoming=pendingStart(state) && start && start.offset>=0 && start.offset<=14;
     const ending=(state==='active' || (state==='deadline' && ['claim','shop'].includes(e.eventType))) && end && end.offset>=0 && end.offset<=14;
     const recent=state==='active' && start && start.offset<=0 && start.offset>=-7;
     if (!upcoming && !ending && !recent) continue;
@@ -200,11 +207,12 @@ export function rankHighlights(events,games,now) {
 }
 export function pickFeature(events, games, now) {
   const candidates = events.filter(e => {
-    if (e.isStale || !Number.isFinite(e.priority) || e.priority > 1 || !['active','upcoming'].includes(timeState(e,now))) return false;
+    const state=timeState(e,now);
+    if (e.isStale || !Number.isFinite(e.priority) || e.priority > 1 || !(state==='active' || pendingStart(state))) return false;
     const s = endpoint(e, 'start'), end = endpoint(e, 'end');
     const nowDay = Date.parse(beijingDay(now));
     const startAt = Number.isFinite(s.exact) ? s.exact : s.day ? Date.parse(s.day) - nowDay + now : NaN;
-    if (timeState(e,now) === 'upcoming') return s.trusted && startAt <= now + 14 * DAY;
+    if (pendingStart(state)) return s.trusted && startAt <= now + 14 * DAY;
     return (end.trusted && (end.exact > now || end.day >= beijingDay(now))) ||
       (s.trusted && startAt >= now - 7 * DAY);
   });

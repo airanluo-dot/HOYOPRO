@@ -102,13 +102,19 @@ async function probeCase(browser, base, options) {
     const page=await context.newPage();
     page.setDefaultTimeout(6000);
     page.on('pageerror',e=>errors.push(e.message));
-    await context.route('**/*',route=>{
+    const published=await (await context.request.get(new URL('data/v1/overview.json',base).href)).json();
+    const testTime=new Date(published.generatedAt);
+    await context.route('**/*',async route=>{
       const url=new URL(route.request().url());
       if (url.origin!==new URL(base).origin || (options.dataOffline && /\/data\/(?:releases|v1)\//.test(url.pathname))) return route.abort();
+      // The app calibrates its clock from this response. Use the same instant as the browser.
+      if (url.pathname.endsWith('/data/v1/overview.json')) {
+        const response=await route.fetch();
+        return route.fulfill({response,headers:{...response.headers(),date:testTime.toUTCString()}});
+      }
       return route.continue();
     });
-    const published=await (await context.request.get(new URL('data/v1/overview.json',base).href)).json();
-    await page.clock.setFixedTime(new Date(published.generatedAt));
+    await page.clock.setFixedTime(testTime);
     const home=options.surface==='schedule';
     const url=home ? base : new URL(options.route || 'games/genshin/',base).href;
     await page.goto(url,{waitUntil:'load'});

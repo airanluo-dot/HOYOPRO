@@ -1,8 +1,8 @@
 import {mountGallery} from './gallery.mjs';
 import {mountOfficialMedia,unmountOfficialMedia} from './inline-media.mjs';
 import {renderNavigation} from './navigation.mjs';
-import { TYPES, DAY, epoch, formatStamp, beijingDay, endpoint, timeLabel, timeState, stateLabel,
-  schedule, listedEvents, rankHighlights, countdownText, relevantSide, pickFeature, isStale } from './model.mjs';
+import { TYPES, STATES, DAY, epoch, formatStamp, beijingDay, endpoint, timeLabel, timeState, stateLabel,
+  schedule, listedEvents, rankHighlights, countdownText, relevantSide, pendingStart, pickFeature, isStale } from './model.mjs';
 
 const $ = id => document.getElementById(id);
 const main = $('main'), panel = $('panel');
@@ -70,21 +70,41 @@ function changeTheme(host,src) {
   }
 }
 function galleryFit(width,height) { return width >= height ? 'cover' : 'contain'; }
+function syncHeroSize(image) {
+  const width = Number(image.getAttribute('width')), height = Number(image.getAttribute('height'));
+  if (width > 0 && height > 0) {
+    image.toggleAttribute('data-landscape',width > height);
+  } else if (image.naturalHeight) {
+    const record = source => {
+      image.width = source.naturalWidth;
+      image.height = source.naturalHeight;
+      image.toggleAttribute('data-landscape',source.naturalWidth > source.naturalHeight);
+    };
+    // Older published markup can have a density-corrected srcset without original dimensions.
+    if (image.srcset) {
+      const original = new Image();
+      original.onload = () => record(original);
+      original.src = image.src;
+    } else record(image);
+  }
+}
 function sourceImg(url, alt, className, eager = false) {
   const src = picture(url);
   const entry = artEntry(src);
+  const isHero = className === 'hero-img';
   const isGallery = className === 'gallery-img';
-  const hasGallerySize = isGallery && entry?.src === src && entry.width > 0 && entry.height > 0;
+  const hasSize = entry?.src === src && entry.width > 0 && entry.height > 0;
   // Without recorded dimensions, measure the original. A width-based srcset can round a nearly square image to square.
-  const small = picture(isGallery ? hasGallerySize && entry.gallerySmall : entry?.small);
+  const small = picture(isGallery ? entry?.gallerySmall : entry?.small);
   const revision = /^[a-f0-9]{64}$/i.test(entry?.themeArtworkSha256 || '') ? '?v='+entry.themeArtworkSha256.slice(0,12) : '';
   // Reserve the natural poster height before lazy homepage artwork arrives.
-  const homePoster = className === 'hero-img' || className === 'tile-img';
-  const dimensions = homePoster && entry?.width && entry.height ? 'width="'+esc(entry.width)+'" height="'+esc(entry.height)+'" ' : '';
-  const fit = hasGallerySize ? 'data-fit="'+galleryFit(entry.width,entry.height)+'" ' : '';
-  const responsive = small ? 'srcset="' + esc(small+revision) + ' 640w, ' + esc(src+revision) + ' 1600w" sizes="' + (className === 'tile-img' ? '(max-width: 734px) 100vw, 50vw' : '100vw') + '" ' : '';
+  const hasPosterSize = isHero ? hasSize : className === 'tile-img' && entry?.width && entry.height;
+  const dimensions = hasPosterSize ? 'width="'+esc(entry.width)+'" height="'+esc(entry.height)+'" ' : '';
+  const fit = isGallery && hasSize ? 'data-fit="'+galleryFit(entry.width,entry.height)+'" ' : '';
+  const landscape = isHero && hasSize && entry.width > entry.height ? 'data-landscape ' : '';
+  const responsive = small && (hasSize || !(isHero || isGallery)) ? 'srcset="' + esc(small+revision) + ' 640w, ' + esc(src+revision) + ' 1600w" sizes="' + (className === 'tile-img' ? '(max-width: 734px) 100vw, 50vw' : '100vw') + '" ' : '';
   return src ? '<img class="' + className + '" data-art-key="'+esc(src)+'" src="' + esc(src+revision) + '" alt="' + esc(alt || '') + '" ' +
-    dimensions + fit + responsive + (eager ? 'fetchpriority="high"' : 'loading="lazy"') + ' decoding="async" referrerpolicy="no-referrer">' : '';
+    dimensions + fit + landscape + responsive + (eager ? 'fetchpriority="high"' : 'loading="lazy"') + ' decoding="async" referrerpolicy="no-referrer">' : '';
 }
 function gameArt(g) { return picture(data.assets[g?.id]?.src || g?.heroImage); }
 function eventArt(e) { return (e?.assets || []).map(a => picture(data.eventImages[a.url]?.src) || picture(a.url)).find(Boolean) || ''; }
@@ -103,7 +123,7 @@ function verifiedEventArt(e) {
   return first;
 }
 function items(value) { return Array.isArray(value) ? value : []; }
-function typeName(e) { return TYPES[e.eventType] || '官方进度'; }
+function typeName(e) { return e.milestoneKind==='version_launch' ? '版本上线' : TYPES[e.eventType] || '官方进度'; }
 function gameEvents(g) { return items(g?.events); }
 function gameSources() { return items(data.detail?.sources); }
 function canOperate(g) { return ['正式运营','live','released','operating'].includes(g.lifecycle); }
@@ -290,6 +310,7 @@ function statusLabel(g) {
 function eventTiming(e) {
   const s = timeState(e,now());
   if (e.isStale && !['ended','cancelled'].includes(s)) return '<span class="timing">当前状态待重新核实</span>';
+  if (s==='scheduled_today') return '<span class="timing">'+STATES.scheduled_today+'</span>';
   const side = relevantSide(e,now());
   if (!side) return '<span class="timing">' + esc(stateLabel(e,now())) + '</span>';
   const p = endpoint(e,side);
@@ -298,7 +319,8 @@ function eventTiming(e) {
     if (building) return '<span class="timing" data-ssr-deadline="'+p.exact+'" data-ssr-boundary="'+side+'" data-ssr-verb="'+verb+'">'+verb+'于 <time datetime="'+new Date(p.exact).toISOString()+'">'+esc(timeLabel(e,side,now()))+'</time></span>';
     return '<span class="timing" title="' + esc(timeLabel(e,side,now())) + '">距' + verb + ' <span class="digits" data-until="' + p.exact + '">' + countdownText(p.exact-now()) + '</span></span>';
   }
-  return '<span class="timing">' + esc(timeLabel(e,side,now())) + (p.day || p.range ? ' ' + verb : '') + '</span>';
+  const label = side==='start' && e.milestoneKind==='version_launch' ? '上线' : verb;
+  return '<span class="timing">' + esc(timeLabel(e,side,now())) + (p.day || p.range ? ' ' + label : '') + '</span>';
 }
 function names(list) { return items(list).map(x => typeof x === 'string' ? x : [x.rarity ? x.rarity + '★' : '', x.name].filter(Boolean).join(' ')).filter(Boolean).join('、'); }
 function highlightCard(e) {
@@ -337,8 +359,9 @@ function scheduleRow(e) {
   const up = [names(e.upCharacters),names(e.upEquipment)].filter(Boolean).join(' / ');
   const side = relevantSide(e,now());
   const point = side && endpoint(e,side);
+  const launchDay = building && !e.isStale && e.milestoneKind==='version_launch' && pendingStart(timeState(e,now())) && point?.day;
   const absolute = point?.trusted && Number.isFinite(point.exact) ? '<span class="entry-date">' + esc(formatStamp(e[side+'Time'])) + (side === 'end' ? ' 截止':' 开始') + '</span>' : '';
-  return '<li class="entry"'+publishedEnd(e)+'><div class="entry-main"><div class="meta">' + esc([g?.name,typeName(e),e.isStale ? '数据可能过期':''].filter(Boolean).join(' / ')) + '</div>' +
+  return '<li class="entry"'+publishedEnd(e)+(launchDay?' data-version-launch-day="'+esc(launchDay)+'"':'')+'><div class="entry-main"><div class="meta">' + esc([g?.name,typeName(e),e.isStale ? '数据可能过期':''].filter(Boolean).join(' / ')) + '</div>' +
     itemButton(e) + (up ? '<p class="up-list">UP · ' + esc(up) + '</p>' : '') + '</div><div class="entry-time">' + absolute + eventTiming(e) + '</div></li>';
 }
 function moreLabel(expanded,total) {
@@ -367,7 +390,7 @@ function scheduleArea() {
   const list = lists[ui.schedule];
   const side = ui.schedule === 'starting' ? 'start' : ui.schedule === 'ending' ? 'end' : null;
   const dateOnly = side ? lists.approximate.filter(e => !e.isStale &&
-    (side==='start' ? timeState(e,now())==='upcoming' : ['active','deadline'].includes(timeState(e,now()))) &&
+    (side==='start' ? pendingStart(timeState(e,now())) : ['active','deadline'].includes(timeState(e,now()))) &&
     relevantSide(e,now())===side && endpoint(e,side).trusted && endpoint(e,side).day) : [];
   const note = {ending:'按结束时刻排列，时间为北京时间。',starting:'按开始时刻排列，时间为北京时间。',approximate:'保留官方公布的时间精度，推算时间单独标注。',unknown:'事项的时间或实际状态仍需官方确认。'}[ui.schedule];
   return '<section class="band" id="schedule"><div class="wrap">' + sectionHead('跨游戏日程',filter) +
@@ -422,7 +445,7 @@ function detailsPage() {
   const g = { ...gameById.get(selected), ...detail.game }, events = items(detail.events);
   const ongoing = listedEvents(events,now());
   const scheduleGroups = schedule(ongoing,now());
-  const future = [...scheduleGroups.starting, ...scheduleGroups.approximate.filter(e => timeState(e,now())==='upcoming')];
+  const future = [...scheduleGroups.starting, ...scheduleGroups.approximate.filter(e => pendingStart(timeState(e,now())))];
   const feature = !statusLabel(g).includes('过期') && pickFeature(ongoing,[g],now());
   const live = canOperate(g);
   const byType = types => ongoing.filter(e => types.includes(e.eventType));
@@ -496,16 +519,18 @@ function reconcilePublishedEnds(t,mountReplacement=true) {
   const today=beijingDay(t), expired=[],groups=new Set(),plainLists=new Set(),changedIds=new Set();
   nextPublishedEnd=Infinity;
   function inspect(root,tailGroup=null) {
-    for (const node of root.querySelectorAll('[data-published-end]')) {
-      const value=node.dataset.publishedEnd, stamp=Number(value);
+    for (const node of root.querySelectorAll('[data-published-end],[data-version-launch-day]')) {
+      const launchDay=node.dataset.versionLaunchDay;
+      const value=launchDay || node.dataset.publishedEnd, stamp=Number(value);
       if (Number.isFinite(stamp) && stamp>t) { nextPublishedEnd=Math.min(nextPublishedEnd,stamp); continue; }
       if (!Number.isFinite(stamp) && value>=today) {
         if (value===today) {
           const time=node.querySelector('.timing');
           const record=eventById.get(node.dataset.eventId || node.querySelector('[data-event]')?.dataset.event);
           if (time && time.dataset.ssrBoundary!=='start' && (!record || timeState(record,t)!=='upcoming')) {
-            if (time.textContent!=='今天截止，具体时刻尚未核实') publishedEndsChanged=true;
-            time.textContent='今天截止，具体时刻尚未核实';
+            const label=launchDay ? STATES.scheduled_today : '今天截止，具体时刻尚未核实';
+            if (time.textContent!==label) publishedEndsChanged=true;
+            time.textContent=label;
           }
         }
         continue;
@@ -534,11 +559,11 @@ function reconcilePublishedEnds(t,mountReplacement=true) {
   const publishedAt=epoch(data.overview.generatedAt);
   for (const slot of main.querySelectorAll('.hero[data-event-id],.highlight-card[data-event-id],#detail-feature[data-event-id]')) {
     const e=eventById.get(slot.dataset.eventId);
-    if (!e || expired.includes(slot) || !Number.isFinite(publishedAt) || timeState(e,publishedAt)!=='upcoming') continue;
+    if (!e || expired.includes(slot) || !Number.isFinite(publishedAt) || !pendingStart(timeState(e,publishedAt))) continue;
     const start=endpoint(e,'start');
     const timing=slot.querySelector('.feature-time,.tile-timing,.category-copy > p');
     if (start.trusted && start.day===today) {
-      if (timing) timing.textContent='今天，具体时刻尚未核实';
+      if (timing) timing.textContent=timeState(e,t)==='scheduled_today' ? STATES.scheduled_today : '今天，具体时刻尚未核实';
     } else if (start.trusted && (start.exact<=t || (start.day && start.day<today))) {
       if (timeState(e,t)==='active') {
         if (timing) timing.innerHTML=eventTiming(e);
@@ -653,6 +678,7 @@ function mountHighlights() {
 function mountPage() {
   activateTimers(main);
   mountSectionHeadings();
+  for (const image of main.querySelectorAll('.poster-hero .hero-img:not([data-landscape])')) syncHeroSize(image);
   mountHighlights();
   releaseGallery = mountGallery($('games'));
   // Older artwork records may omit image dimensions.
@@ -818,7 +844,9 @@ function openEvent(id,refresh=false) {
     '<dl class="facts">' + facts.map(([k,v]) => '<div><dt>' + k + '</dt><dd>' + esc(v) + '</dd></div>').join('') + '</dl>' +
     (e.isStale ? '<p class="warning">此记录可能已过期。</p>' : '') +
     (evidence ? '<details class="evidence"><summary>查看原文依据</summary><blockquote>' + esc(e.sourceText) + '</blockquote></details>' : '') +
-    external(e.sourceUrl,'查看官方原文') + (e.endConditionSourceUrl && e.endConditionSourceUrl!==e.sourceUrl ? '<p>'+external(e.endConditionSourceUrl,'查看版本时限依据')+'</p>' : ''),refresh);
+    external(e.sourceUrl,'查看官方原文') +
+    (e.actualOpenSourceUrl && e.actualOpenSourceUrl!==e.sourceUrl ? '<p>'+external(e.actualOpenSourceUrl,'查看官方开服确认')+'</p>' : '') +
+    (e.endConditionSourceUrl && e.endConditionSourceUrl!==e.sourceUrl ? '<p>'+external(e.endConditionSourceUrl,'查看版本时限依据')+'</p>' : ''),refresh);
 }
 function updateSchedule() {
   if (needFullLists()) return;
@@ -925,6 +953,7 @@ panel.addEventListener('close',() => { ui.dialog = null; });
 document.addEventListener('load',e => {
   const image = e.target;
   if (image instanceof HTMLImageElement && image.matches('.poster-hero .hero-img') && image.naturalHeight) {
+    syncHeroSize(image);
     const stage = image.closest('.poster-hero');
     const ratio = image.naturalWidth / image.naturalHeight;
     stage.classList.toggle('wide-poster',ratio>=1.7);

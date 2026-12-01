@@ -43,16 +43,16 @@ async function samplePoster(stage,themes,width) {
       fill:getComputedStyle(el).getPropertyValue('--art-bg').trim(),points,
       fit:getComputedStyle(image).objectFit, width:box.width, height:box.height,
       cardWidth:panel.width, bottomGap:panel.bottom-box.bottom,
-      expectedHeight:Math.min(panel.width*ratio,innerWidth*.6,650)
+      expectedHeight:el.matches('.poster-hero') && ratio<1 ? panel.width*ratio : Math.min(panel.width*ratio,innerWidth*.6,650)
     };
   });
   assert.equal(sample.fit,'contain');
   assert.ok(Math.abs(sample.width-sample.cardWidth)<=1,'Artwork spans the card width.');
-  assert.ok(Math.abs(sample.height-sample.expectedHeight)<=1,'Artwork follows its aspect ratio and the detail page height limit.');
+  assert.ok(Math.abs(sample.height-sample.expectedHeight)<=1,'Only landscape hero artwork can exceed the height limit.');
   assert.ok(Math.abs(sample.bottomGap)<=1,'The card ends at the artwork.');
   const expected=themes.get(sample.src)?.background;
   assert.equal(sample.fill.toLowerCase(),expected?.toLowerCase(),'Image and palette must belong to the same asset: '+sample.src);
-  const image=PNG.sync.read(await stage.screenshot({animations:'disabled'}));
+  const image=PNG.sync.read(await stage.screenshot({animations:'disabled',style:'.global {visibility:hidden}'}));
   for(const [a,b] of sample.points){
     const x=Math.floor(a),y=Math.floor(b);
     if(x<0 || x>=image.width || y<0 || y>=image.height) continue;
@@ -64,10 +64,10 @@ module.exports=async function verifyArtworkFill(browser,base) {
   const maps=await Promise.all(['games','events'].map(async name=>JSON.parse(await fs.readFile(path.join(__dirname,'../public/assets',name+'.json'),'utf8'))));
   const live=validateManifests(maps);
   // Published HTML can legitimately contain no eligible image. Every exposed image is still checked.
-  const published=await browser.newPage({javaScriptEnabled:false,reducedMotion:'reduce',deviceScaleFactor:1,viewport:{width:1291,height:858}});
+  const published=await browser.newPage({javaScriptEnabled:false,reducedMotion:'reduce',deviceScaleFactor:1,viewport:{width:1920,height:1440}});
   try {
     await published.goto(base);
-    for (const h of await published.locator('main > .hero:has(.hero-img)').all()) await samplePoster(h,live,1291);
+    for (const h of await published.locator('main > .hero:has(.hero-img)').all()) await samplePoster(h,live,1920);
   } finally {await published.close();}
   // Keep a positive pixel regression at both screen sizes regardless of this hour's upstream data.
   const page=await browser.newPage({reducedMotion:'reduce',deviceScaleFactor:1});
@@ -75,7 +75,7 @@ module.exports=async function verifyArtworkFill(browser,base) {
     const fixture=await installHomeFixture(page);
     const themes=validateManifests([fixture.maps,fixture.editorial]);
     await page.goto(base);await page.locator('.hero[data-event-id="'+fixture.a.eventId+'"]').waitFor();
-    for(const viewport of [{width:1291,height:858},{width:390,height:844}]){
+    for(const viewport of [{width:1920,height:1440},{width:1291,height:858},{width:390,height:844}]){
       await page.setViewportSize(viewport);
       for(const card of await page.locator('main > .hero, #highlights .highlight-card:has(img)').all()) await samplePoster(card,themes,viewport.width);
     }
@@ -83,5 +83,12 @@ module.exports=async function verifyArtworkFill(browser,base) {
       const src=await panel.locator('img').getAttribute('data-art-key');
       assert.equal(await panel.getAttribute('data-art-theme'),themes.get(src)?.background);
     }
+    await page.setViewportSize({width:1920,height:1440});
+    await page.route('**/assets/test-preferred.webp',route=>route.abort());
+    await page.route('**/assets/test-narrow.webp',route=>route.fulfill({contentType:'image/webp',path:path.join(__dirname,'fixtures/editorial-portrait.webp')}));
+    await page.reload();
+    const primary=page.locator('main > .hero').first();
+    await primary.locator('.hero-img[data-art-key="'+fixture.address('narrow')+'"]').waitFor();
+    await samplePoster(primary,themes,1920);
   } finally {await page.close();}
 };

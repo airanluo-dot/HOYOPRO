@@ -139,6 +139,13 @@ module.exports = async function firstPaint(browser, base) {
     await assertStaticAppearance(page,'dark');
     await page.emulateMedia({colorScheme:'light'});
     await assertStaticAppearance(page,'light');
+    // A cached poster in an older document can finish loading before app.js starts.
+    const [cachedPoster] = await page.locator('.poster-hero .hero-img').elementHandles();
+    if (cachedPoster) await cachedPoster.evaluate(async img=>{
+      img.loading='eager';
+      await img.decode();
+      for (const attribute of ['width','height','data-landscape']) img.removeAttribute(attribute);
+    });
     // Observe the actual frames while enhancement, a failed refresh, and recovery run.
     await page.evaluate(() => {
       window.firstPaintRegressions = [];
@@ -153,6 +160,10 @@ module.exports = async function firstPaint(browser, base) {
     });
     releaseScripts.resolve();
     await page.waitForLoadState('domcontentloaded');
+    if (cachedPoster) await page.waitForFunction(img=>{
+      const width=Number(img.getAttribute('width')), height=Number(img.getAttribute('height'));
+      return !img.isConnected || (width>0 && height>0 && img.hasAttribute('data-landscape')===(width>height));
+    },cachedPoster);
     const refresh = page.locator('[data-refresh]').first();
     // An accepted click that actually issued an offline request exercises the error path even if
     // the initial load worked entirely from embedded data.

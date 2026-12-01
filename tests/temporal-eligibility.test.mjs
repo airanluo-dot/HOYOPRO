@@ -88,6 +88,33 @@ test('estimated maintenance never proves reopening; an official reopening supers
   assert.deepEqual(listedEvents([e],at),[]);
   assert.equal(timeState({...e,...end(3600),actualOpenConfirmed:true},at),'ended');
 });
+test('a version scheduled by date stays eligible on its Beijing launch day until opening is confirmed',()=>{
+  const game={id:'zzz'}, eve=Date.parse('2026-12-01T23:59:59+08:00'), midnight=eve+1000;
+  const release={...base,gameId:game.id,eventType:'version',milestoneKind:'version_launch',version:'3.4',
+    priority:0,startDate:'2026-12-02',startTimePrecision:'day',startTimeConfidence:'official'};
+  assert.equal(timeState(release,eve),'upcoming');
+  for (const t of [eve,midnight,midnight+DAY-1]) {
+    assert.equal(pickFeature([release],[game],t),release);
+    assert.deepEqual(rankHighlights([release],[game],t),[release]);
+    assert.deepEqual(schedule([release],t).approximate,[release]);
+    assert.deepEqual(schedule([release],t).starting,[]);
+  }
+  assert.equal(stateLabel(release,midnight),'今日上线，具体时间待官方确认');
+  const active={...release,eventId:'other',eventType:'version',milestoneKind:null,
+    startTimePrecision:'minute',startTime:new Date(eve).toISOString(),
+    endTimePrecision:'minute',endTimeConfidence:'official',endTime:new Date(midnight+DAY).toISOString()};
+  assert.equal(pickFeature([release,active],[game],midnight),active);
+  for(const extra of [{isStale:true},{status:'postponed'},{conflict:true},{startTimeConfidence:'estimated'}])
+    assert.equal(pickFeature([{...release,...extra}],[game],midnight),null);
+  assert.equal(pickFeature([release],[game],midnight+DAY),null);
+  assert.equal(stateLabel(release,midnight+DAY),'待官方确认');
+  const precise={...release,startTime:new Date(midnight+3600000).toISOString(),startTimePrecision:'minute'};
+  assert.equal(timeState(precise,midnight),'upcoming');
+  assert.equal(timeState(precise,midnight+3600000),'awaiting_confirmation');
+  const confirmed={...release,actualOpenConfirmed:true};
+  assert.equal(stateLabel(confirmed,midnight),'已上线');
+  assert.equal(pickFeature([confirmed],[game],midnight),null);
+});
 test('recent highlights retain multiple distinct events per game, ranked by priority then relevant deadline',()=>{
   const ongoing={...base,...start(-86400*20),...end(86400*2)};
   const other={...ongoing,eventId:'other',...end(86400)};

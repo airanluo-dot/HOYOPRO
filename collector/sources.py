@@ -315,8 +315,13 @@ EXCLUDE = re.compile(r"米游币|周边|实物奖励|线下打卡|话题活动|�
 INCLUDE = re.compile(r"活动|免费|领取|奖励|福利|版本|更新|补给|祈愿|跃迁|调频|召唤|女神之影|扩充|轮替|社区签到|签到|维护|开服|招募|公测|预下载|预载|前瞻|兑换码|资格|测试|预约|上线|开放|开启|复刻|返场|轮换|重置|延期|取消|预告|限时|战斗通行证|作战凭证|网页|发行|结束|实机|首曝|亮相|首支|公示|末日幻影|式舆防卫战|混沌回忆|危局强袭战|深境螺旋|幻想真境剧诗|虚构叙事|gameplay|reveal|release|launch|beta|demo", re.I)
 
 
-def relevant(title):
-    return bool(INCLUDE.search(title)) and not EXCLUDE.search(title)
+def relevant(title, body="", game_name=None, published=None):
+    if EXCLUDE.search(title):
+        return False
+    if INCLUDE.search(title):
+        return True
+    from .version_launch import version_launch_statements
+    return bool(body and version_launch_statements(title, body, game_name, published))
 
 
 def notices(game, src):
@@ -334,9 +339,9 @@ def notices(game, src):
     for item in rows(response) + rows(response, "pic_list"):
         key = str(item.get("ann_id") or "")
         title = parse_html(item.get("title") or item.get("subtitle")).text
-        if not key or not relevant(title):
-            continue
         body = parse_html(item.get("content"))
+        if not key or not relevant(title, body.text, game.get("name")):
+            continue
         if not body.text and not body.images:
             continue
         info = categories.get(key, {})
@@ -360,10 +365,11 @@ def cms(game, src):
     output = []
     for item in rows(feed):
         title = parse_html(item.get("sTitle")).text
-        if not relevant(title):
+        body = parse_html(item.get("sContent") or item.get("sIntro"))
+        publication = (item.get("dtStartTime") or "") + "+08:00"
+        if not relevant(title, body.text, game.get("name"), publication):
             continue
         key = str(item["iInfoId"])
-        body = parse_html(item.get("sContent") or item.get("sIntro"))
         ext = json.loads(item.get("sExt") or "{}")
         images = [media.get("url") for group in ext.values() if isinstance(group, list)
                   for media in group if isinstance(media, dict) and
@@ -412,10 +418,12 @@ def miyoushe(game, src):
                     continue
                 post = item["post"]
                 key, title = str(post["post_id"]), post["subject"]
-                if not relevant(title):
-                    continue
                 inserts = json.loads(post.get("structured_content") or "[]")
                 body = "".join(op["insert"] for op in inserts if isinstance(op.get("insert"), str)).strip()
+                body = body or post.get("content", "")
+                published = from_unix(post.get("created_at"))
+                if not relevant(title, body, game.get("name"), published):
+                    continue
                 links = [op["attributes"]["link"] for op in inserts if isinstance(op.get("attributes"), dict)
                          and isinstance(op["attributes"].get("link"), str)]
                 for op in inserts:
@@ -425,8 +433,8 @@ def miyoushe(game, src):
                         if isinstance(embed, dict) and isinstance(embed.get("link"), str):
                             links.append(embed["link"])
                 canonical = "https://www.miyoushe.com/%s/article/%s" % (src["slug"], key)
-                output.append(doc(game, src, key, title, body or post.get("content", ""), canonical,
-                                  from_unix(post["created_at"]), [post.get("cover")] + (post.get("images") or []),
+                output.append(doc(game, src, key, title, body, canonical,
+                                  published, [post.get("cover")] + (post.get("images") or []),
                                   **art_evidence([post.get("cover")],rich_image_sections(inserts)),
                                   categories=categories.get(key, []), uid=uid, officialLinks=links[:12],
                                   revisedAt=from_unix(post.get("updated_at"))))

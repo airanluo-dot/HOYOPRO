@@ -106,6 +106,50 @@ class Dates(unittest.TestCase):
         self.assertEqual(e["eventType"],"development")
 
 
+class VersionLaunchMerge(unittest.TestCase):
+    def claim(self, source_id, day=None, **fields):
+        event, = parse(raw(id=source_id, url="https://www.mihoyo.com/" + source_id))
+        event.update(eventType="version", milestoneKind="version_launch", version="8.1",
+                     startDate=day, startTime=None, endDate=None, endTime=None,
+                     startTimePrecision="day" if day else "unknown",
+                     startTimeConfidence="official" if day else "unknown", **fields)
+        return event
+
+    def test_identity_evidence_and_actual_opening(self):
+        first = self.claim("one", "2026-12-02")
+        extra = self.claim("two", "2026-12-02", title="不同标题")
+        primary, = merge_events([first, extra])
+        self.assertEqual(len(primary["additionalSources"]), 1)
+        self.assertEqual(status(primary, instant("2026-12-01T15:59:59Z")), "upcoming")
+        self.assertEqual(status(primary, instant("2026-12-01T16:00:00Z")), "scheduled_today")
+        self.assertEqual(status(primary, instant("2026-12-02T16:00:00Z")), "awaiting_confirmation")
+        proof = self.claim("open", actualOpenConfirmed=True, publishedAt="2026-12-02T09:00:00+08:00")
+        opened, = merge_events([extra, proof])
+        self.assertEqual((opened["eventId"], opened["startTime"], opened["actualOpenSourceUrl"]),
+                         (primary["eventId"], None, proof["sourceUrl"]))
+        self.assertEqual(status(opened, instant(proof["publishedAt"])), "ended")
+        early, = merge_events([extra, dict(proof, publishedAt=NOW)])
+        self.assertEqual(status(early, instant(NOW)), "conflict")
+        other_server = dict(extra, server="global")
+        other_version = dict(extra, version="8.10")
+        self.assertEqual(len(merge_events([first, extra, other_server, other_version])), 3)
+
+    def test_conflicts_and_explicit_rescheduling(self):
+        first = self.claim("one", "2026-12-02")
+        later = self.claim("two", "2026-12-03", publishedAt="2026-11-29T12:00:00+08:00")
+        disputed, = merge_events([first, later])
+        self.assertEqual(status(disputed, instant(NOW)), "conflict")
+        revised, = merge_events([first, dict(later, launchRescheduled=True)])
+        self.assertEqual(revised["startDate"], "2026-12-03")
+        self.assertEqual(revised["revisionHistory"][0]["previousStartDate"], "2026-12-02")
+        delayed = self.claim("delay", publishedAt=later["publishedAt"], launchRescheduled=True)
+        pending, = merge_events([delayed, first])
+        self.assertIsNone(pending["startDate"])
+        self.assertEqual(status(pending, instant(NOW)), "postponed")
+        ambiguous, = merge_events([first, delayed, later])
+        self.assertEqual(status(ambiguous, instant(NOW)), "conflict")
+
+
 class Storage(unittest.TestCase):
     def setUp(self):
         self.state = {"format":1,"records":{},"sources":{}}

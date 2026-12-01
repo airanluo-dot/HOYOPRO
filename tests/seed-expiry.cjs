@@ -30,7 +30,18 @@ function attachScenario({baseTime,day,home}) {
     const first=event('offline-story-one','限时重点一',exact);
     const next=event('offline-story-two','限时重点二',later);
     cover(primary,first,exact);cover(secondary,next,later);
-    seed.overview.featured=[first,next];
+    const launchDay=new Date(Date.parse(day)+wholeDay).toISOString().slice(0,10);
+    const release={eventId:'offline-version',gameId:'zzz',eventType:'version',milestoneKind:'version_launch',
+      priority:0,status:'upcoming',startDate:launchDay,startTimePrecision:'day',startTimeConfidence:'official',
+      title:'3.4版本「长日终尽」上线',requiresConfirmation:true};
+    const card=document.createElement('article');
+    card.className='highlight-card';card.dataset.eventId=release.eventId;
+    card.innerHTML='<p class="tile-timing"><span class="timing">'+launchDay+' 上线</span></p>';
+    document.querySelector('#highlights').append(card);
+    const agenda=document.createElement('ul');
+    agenda.innerHTML='<li data-version-launch-day="'+launchDay+'"><span class="timing">'+launchDay+' 上线</span></li>';
+    document.querySelector('#schedule').append(agenda);
+    seed.overview.featured=[first,next,release];
     el.textContent=JSON.stringify(seed);
     return;
   }
@@ -100,6 +111,13 @@ async function exercise(browser,base,home) {
       await page.clock.setFixedTime(new Date(t+61000));
       await page.waitForFunction(sel=>!document.querySelector(sel)?.dataset.eventId,current);
       assert.equal(await page.locator('#hero-title').isVisible(),true);
+      const release=page.locator('[data-event-id="offline-version"]');
+      assert.equal(await release.locator('.tile-timing').innerText(),'今日上线，具体时间待官方确认');
+      const launchRow=page.locator('#schedule [data-version-launch-day]');
+      assert.equal(await launchRow.innerText(),'今日上线，具体时间待官方确认');
+      await page.clock.setFixedTime(new Date(t+61000+86400000));
+      await release.waitFor({state:'detached'});
+      assert.equal(await launchRow.count(),0);
     } else {
       const group=page.locator('#activities [data-page-list="activities"]');
       const summary=()=>group.evaluate(el=>({

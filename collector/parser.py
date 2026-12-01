@@ -6,7 +6,7 @@ from datetime import date, datetime, timedelta, timezone
 from urllib.parse import urlsplit
 
 TZ = timezone(timedelta(hours=8))
-PARSER_VERSION = "1.5.1"
+PARSER_VERSION = "1.6.0"
 PRIORITY = {"launch": 0, "test": 0, "version": 0, "banner": 1, "livestream": 1,
             "reward": 1, "code": 1, "activity": 2, "maintenance": 2, "preload": 2,
             "cycle": 2, "claim": 2, "shop": 2, "web": 2, "development": 3}
@@ -366,6 +366,17 @@ def status(event, now):
     today = now.astimezone(TZ).date().isoformat()
     start, end = instant(event.get("startTime")), instant(event.get("endTime"))
     sd, ed = event.get("startDate"), event.get("endDate")
+    if event.get("milestoneKind") == "version_launch":
+        if event.get("actualOpenConfirmed"):
+            return "ended"
+        if (start and start > now) or (sd and sd > today):
+            return "upcoming"
+        if sd == today:
+            return "scheduled_today"
+        if start or sd:
+            return "awaiting_confirmation"
+        if event.get("launchRescheduled"):
+            return "postponed"
     if event["eventType"] == "maintenance" and event.get("actualOpenConfirmed"):
         return "ended"
     if event.get("endedByRule") or (end and end <= now) or (ed and ed < today):
@@ -532,7 +543,17 @@ def classify(title):
     return next((kind for kind, pattern in TYPES if re.search(pattern, title, re.I)), None)
 
 
-def _parse_document(raw, now, extra_hosts=()):
+def _event_record(common, identity, kind, metadata, version, body):
+    return dict(common, eventId=identity, priority=PRIORITY.get(kind, 3), version=metadata.get("version") or version,
+             versionName=metadata.get("versionName"), server=metadata.get("server", "CN"), timezone=metadata.get("timezone", "Asia/Shanghai"),
+             startTime=None, endTime=None, startDate=None, endDate=None, startTimeConfidence="unknown", endTimeConfidence="unknown",
+             startTimePrecision="unknown", endTimePrecision="unknown", originalTimeText=None, timeRange=None, estimationBasis=None,
+             isEstimated=False, isStale=False, status="unknown", sourceText=short(body, 350) or common["title"], additionalSources=[],
+             relatedEvents=[], parserVersion=PARSER_VERSION, upCharacters=[], upEquipment=[], code=None,
+             reviewRequired=False, cancelled=bool(re.search(r"取消(?:公告|通知)|(?:活动|测试)(?:现已|正式)取消", common["title"])))
+
+
+def _parse_document(raw, now, extra_hosts, keep_release_notice):
     title, body = short(raw.get("title"), 350), text(raw.get("text"))[:150000]
     game_id, source_id = raw["gameId"], raw["sourceId"]
     url = safe_url(raw.get("url"), extra_hosts)
@@ -557,7 +578,7 @@ def _parse_document(raw, now, extra_hosts=()):
     if not kind and not only_notice and metadata.get("kind") not in ("homepage", "resource"):
         if "活动时间" in body[:800] and not re.search("攻略|社区|小程序|周边|招募作者", title):
             kind = "activity"
-    if not kind and (metadata.get("kind") in ("homepage", "resource") or not (only_notice or metadata.get("isProgressNotice") or
+    if not kind and not keep_release_notice and (metadata.get("kind") in ("homepage", "resource") or not (only_notice or metadata.get("isProgressNotice") or
                         re.search(r"版本新增|更新修复|已知问题|版本游戏优化|资格发放|规则调整", title))):
         return None, []
     identity = stable(game_id, source_id, raw["id"])
@@ -576,13 +597,7 @@ def _parse_document(raw, now, extra_hosts=()):
     if (not kind and not cycle_candidate) or (kind == "banner" and re.search(r"祈愿预告.{0,8}第.{1,3}期|版本.{0,3}第.{1,3}期.{0,3}祈愿预告|全新内容一览", title)):
         return notice, []
     version_match = VERSION.search(title)
-    e = dict(common, eventId=identity, priority=PRIORITY.get(kind, 3), version=metadata.get("version") or (version_match[1] if version_match else None),
-             versionName=metadata.get("versionName"), server=metadata.get("server", "CN"), timezone=metadata.get("timezone", "Asia/Shanghai"),
-             startTime=None, endTime=None, startDate=None, endDate=None, startTimeConfidence="unknown", endTimeConfidence="unknown",
-             startTimePrecision="unknown", endTimePrecision="unknown", originalTimeText=None, timeRange=None, estimationBasis=None,
-             isEstimated=False, isStale=False, status="unknown", sourceText=short(body, 350) or title, additionalSources=[],
-             relatedEvents=[], parserVersion=PARSER_VERSION, upCharacters=[], upEquipment=[], code=None,
-             reviewRequired=False, cancelled=bool(re.search(r"取消(?:公告|通知)|(?:活动|测试)(?:现已|正式)取消", title)))
+    e = _event_record(common, identity, kind, metadata, version_match[1] if version_match else None, body)
     extra = []
     if e["timezone"]=="Asia/Shanghai" and metadata.get("kind") != "resource" and kind in ("activity", "banner", "reward", "code", "web", "claim", "shop", "test", "preload", "cycle", "livestream"):
         primary_text = metadata.get("timeScopeText", body)
@@ -701,8 +716,21 @@ def _parse_document(raw, now, extra_hosts=()):
     return notice, [e, *children]
 
 
-def parse_document(raw, now, extra_hosts=()):
-    notice, events = _parse_document(raw, now, extra_hosts)
+def parse_document(raw, now, extra_hosts=(), *, game_name=None):
+    from .version_launch import version_launch_statements
+
+    metadata = raw.get("metadata") or {}
+    releases = []
+    if (raw.get("sourceTier") in ("P0", "P1", "P2") and metadata.get("kind") not in ("resource", "homepage")
+            and not metadata.get("derivedSection") and metadata.get("timezone", "Asia/Shanghai") == "Asia/Shanghai"):
+        releases = version_launch_statements(text(raw.get("title")), text(raw.get("text")), game_name, raw.get("publishedAt"))
+    notice, events = _parse_document(raw, now, extra_hosts, bool(releases))
+    for release in releases if notice else ():
+        common = {k: v for k, v in notice.items() if k != "id"}
+        key = stable(notice["id"], "version_launch", release["sourceText"])
+        milestone = _event_record(common, key, "version", metadata, release["version"], "")
+        milestone.update(release, eventType="version", description=release["sourceText"], assets=[], cancelled=False)
+        events.append(milestone)
     # Template-specific children and later corroboration can complete a formerly missing boundary.
     for event in events:
         for side in ("start", "end"):
