@@ -59,6 +59,30 @@ async function visualBaseline(page,size,section,record) {
   assert.ok(diffs.reduce((a,b)=>a+b,0)/diffs.length<9 && diffs.filter(d=>d>45).length/diffs.length<.055,
     'Visual baseline changed for '+fileName+'. Inspect the supplied screenshot before accepting.');
 }
+async function checkHighlightLayout(page, expected, desktop) {
+  const {ids, boxes, gap}=await page.locator('#highlights .highlight-card').evaluateAll(async (cards,desktop)=>{
+    // A taller second card distinguishes independent columns from a shared grid row.
+    const title=cards[1].querySelector('.highlight-title'), original=title.textContent;
+    if (desktop) title.textContent=original.repeat(40);
+    await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+    const boxes=cards.map(card=>card.getBoundingClientRect().toJSON());
+    if (desktop) title.textContent=original;
+    return {ids:cards.map(card=>card.dataset.eventId),boxes,gap:parseFloat(getComputedStyle(cards[0].parentElement).rowGap)};
+  },desktop);
+  assert.deepEqual(ids,expected);
+  const [first,second,third]=boxes;
+  if (desktop) {
+    assert.ok(second.height>first.height+gap,'The fixture needs a taller right column.');
+    assert.ok(second.left>first.right && Math.abs(second.top-first.top)<=1);
+    assert.ok(Math.abs(third.left-first.left)<=1 && Math.abs(third.top-first.bottom-gap)<=1,
+      'The third ranked card must sit immediately below the first.');
+  } else {
+    for (const [i,card] of boxes.entries()) {
+      assert.ok(Math.abs(card.left-first.left)<=1 && Math.abs(card.width-first.width)<=1);
+      if (i) assert.ok(Math.abs(card.top-boxes[i-1].bottom-gap)<=1,'Mobile highlights must stack in ranked order.');
+    }
+  }
+}
 async function visual(page, base, reference) {
   const fixture=await installHomeFixture(page);
   await page.goto(base);
@@ -70,25 +94,38 @@ async function visual(page, base, reference) {
     const expectedImage=fixture.address(i===0 ? 'preferred':'secondary');
     assert.equal(await hero.locator('.hero-img').getAttribute('data-art-key'),expectedImage);
   }
-  assert.deepEqual(await page.locator('#highlights .highlight-card').evaluateAll(cards=>cards.map(c=>c.dataset.eventId)),fixture.expected);
   for(const e of [fixture.foreign,fixture.raw]) assert.equal(await page.locator('#highlights [data-event-id="'+e.eventId+'"] img').count(),0);
   assert.equal(await page.locator('#games [data-gallery-game="'+fixture.games.at(-1).id+'"]:not([data-gallery-clone]) img').count(),0);
   assert.deepEqual(await page.locator('main > section').evaluateAll(es=>es.map(e=>e.id||'hero')),['hero','hero','highlights','games','schedule']);
   for (const size of [viewport[0],viewport[2]]) {
     await page.setViewportSize(size);
     await layout(page);
-    const cardSizes=[];
+    await checkHighlightLayout(page,fixture.expected,size.width===viewport[0].width);
     for (const [game,fit] of [['ggz','contain'],['tears','cover']]) {
       const slide=page.locator('#games [data-gallery-game="'+game+'"]:not([data-gallery-clone])');
       const image=await slide.locator('img').evaluate(async img=>{
         img.loading='eager';
-        await img.decode();
+        if (!img.complete) await new Promise((resolve,reject)=>{
+          img.addEventListener('load',resolve,{once:true});
+          img.addEventListener('error',reject,{once:true});
+        });
         return {landscape:img.naturalWidth>img.naturalHeight,fit:getComputedStyle(img).objectFit};
       });
       assert.deepEqual(image,{landscape:fit==='cover',fit},game+' artwork at '+size.width+'px');
-      cardSizes.push(await slide.evaluate(el=>[el.offsetWidth,el.offsetHeight]));
     }
-    assert.deepEqual(cardSizes[0],cardSizes[1],'Artwork orientation must preserve the gallery card size.');
+    const cards=await page.locator('#games .gallery-item').evaluateAll(slides=>slides.map(slide=>({
+      width:slide.offsetWidth,height:slide.offsetHeight,
+      imageHeight:slide.querySelector('.gallery-picture')?.offsetHeight,
+      captionHeight:slide.querySelector('.gallery-caption').offsetHeight
+    })));
+    for (const card of cards) {
+      assert.equal(card.width,cards[0].width,'Gallery originals and edge copies must share a width.');
+      assert.equal(card.height,cards[0].height,'Gallery artwork and name-only slides must share a height.');
+      if (card.imageHeight!==undefined) {
+        assert.ok(Math.abs(card.imageHeight-card.width*9/16)<=1,'The gallery artwork area must be 16:9.');
+        assert.ok(Math.abs(card.imageHeight+card.captionHeight-card.height)<=1,'The title must have its own row below the artwork.');
+      }
+    }
     for (const section of ['home','highlights','games']) await visualBaseline(page,size,section,reference);
   }
   // Trigger genuine resource failures. Only the fallback associated with the same event may appear.

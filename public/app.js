@@ -18,6 +18,7 @@ let nextPublishedEnd = Infinity;
 let publishedEndsChanged = false;
 let listFrame = 0;
 let releaseGallery = () => {};
+let highlightObserver;
 let sectionObserver = null;
 const enteredSections = new Set();
 const reducedMotion = matchMedia('(prefers-reduced-motion:reduce)');
@@ -629,9 +630,30 @@ function activateTimers(root) {
     delete mark.dataset.ssrDeadline; delete mark.dataset.ssrBoundary;
   }
 }
+function mountHighlights() {
+  highlightObserver?.disconnect();
+  const grid = $('highlights')?.querySelector('.tile-grid');
+  if (!grid) return;
+  function packColumns() {
+    if (!matchMedia('(min-width:735px)').matches) return;
+    const cards = [...grid.children];
+    const heights = cards.map(card => card.getBoundingClientRect().height);
+    // Keep ranked DOM and tab order. Lift the next card in the shorter column by the accumulated height difference.
+    let difference = 0;
+    for (let i=0; i<cards.length; i+=2) {
+      cards[i].style.setProperty('--highlight-offset',Math.min(0,difference)+'px');
+      cards[i+1]?.style.setProperty('--highlight-offset',Math.min(0,-difference)+'px');
+      difference += heights[i] - (heights[i+1] || 0);
+    }
+  }
+  packColumns();
+  highlightObserver = new ResizeObserver(packColumns);
+  for (const card of grid.children) highlightObserver.observe(card,{box:'border-box'});
+}
 function mountPage() {
   activateTimers(main);
   mountSectionHeadings();
+  mountHighlights();
   releaseGallery = mountGallery($('games'));
   // Older artwork records may omit image dimensions.
   for (const img of main.querySelectorAll('.gallery-img:not([data-fit])')) {

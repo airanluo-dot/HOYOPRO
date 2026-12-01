@@ -52,9 +52,8 @@ main:focus { outline: none; }
 .secondary-action { gap: 7px; font-size: .9375rem; }
 .tile-grid { display: grid; gap: var(--unit-gap); }
 @media (min-width:735px) {
-  #highlights .tile-grid { display: block; column-count: 2; }
-  #highlights .highlight-card { break-inside: avoid; }
-  #highlights .highlight-card + .highlight-card { margin-top: var(--unit-gap); }
+  #highlights .tile-grid { grid-template-columns: repeat(2,minmax(0,1fr)); align-items: start; }
+  #highlights .highlight-card { margin-top: var(--highlight-offset,0px); }
 }
 .caption, .muted, .dialog-note { color: var(--muted); line-height: 1.6; }
 .subline { font-size: .875rem; }
@@ -203,16 +202,19 @@ dialog::backdrop { background:rgba(14,17,24,.48); }
 .category-story:hover {color:var(--blue);}
 .category-media {position:relative;margin:0;}
 .hero-img, .tile-img, .category-img {display:block;width:100%;height:auto;max-height:min(60vw,650px);object-fit:contain;}
-.game-gallery {--gallery-w:930px;--gallery-h:523px;margin-block:var(--unit-gap);padding:68px 0 30px;overflow:hidden;}
+.game-gallery {--gallery-w:930px;--gallery-image-height:calc(var(--gallery-w) * 9 / 16);margin-block:var(--unit-gap);padding:68px 0 30px;overflow:hidden;}
 .game-gallery h2 {margin:0 0 25px;}
 [data-gallery-viewport] {overflow:hidden;touch-action:pan-y;position:relative;outline-offset:-3px;}
 [data-gallery-track] {display:flex;position:relative;align-items:stretch;width:100%;gap:12px;will-change:transform;}
-.gallery-item {position:relative;flex:0 0 var(--gallery-w);height:var(--gallery-h);background:var(--wash);min-width:0;display:grid;grid-template-rows:minmax(0,1fr) auto;}
+.gallery-item {position:relative;flex:0 0 var(--gallery-w);background:var(--wash);min-width:0;display:flex;}
+.gallery-game-link {width:100%;display:flex;flex-direction:column;}
+.name-only .gallery-game-link {align-items:center;justify-content:center;padding-block:calc(var(--gallery-image-height) / 2);}
 
-.gallery-picture {width:100%;height:100%;min-height:0;overflow:hidden;}
+.gallery-picture {width:100%;height:var(--gallery-image-height);flex:none;overflow:hidden;}
 .gallery-img {width:100%;height:100%;object-fit:contain;display:block;}
-.gallery-img[data-fit="cover"] {object-fit:cover;}
-.gallery-caption {padding:17px 28px 22px;}
+.gallery-img[data-fit="cover"] {height:auto;max-height:100%;object-fit:cover;}
+.gallery-caption {flex:auto;padding:17px 28px 22px;}
+.name-only .gallery-caption {flex:none;max-width:100%;}
 .gallery-title {font-size:clamp(20px,2.2vw,31px);font-weight:600;letter-spacing:-.02em;line-height:1.3;text-align:left;overflow-wrap:anywhere;}
 .gallery-title:hover {color:var(--blue);}
 .gallery-timing {color:var(--timing-ink,#424245);margin-top:4px;font-size:14px;font-variant-numeric:tabular-nums;}
@@ -228,9 +230,9 @@ dialog::backdrop { background:rgba(14,17,24,.48); }
 [data-gallery-play] svg {fill:currentColor;}
 [data-gallery-play] .pause-glyph,.game-gallery[data-playing=true] .play-glyph {display:none;}
 .game-gallery[data-playing=true] .pause-glyph {display:block;}
-@media(min-width:1441px) { .game-gallery { --gallery-w:1250px;--gallery-h:668px; } }
+@media(min-width:1441px) { .game-gallery { --gallery-w:1250px; } }
 @media(max-width:1068px) {
-  .game-gallery { --gallery-w:688px;--gallery-h:calc(var(--gallery-w) * 367 / 688); }
+  .game-gallery { --gallery-w:688px; }
   .category-header {padding:72px 0 40px;}
   .category-header h1 {font-size:64px;line-height:1.0625;}
   .category-feature {margin-top:40px;}
@@ -298,9 +300,6 @@ html.list-resizing,html.list-resizing body {overflow-anchor:none;scroll-behavior
 .highlight-title:hover {text-decoration:underline;text-underline-offset:3px;}
 .highlight-card h3 {font-size:clamp(1.4rem,2.5vw,2.4rem);line-height:1.27;}
 .tile-timing {margin-top:8px;}
-.game-gallery .gallery-item {display:block;}
-.gallery-game-link {height:100%;display:grid;grid-template-rows:minmax(0,1fr) auto;}
-.name-only .gallery-game-link {display:grid;place-items:center;grid-template-rows:1fr;}
 .gallery-game-link:hover .gallery-title {text-decoration:underline;text-underline-offset:4px;}
 @media(max-width:380px) { .game-gallery .gallery-controls {display:flex;flex-wrap:wrap;justify-content:center;gap:4px 12px;} }
 .archive-timing {margin-top:4px;font-size:.875rem;}
