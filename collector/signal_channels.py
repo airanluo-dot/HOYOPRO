@@ -42,7 +42,7 @@ def official_channels(event, body):
     """Detailed heading, single named notice or compressed multi-channel notice."""
     headers = list(HEADING.finditer(body))
     titled = HEADING.fullmatch(event["title"])
-    if not (headers or titled or (event["gameId"] == "zzz" and "限时频段" in event["title"])):
+    if not (headers or titled or "限时频段" in event["title"]):
         return []
     common = body[:headers[0].start()] if headers else body
     common = NOTE.split(common, maxsplit=1)[0]

@@ -1,4 +1,4 @@
-"""Read one publisher-labelled supply table belonging to a single Honkai Impact supply."""
+"""Read one publisher-labelled supply table belonging to a single named supply."""
 import hashlib
 import json
 import os
@@ -72,8 +72,8 @@ def table_readings(url):
         return []
 
 
-def supply_table_metadata(game_id, title, parts, positions):
-    if game_id != "honkai3" or "补给" not in title or not positions:
+def supply_table_metadata(title, parts, positions):
+    if "补给" not in title or not positions:
         return {}
     body = "".join(parts)
     sections = [m for m in SECTION.finditer(body) if "补给" in m[1]]

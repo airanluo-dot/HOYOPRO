@@ -17,7 +17,7 @@ PUBLISHED = "2026-11-23T10:00:00+08:00"
 def metadata(markup, readings=READINGS):
     body=parse_html(markup)
     with patch("collector.supply_table.table_readings", return_value=readings):
-        return supply_table_metadata("honkai3", TITLE, body.parts, body.image_positions)
+        return supply_table_metadata(TITLE, body.parts, body.image_positions)
 
 
 class SupplyTable(unittest.TestCase):

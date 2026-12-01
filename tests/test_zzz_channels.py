@@ -6,13 +6,24 @@ from collector.sources import relevant
 NOW = "2026-12-02T00:27:49+08:00"
 
 
-def parse(title, body, published="2026-11-20T19:40:00+08:00"):
-    raw = dict(gameId="zzz", id="test", sourceId="website", sourceTier="P2", url="https://zzz.mihoyo.com/test",
+def parse(title, body, published="2026-11-20T19:40:00+08:00", game="zzz", name="绝区零"):
+    raw = dict(gameId=game, id="test", sourceId="website", sourceTier="P2", url="https://zzz.mihoyo.com/test",
                title=title, text=body, publishedAt=published)
-    return parse_document(raw, NOW, game_name="绝区零")
+    return parse_document(raw, NOW, game_name=name)
 
 
 class SignalSearch(unittest.TestCase):
+    def test_channel_formats_follow_evidence_under_an_unregistered_game(self):
+        note = "8.6版本更新后，S级邦布[甲]将永久加入邦布频段。"
+        self.assertTrue(relevant("「新伙伴」上新说明", note, "样例游戏"))
+        _, (preview,) = parse("8.6版本福利速递", "1月1日后，《样例游戏》代理人「乙」将加入限时调频。",
+                              game="unregistered", name="样例游戏")
+        self.assertEqual((preview["gameId"], preview["availableCharacters"]), ("unregistered", ["乙"]))
+        self.assertIsNone(preview["startTime"])
+        _, (pool,) = parse("「无名星」音擎频段", "限定S级音擎[丙]的获取概率提升！",
+                           game="unregistered", name="样例游戏")
+        self.assertEqual((pool["title"], pool["upEquipment"]), ("「无名星」音擎频段", ["丙"]))
+
     def test_individual_windows_rosters_and_trial_footer(self):
         _, events = parse("8.1版本限时频段（下期）",
             "本期代理人与音擎调频活动时间为：8.1版本更新后 ~ 2027/1/12 14:59\n"

@@ -324,7 +324,7 @@ function eventTiming(e) {
 }
 function names(list) { return items(list).map(x => typeof x === 'string' ? x : [x.rarity ? x.rarity + '★' : '', x.name].filter(Boolean).join(' ')).filter(Boolean).join('、'); }
 function bannerOptions(e) {
-  const directed=e.gameId==='genshin' && e.title.includes('集录祈愿');
+  const directed=e.title.includes('集录祈愿');
   const groups=items(e.selectableEquipmentGroups);
   const equipmentLabel=directed ? '可选定轨装备' : e.selectableEquipmentCount ? '可选装备（任选'+e.selectableEquipmentCount+'件）' : '可选装备';
   return [['可获取角色',names(e.availableCharacters)],['可获取装备',names(e.availableEquipment)],['可获取邦布',names(e.availableBangboo)],

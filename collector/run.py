@@ -17,9 +17,9 @@ from urllib.parse import urlsplit
 
 from .polling import NORMAL_REFRESH_MINUTES, plan, retry_deadlines
 from .editorial import bind_event_art
-from .banner_windows import reconcile_banners
+from .banner_windows import SHORT_WISH, WARP_TITLE, WISH_TITLE, normalized, reconcile_banners, same_endpoint
 from .banner_evidence import reconcile_channel_reports, subjects
-from .cn_banner_details import reconcile_tears_banners
+from .cn_banner_details import reconcile_shadow_banners
 from .compound_notice import same_preload_confirmation
 from .activity_identity import ACTIVITY_TYPES, activity_title, same_activity_window
 from .version_launch import opening_evidence_available
@@ -153,25 +153,48 @@ def group_identity(e):
     return (e["gameId"], e["server"], e["eventType"], title)
 
 
-def linked(a, b):
+def linked(a, b, reprints=None):
     if a.get("publicLaunch") and b.get("publicLaunch") and a.get("startDate") and a["startDate"] == b.get("startDate"):
         return True
     if same_preload_confirmation(a, b):
         return True
     if a["adapterId"] == b["adapterId"]:
         return False
-    if a["eventType"] == "banner" and a["gameId"] in ("genshin","starrail"):
-        return False  # reconcile_banners checked distinct runs and their featured rosters.
     if a.get("version") and b.get("version") and a["version"] != b["version"]:
         return False
     if a["eventType"] == "banner":
+        # Named wishes and warps have already been reconciled using their featured rosters.
+        titles = (normalized(e["title"]) for e in (a, b))
+        if any(WISH_TITLE.match(t) or WARP_TITLE.fullmatch(t) or SHORT_WISH.fullmatch(t) for t in titles):
+            return False
         if a.get("phase") and b.get("phase") and a["phase"] != b["phase"]:
             return False
         if any(bool(a.get(k)) != bool(b.get(k)) for k in ("bannerSummary", "bannerPreview")):
             return False
         left, right = subjects(a), subjects(b)
-        if left and right and left.isdisjoint(right):
+        if left and right and left != right:
             return False
+        for side in ("start", "end"):
+            if all(e.get(side+"Time") or e.get(side+"Date") for e in (a,b)) and not same_endpoint(a,b,side):
+                return False
+        if a.get("startCondition") and b.get("startCondition") and a["startCondition"] != b["startCondition"]:
+            return False
+        # Two portals can reprint the complete bulletin while its dates are only in an image.
+        first = (a["gameId"], a["sourceId"])
+        second = (b["gameId"], b["sourceId"])
+        if reprints and reprints.get(first) and reprints[first] == reprints.get(second):
+            return True
+        # An identical verified window, or an explicitly identified phase, links
+        # two notices for the same named pool. Nearby publication dates do not.
+        common_start = same_endpoint(a,b,"start") or (a.get("startCondition") and a["startCondition"] == b.get("startCondition"))
+        if common_start and same_endpoint(a,b,"end"):
+            return True
+        if a.get("version") and a["version"] == b.get("version") and a.get("phase") and a["phase"] == b.get("phase"):
+            return True
+        return (bool(a.get("version") and a["version"] == b.get("version") and left and left == right)
+                and a.get("sourceText") == b.get("sourceText") and bool(a.get("sourceText"))
+                and (same_endpoint(a,b,"start") or same_endpoint(a,b,"end")
+                     or a.get("startAfterDate") and a["startAfterDate"] == b.get("startAfterDate")))
     if same_activity_window(a, b):
         return True
     boundary = lambda e: (e["startTime"], e["startDate"], e["endTime"], e["endDate"])
@@ -247,7 +270,13 @@ def merge_version_launch(reports):
     return merged
 
 
-def merge_events(items):
+def merge_events(items, raw_documents=()):
+    reprints = {}
+    for raw in raw_documents:
+        body = re.sub(r"\s+", "", normalized(raw.get("text") or ""))
+        published = instant(raw.get("publishedAt"))
+        if raw.get("sourceTier") in ("P0", "P1", "P2") and published and len(body) >= 80:
+            reprints[(raw["gameId"], raw["id"])] = (published.astimezone(TZ).date(), stable(body))
     groups = defaultdict(list)
     launches = defaultdict(list)
     def source_order(event):
@@ -260,7 +289,7 @@ def merge_events(items):
             launches[(e["gameId"], e["server"], release_number(e["version"]))].append(e)
             continue
         candidates = groups[group_identity(e)]
-        match = next((prior for prior in candidates if linked(prior, e)), None)
+        match = next((prior for prior in candidates if linked(prior, e, reprints)), None)
         if not match:
             candidates.append(e)
             continue
@@ -423,7 +452,7 @@ def materialize(registry, state, now):
                 lifecycle_updates.append((meta.get("lifecycleEffectiveAt") or raw.get("publishedAt") or verified, meta, raw["url"], stale))
         notices.sort(key=lambda n: (n.get("publishedAt") or "", n["id"]), reverse=True)
         events = reconcile_banners(events, raw_documents)
-        events = merge_events(reconcile_tears_banners(events))
+        events = merge_events(reconcile_shadow_banners(events), raw_documents)
         events = apply_corrections(reconcile_channel_reports(events))
         for event in events:
             event["status"] = status(event, generated)

@@ -1,7 +1,7 @@
 """Regression cases for the three CN publisher templates, through normal parser and merge entry points."""
 import unittest
 
-from collector.cn_banner_details import reconcile_tears_banners
+from collector.cn_banner_details import reconcile_shadow_banners
 from collector.parser import parse_document
 from collector.run import merge_events
 
@@ -77,19 +77,19 @@ class RegionalBannerNotices(unittest.TestCase):
         report = official("tears", "《未定事件簿》11月24日游戏日常更新公告",
                           "新增了「苦昼长」活动女神之影，将于11月24日11:00开放，律师可前往启示获得新姓名SSR【苦昼长】。\n"
                           "新增了「第二期」生日思绪复刻女神之影，将于11月28日11:00开放，律师可前往启示获得思绪。", key="patch")
-        items = reconcile_tears_banners(parsed(main) + parsed(report))
+        items = reconcile_shadow_banners(parsed(main) + parsed(report))
         self.assertEqual(len([e for e in items if e["eventType"] == "banner"]), 2)
         lead = next(e for e in items if e["title"] == title)
         self.assertEqual(lead["upCharacters"], ["新姓名SSR【苦昼长】", "新姓名SSR【岂在朝暮】"])
         self.assertEqual(lead["additionalSources"][0]["sourceId"], "patch")
         moved = dict(report, text=report["text"].replace("11月24日11:00", "11月26日11:00"))
-        self.assertEqual(len([e for e in reconcile_tears_banners(parsed(main)+parsed(moved)) if e["eventType"]=="banner"]),3)
+        self.assertEqual(len([e for e in reconcile_shadow_banners(parsed(main)+parsed(moved)) if e["eventType"]=="banner"]),3)
 
     def test_combined_shadow_preview_does_not_duplicate_each_card(self):
         heading = "11月24日更新后，海岛主题活动「海岛」即将开启！"
         summary = official("tears", "海岛丨活动预告", heading + "\n二、「海岛」活动女神之影限时开放，活动限定思绪新姓名SSR【甲】、另一位SSR【乙】获得概率提升")
         detail = official("tears", "海岛丨活动限定新姓名SSR思绪【甲】", heading + "\n-「海岛」活动女神之影开启，新姓名SSR【甲】获得概率提升", key="single")
-        banners = [e for e in reconcile_tears_banners(parsed(detail)+parsed(summary)) if e["eventType"]=="banner"]
+        banners = [e for e in reconcile_shadow_banners(parsed(detail)+parsed(summary)) if e["eventType"]=="banner"]
         self.assertEqual(len(banners), 1)
         self.assertEqual(banners[0]["upCharacters"], ["新姓名SSR【甲】", "另一位SSR【乙】"])
         self.assertEqual(banners[0]["startDate"], "2026-11-24")

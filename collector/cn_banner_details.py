@@ -1,11 +1,10 @@
-"""Game-specific banner evidence from CN supply, prayer and Shadow of Themis notices."""
+"""Recognize official supply, prayer and card-draw formats from their wording."""
 import re
 from collections import defaultdict
 
 from .parser import (DATE_TOKEN, EXCLUDED, SCHEDULE_SPAN, _calendar_value, _parse_document,
                      instant, put_time, short, stable, window_fields)
 
-GAMES = {"ggz", "honkai3", "tears"}
 PRAYER = re.compile(r"^(?:(?:自选)?(?:魔女(?:特别)?|公主|梦想)|全神器超绝|(?:周年)?特别)祈愿[丨|｜]|"
                     r"^祈愿活动[丨|｜]|[丨|｜](?:自选)?(?:角色专属装备|魔法少女|梦想)祈愿开启[！!~～]?$")
 CARD = r"[\u3400-\u9fff·]{1,12}(?:SSS|SSR|SR|R)【[^】\n]{1,45}】"
@@ -18,7 +17,7 @@ QUOTED = r"「([^」\n]{1,60})」"
 
 def supported(raw):
     meta = raw.get("metadata") or {}
-    return (raw.get("gameId") in GAMES and raw.get("sourceTier") in ("P0", "P1", "P2")
+    return (raw.get("sourceTier") in ("P0", "P1", "P2")
             and meta.get("kind") not in ("resource", "homepage")
             and meta.get("timezone", "Asia/Shanghai") == "Asia/Shanghai" and meta.get("server", "CN") == "CN")
 
@@ -27,11 +26,11 @@ def classify_banner(raw, kind, body):
     if not supported(raw):
         return kind
     title = raw["title"]
-    if raw["gameId"] == "honkai3" and kind == "banner" and "补给卡" in title:
+    if kind == "banner" and "补给卡" in title:
         # A supply *card* is a currency. Login rewards alone don't open a supply.
         if re.search(r"(?:登录|签到).{0,14}(?:领|可得).{0,15}补给卡", title) and "登录" in body:
             return "reward"
-    if raw["gameId"] == "ggz" and PRAYER.search(title) and re.search(r"本期.{0,12}(?:UP|祈愿)|进行.{0,10}祈愿|在.{0,12}祈愿中", body):
+    if PRAYER.search(title) and re.search(r"本期.{0,12}(?:UP|祈愿)|进行.{0,10}祈愿|在.{0,12}祈愿中", body):
         return "banner"
     return kind
 
@@ -55,7 +54,7 @@ def phase_event(event, title, label, span, proof):
     return result
 
 
-def honkai_supply(event, body):
+def supply_banners(event, body):
     supply = re.split(r"(?:^|\n)={3,}\s*(?:养成活动|体验关卡|主题活动|商城|其他内容)", body, maxsplit=1)[0]
     if "协同者补给轮替时间如下" in supply:
         dates = supply.split("协同者补给轮替时间如下", 1)[1].split(">>", 1)[0]
@@ -99,7 +98,7 @@ def list_names(lines):
     return names
 
 
-def ggz_prayer(event, body):
+def prayer_banners(event, body):
     lines = [s.strip() for s in body.splitlines() if s.strip()]
     groups = []
     for i, line in enumerate(lines):
@@ -171,10 +170,10 @@ def shadow_name(event):
     return match[1] if match else None
 
 
-def tears_cards(event, raw):
+def shadow_cards(event, raw):
     if event["title"] != raw["title"]:
         return
-    body = raw["text"].split("✨「泪之痕", 1)[0]
+    body = re.split(r"(?:^|\n)✨「[^」\n]+(?:兑换所|商店)」", raw["text"], maxsplit=1)[0]
     rates = re.search(r"本次活动女神之影(?:SSS|SSR)?思绪(?:仅)?包含[：:]\s*((?:" + CARD + r"[、及和]?)+)[，,]且概率提升", body)
     if rates:
         event["upCharacters"] = unique(re.findall(CARD, rates[1]))
@@ -244,22 +243,22 @@ def refine_banners(raw, notice, events, now):
     if not supported(raw):
         return events
     result = []
-    game, body = raw["gameId"], raw.get("text", "")
+    body = raw.get("text", "")
     for e in events:
         if e["eventType"] != "banner":
             result.append(e)
-        elif game == "honkai3":
+        elif "补给" in e["title"] and "补给" in body:
             from .supply_table import apply_supply_table
-            pools = honkai_supply(e, body)
+            pools = supply_banners(e, body)
             if len(pools) == 1:
                 apply_supply_table(pools[0], raw)
             result.extend(pools)
-        elif game == "ggz":
-            result.extend(ggz_prayer(e, body))
+        elif "祈愿" in body:
+            result.extend(prayer_banners(e, body))
         else:
-            tears_cards(e, raw)
+            shadow_cards(e, raw)
             result.append(e)
-    if game == "tears" and not EXCLUDED.search(raw["title"]):
+    if "女神之影" in body and not EXCLUDED.search(raw["title"]):
         reports = shadow_reports(raw, now)
         if any(e.get("shadowCardPreview") for e in reports):
             result = [e for e in result if e["eventType"] != "activity" or e["title"] != raw["title"]]
@@ -267,14 +266,14 @@ def refine_banners(raw, notice, events, now):
     return result
 
 
-def reconcile_tears_banners(events):
+def reconcile_shadow_banners(events):
     from .banner_windows import absorb
     from copy import deepcopy
     exact = defaultdict(list)
     reports = []
     merged = []
     for event in events:
-        if event.get("gameId") != "tears" or event.get("eventType") != "banner":
+        if event.get("eventType") != "banner" or not shadow_name(event):
             merged.append(event)
             continue
         event = deepcopy(event)
@@ -284,7 +283,7 @@ def reconcile_tears_banners(events):
         else:
             merged.append(event)
             if name and event.get("startTime"):
-                exact[(event["server"], name, instant(event["startTime"]))].append(event)
+                exact[(event["gameId"], event["server"], name, instant(event["startTime"]))].append(event)
     # Prefer the combined official preview with its complete roster. Individual card
     # previews must identify the same theme AND opening date/update condition.
     reports.sort(key=lambda e: -len(e["upCharacters"]))
@@ -292,14 +291,14 @@ def reconcile_tears_banners(events):
         start = instant(report.get("startTime"))
         if not start and report.get("startDate") and report.get("startCondition"):
             start = (report["startDate"], report["startCondition"])
-        key = report["server"], report["shadowName"], start
+        key = report["gameId"], report["server"], report["shadowName"], start
         leads = exact[key]
-        if key[2] and len(leads) == 1:
+        if start and len(leads) == 1:
             absorb(leads[0], report)
             leads[0]["upCharacters"] = unique(leads[0]["upCharacters"] + report["upCharacters"])
         else:
             merged.append(report)
-            if key[2] and not leads:
+            if start and not leads:
                 leads.append(report)
     for event in reports:
         event.pop("shadowName", None)

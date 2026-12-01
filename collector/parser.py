@@ -6,7 +6,7 @@ from datetime import date, datetime, timedelta, timezone
 from urllib.parse import urlsplit
 
 TZ = timezone(timedelta(hours=8))
-PARSER_VERSION = "1.7.0"
+PARSER_VERSION = "1.8.0"
 PRIORITY = {"launch": 0, "test": 0, "version": 0, "banner": 1, "livestream": 1,
             "reward": 1, "code": 1, "activity": 2, "maintenance": 2, "preload": 2,
             "cycle": 2, "claim": 2, "shop": 2, "web": 2, "development": 3}
@@ -569,16 +569,16 @@ def _parse_document(raw, now, extra_hosts, keep_release_notice):
     kind = metadata.get("eventType") or classify(title)
     from .cn_banner_details import classify_banner
     kind = classify_banner(raw, kind, body)
-    if game_id == "zzz":
-        from .zzz_channels import HEADING, permanent_channel_notice
+    if raw.get("sourceTier") in ("P0", "P1", "P2"):
+        from .signal_channels import HEADING, permanent_channel_notice
         if not kind and HEADING.fullmatch(title):
             kind = "banner"
         if permanent_channel_notice(title, body):
             only_notice, kind = True, None
-    if not kind and game_id == "genshin" and raw.get("sourceTier") in ("P0", "P1", "P2"):
-        from .banner_windows import genshin_wish_name
-        if genshin_wish_name(title, body):
-            kind = "banner"
+        if not kind and not only_notice:
+            from .banner_windows import short_wish_name
+            if short_wish_name(title, body):
+                kind = "banner"
     if kind == "livestream" and ("回顾" in title or re.search(r"前瞻(?:特别)?节目(?:现已|已经)结束",body[:250])):
         only_notice,kind=True,None
     if kind not in PRIORITY:
@@ -699,18 +699,17 @@ def _parse_document(raw, now, extra_hosts, keep_release_notice):
         if release.get("publicLaunch"):
             release["relatedEvents"] = [e["eventId"]]
             children.append(release)
-    if game_id == "tears" and "系列限时复刻" in title:
+    if "系列限时复刻" in title and "女神之影" in body:
         from .templates import birthday_rerun_sections
         reruns=birthday_rerun_sections(e,body)
         if reruns:
             return notice,reruns
-    if kind == "banner" and game_id == "starrail":
-        from .templates import split_star_rail
-        split = split_star_rail(e, body)
+    if kind == "banner":
+        from .templates import split_warps
+        split = split_warps(e, body)
         if split:
             return notice, split
-    if kind == "banner":
-        from .zzz_channels import official_channels
+        from .signal_channels import official_channels
         channels = official_channels(e, body)
         if channels:
             return notice, channels
@@ -730,8 +729,9 @@ def parse_document(raw, now, extra_hosts=(), *, game_name=None):
             and not metadata.get("derivedSection") and metadata.get("timezone", "Asia/Shanghai") == "Asia/Shanghai"):
         releases = version_launch_statements(text(raw.get("title")), text(raw.get("text")), game_name, raw.get("publishedAt"))
     additional_banners = []
-    if raw["gameId"] == "zzz" and raw.get("sourceTier") in ("P0", "P1", "P2") and not metadata.get("derivedSection"):
-        from .zzz_channels import supplementary_channels
+    if (raw.get("sourceTier") in ("P0", "P1", "P2") and not metadata.get("derivedSection")
+            and metadata.get("kind") not in ("resource", "homepage") and "限时" in (raw.get("text") or "")):
+        from .signal_channels import supplementary_channels
         additional_banners = supplementary_channels(raw, game_name)
     notice, events = _parse_document(raw, now, extra_hosts, bool(releases or additional_banners))
     from .compound_notice import compound_notice

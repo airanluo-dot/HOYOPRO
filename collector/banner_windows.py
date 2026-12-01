@@ -9,9 +9,11 @@ from .parser import SCHEDULE_SPAN, instant, safe_url, short, window_fields
 
 FIVE_STARS = re.compile(r"(?:限定\s*)?(?:5|五)星(角色|武器)\s*((?:「[^」\n]{1,80}」[、\s]*)+)")
 WEAPON_TYPE = re.compile(r"^(?:单手剑|双手剑|长柄武器|法器|弓)[·•]")
-SUMMARY_TITLE = re.compile(r"^(?:《原神》)?\s*(\d+(?:\.\d+)+)版本活动祈愿预告(第[一二三四五六七八九十\d]+期)$")
+SUMMARY_TITLE = re.compile(r"^(?:《[^》\n]{1,50}》)?\s*(\d+(?:\.\d+)+)版本活动祈愿预告(第[一二三四五六七八九十\d]+期)$")
 SHORT_WISH = re.compile(r"(?:「([^」\n]{1,50})」|([^「」：:\n]{1,50}))[：:]\s*"
                         r"((?:「[^」\n]{1,80}」[、\s]*)+)概率\s*UP[！!。]?", re.I)
+WISH_TITLE = re.compile(r"^(?:《[^》\n]{1,50}》\s*)?「([^」]+)」(?:活动|集录)?祈愿")
+WARP_TITLE = re.compile(r"「[^」]+」(?:角色|光锥)跃迁")
 BOUNDARIES = ("startTime", "startDate", "endTime", "endDate", "startCondition", "version", "phase")
 EVIDENCE = ("sourceUrl", "sourceId", "sourceTier", "sourceText", "publishedAt", "lastVerifiedAt",
             "startTimeConfidence", "endTimeConfidence", "startTimePrecision", "endTimePrecision", *BOUNDARIES)
@@ -35,7 +37,7 @@ def promoted_five(text):
     return roles
 
 
-def genshin_wish_name(title, body):
+def short_wish_name(title, body):
     """A shortened UP headline must identify the same named wish and featured items in its body."""
     heading = SHORT_WISH.fullmatch(normalized(title))
     if not heading:
@@ -52,7 +54,7 @@ def genshin_wish_name(title, body):
 
 def summary(raw):
     title = SUMMARY_TITLE.fullmatch(raw["title"].strip())
-    if raw.get("gameId") != "genshin" or not title or raw.get("sourceTier") not in ("P0", "P1", "P2"):
+    if not title or raw.get("sourceTier") not in ("P0", "P1", "P2"):
         return None
     if not safe_url(raw.get("url")):
         return None
@@ -71,7 +73,7 @@ def summary(raw):
     if not (roster["角色"] or roster["武器"]):
         return None
     quote = next((line for line in body.splitlines() if FIVE_STARS.search(line) and "概率" in line), "")
-    return dict(fields, version=title[1], phase=title[2], roster=roster, gameId="genshin",
+    return dict(fields, version=title[1], phase=title[2], roster=roster, gameId=raw["gameId"],
                 server=(raw.get("metadata") or {}).get("server", "CN"), sourceUrl=raw["url"], sourceId=raw["id"],
                 sourceTier=raw["sourceTier"], sourceText=short(lines[0] + " " + quote, 460), publishedAt=raw.get("publishedAt"),
                 lastVerifiedAt=raw.get("lastVerifiedAt"), isStale=bool(raw.get("isStale")))
@@ -101,7 +103,7 @@ def same_endpoint(a, b, side):
 
 
 def comparable_phase(event, phase):
-    if event["server"] != phase["server"] or (event.get("version") and event["version"] != phase["version"]):
+    if event["gameId"] != phase["gameId"] or event["server"] != phase["server"] or (event.get("version") and event["version"] != phase["version"]):
         return False
     if event.get("phase") and event["phase"] != phase["phase"]:
         return False
@@ -180,7 +182,7 @@ def add_summary(event, raw, phases):
 
 def attach_selectable(event, raw):
     """A Chronicled Wish offers a chosen target. Its whole roster is not unconditionally UP."""
-    if event["gameId"] != "genshin" or "集录祈愿" not in event["title"] or not raw:
+    if "集录祈愿" not in event["title"] or not raw:
         return
     body=raw.get("text","")
     if "自主选择并定轨" not in body:
@@ -195,14 +197,11 @@ def attach_selectable(event, raw):
 
 def identity(e, raw):
     title=normalized(e["title"])
-    if e["gameId"]=="genshin":
-        matched=re.match(r"^(?:《原神》\s*)?「([^」]+)」(?:活动|集录)?祈愿",title)
-        title=matched[1] if matched else genshin_wish_name(title, (raw or {}).get("text", ""))
-        if not title: return None
-    elif e["gameId"]=="starrail":
-        if not re.fullmatch(r"「[^」]+」(?:角色|光锥)跃迁",title):
-            return None
-    else:
+    matched=WISH_TITLE.match(title)
+    wish=matched[1] if matched else short_wish_name(title, (raw or {}).get("text", ""))
+    if wish:
+        title=wish + "祈愿"
+    elif not WARP_TITLE.fullmatch(title):
         return None
     chars=tuple(sorted(normalized(n) for n in e.get("upCharacters",[]) if isinstance(n,str)))
     gear=tuple(sorted(normalized(n) for n in e.get("upEquipment",[]) if isinstance(n,str)))
@@ -223,9 +222,9 @@ def same_run(a,b):
     common_end, common_start = same_endpoint(a,b,"end"),same_endpoint(a,b,"start")
     same_condition = a.get("startCondition") and a["startCondition"]==b.get("startCondition")
     if a["adapterId"] == b["adapterId"]:
-        # Separate Star Rail phase bulletins repeat a version-long warp. A second post
+        # Separate phase bulletins may repeat a version-long pool. A second post
         # from the same portal needs both boundaries, not merely a nearby publication.
-        if (a["gameId"] != "starrail" or a["sourceId"] == b["sourceId"] or not a.get("version")
+        if (a["sourceId"] == b["sourceId"] or not a.get("version")
                 or a["version"] != b.get("version") or not a_end or a_end != b_end):
             return False
         if (a.get("startCondition") and b.get("startCondition") and not same_condition) or any(
@@ -271,11 +270,11 @@ def reconcile_banners(events, raw_documents):
     """Return a per-game event list; leave notices and the caller's source evidence unmodified."""
     rows=list(raw_documents)
     by_source={raw["id"]:raw for raw in rows}
-    phases=[p for raw in rows if raw.get("gameId")=="genshin" and (p:=summary(raw))]
+    phases=[p for raw in rows if (p:=summary(raw))]
     grouped=defaultdict(list)
     out=[]
     for original in events:
-        if original["eventType"]!="banner" or original["gameId"] not in ("genshin","starrail"):
+        if original["eventType"]!="banner":
             out.append(original)
             continue
         event=copy.deepcopy(original)
@@ -285,7 +284,7 @@ def reconcile_banners(events, raw_documents):
         if not key:
             out.append(event)
             continue
-        if event["gameId"]=="genshin":
+        if "祈愿" in key[2]:
             add_summary(event,raw,phases)
         grouped[key].append(event)
     for members in grouped.values():

@@ -45,7 +45,7 @@ def same_activity_window(a, b):
     version = a.get("version")
     if not version or version != b.get("version"):
         return False
-    # The game-client notice may omit the calendar date preceding "4.7版本更新后".
+    # The game-client notice may omit the calendar date preceding the version-update condition.
     return (a.get("startCondition") == b.get("startCondition") == version + "版本更新后" and
             bool(a.get("endTime") or a.get("endDate")) and
             (a.get("endTime"), a.get("endDate")) == (b.get("endTime"), b.get("endDate")))

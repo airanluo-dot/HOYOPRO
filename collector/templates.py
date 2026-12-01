@@ -73,7 +73,7 @@ def patch_times(e, body):
     return [child]
 
 
-def split_star_rail(e, body):
+def split_warps(e, body):
     """Associate each named warp with its own table or its featured five-star roster."""
     from .parser import CLOCK_TAG, SCHEDULE_SPAN, window_fields
     pattern = r'(?m)^[●•▌\s]*(「[^」\n]{1,70}」)(角色|光锥)(?:活动|联动)跃迁期间[，,]([^\n]+)'

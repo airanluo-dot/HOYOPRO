@@ -1,7 +1,7 @@
 import copy
 import unittest
 
-from collector.banner_windows import genshin_wish_name, reconcile_banners
+from collector.banner_windows import short_wish_name, reconcile_banners
 from collector.parser import parse_document, instant, status
 from collector.sources import relevant
 
@@ -116,6 +116,15 @@ class BannerWindows(unittest.TestCase):
         self.assertEqual(one["startCondition"],"4.7版本更新后")
         self.assertEqual({one["sourceId"],*(s["sourceId"] for s in one["additionalSources"])},{d["id"] for d in docs})
         self.assertEqual(reconcile_banners(reversed(repeated),reversed(docs)),[one])
+        # A new game publishing the same format follows the same rule and keeps its own evidence.
+        alternate = [dict(doc, gameId="another-game", id="other-" + doc["id"]) for doc in docs]
+        combined = docs + alternate
+        both = reconcile_banners(events(combined), combined)
+        self.assertEqual({e["gameId"] for e in both}, {"starrail", "another-game"})
+        self.assertEqual(len(both), 2)
+        for event in both:
+            source_ids = {event["sourceId"], *(s["sourceId"] for s in event["additionalSources"])}
+            self.assertEqual(source_ids, {d["id"] for d in combined if d["gameId"] == event["gameId"]})
         other=dict(repeated[0],eventId="separate",sourceId="another",startTime="2026-12-02T12:00:00+08:00",startCondition=None)
         self.assertEqual(len(reconcile_banners([repeated[0],other],docs)),2)
         for change in ({"version":"4.8"},{"endTimeConfidence":"estimated"},{"startCondition":"其他开放条件"},{"server":"global"}):
@@ -130,8 +139,8 @@ class BannerWindows(unittest.TestCase):
         for prefix in (name,"「"+name+"」"):
             doc["title"]=prefix+"："+self.roster1+"概率UP！"
             self.assertTrue(relevant(doc["title"],doc["text"],"原神",doc["publishedAt"]))
-            self.assertFalse(genshin_wish_name(doc["title"],doc["text"].replace(name,"另一池")))
-            self.assertFalse(genshin_wish_name(doc["title"].replace("秘星典谕","另一武器"),doc["text"]))
+            self.assertFalse(short_wish_name(doc["title"],doc["text"].replace(name,"另一池")))
+            self.assertFalse(short_wish_name(doc["title"].replace("秘星典谕","另一武器"),doc["text"]))
             shortened,=events([doc])
             recovered,=reconcile_banners([shortened],[doc,summary])
             self.assertEqual((recovered["phase"],recovered["endTime"]),("第一期","2026-11-24T17:59:00+08:00"))

@@ -324,13 +324,10 @@ def relevant(title, body="", game_name=None, published=None):
         return False
     if INCLUDE.search(title):
         return True
-    if game_name == "原神" and body:
-        from .banner_windows import genshin_wish_name
-        if genshin_wish_name(title, body):
-            return True
-    if game_name == "绝区零" and body:
-        from .zzz_channels import permanent_channel_notice
-        if permanent_channel_notice(title, body):
+    if body:
+        from .banner_windows import short_wish_name
+        from .signal_channels import permanent_channel_notice
+        if short_wish_name(title, body) or permanent_channel_notice(title, body):
             return True
     from .version_launch import version_launch_statements
     return bool(body and version_launch_statements(title, body, game_name, published))
@@ -399,7 +396,7 @@ def cms(game, src):
                           images + body.images, category=item.get("sCategoryName"),
                           **art_evidence([pic.get("url") for name in ("news-poster","news-banner")
                                           for pic in (ext.get(name) or []) if isinstance(pic,dict)],body.image_sections()),
-                          **supply_table_metadata(game["id"],title,body.parts,body.image_positions),
+                          **supply_table_metadata(title,body.parts,body.image_positions),
                           officialLinks=body.links[:12]))
     return output
 
@@ -452,7 +449,7 @@ def miyoushe(game, src):
                 output.append(doc(game, src, key, title, body, canonical,
                                   published, [post.get("cover")] + (post.get("images") or []),
                                   **art_evidence([post.get("cover")],markup.image_sections()),
-                                  **supply_table_metadata(game["id"],title,markup.parts,markup.image_positions),
+                                  **supply_table_metadata(title,markup.parts,markup.image_positions),
                                   categories=categories.get(key, []), uid=uid, officialLinks=links[:12],
                                   revisedAt=from_unix(post.get("updated_at"))))
             following = str(data.get("next_offset") or "")
@@ -633,11 +630,11 @@ def livestream(game, src, prior):
 
 
 def local_sections(game, documents):
-    """Split compound publisher announcements only at game-specific, labelled sections."""
+    """Split compound publisher announcements only at explicitly labelled sections."""
     extra = []
     for row in documents:
         title, body, meta = row["title"], row["text"], row["metadata"]
-        if game["id"] == "honkai3" and "补给" in title and not re.search(r"活动攻略|维护|版本更新", title):
+        if "补给" in title and re.search(r"补给规则|补给信息|补给时间|补给轮替|保护规则|必定获得", body) and not re.search(r"活动攻略|维护|版本更新", title):
             meta["eventType"] = "banner"
             # Supply tables may be only an image. Do not borrow the following training event's deadline.
             meta["timeScopeText"] = re.split(r"(?:^|\n)={3,}\s*(?:养成活动|体验关卡|主题活动)", body, maxsplit=1)[0]
@@ -645,16 +642,14 @@ def local_sections(game, documents):
                 collaborator = re.search(r"必定获得S级协同者「([^」]+)」", meta["timeScopeText"])
                 if collaborator:
                     meta["upCharacters"] = [collaborator[1]]
-        if game["id"] != "tears":
-            continue
         if "女神之影" in title:
             rates = re.search(r"女神之影中([^。\n]+?)(?:获得)?概率提升", body)
             if rates:
-                meta["upCharacters"] = re.findall(r"(?:夏彦|左然|莫弈|陆景和)(?:SSS|SSR|SR|R)【[^】\n]+】",rates[1])
+                meta["upCharacters"] = re.findall(r"[\u3400-\u9fff·]{1,12}(?:SSS|SSR|SR|R)【[^】\n]+】",rates[1])
         headings = re.finditer(r"(?:^|\n)[✨＊*]\s*(「[^」]+」活动限定(?:SSR|SSS)开放获取[＆&]概率UP)\s*\n([^✨]+)",body)
         for section in headings:
             heading, description = section[1], section[2].strip()
-            rate = re.search(r"活动思绪[：:]\s*(?:活动思绪)?((?:夏彦|左然|莫弈|陆景和)(?:生日)?(?:SSR|SSS)【[^】]+】)概率提升", description)
+            rate = re.search(r"活动思绪[：:]\s*(?:活动思绪)?([\u3400-\u9fff·]{1,12}(?:生日)?(?:SSR|SSS)【[^】]+】)概率提升", description)
             if not rate or "启示" not in description or "活动时间" not in description:
                 continue
             child = dict(row)
