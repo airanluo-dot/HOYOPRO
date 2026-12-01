@@ -50,7 +50,12 @@ main:focus { outline: none; }
 .text-link, .secondary-action { color: var(--blue); display: inline-flex; align-items: center; gap: .27em; line-height: 1.5; }
 .text-link:hover, .secondary-action:hover { text-decoration: underline; text-underline-offset: .18em; }
 .secondary-action { gap: 7px; font-size: .9375rem; }
-.tile-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); align-items: start; gap: var(--unit-gap); }
+.tile-grid { display: grid; gap: var(--unit-gap); }
+@media (min-width:735px) {
+  #highlights .tile-grid { display: block; column-count: 2; }
+  #highlights .highlight-card { break-inside: avoid; }
+  #highlights .highlight-card + .highlight-card { margin-top: var(--unit-gap); }
+}
 .caption, .muted, .dialog-note { color: var(--muted); line-height: 1.6; }
 .subline { font-size: .875rem; }
 .band { background: var(--wash); padding: 83px 0; margin-top: var(--unit-gap); }
@@ -126,7 +131,6 @@ dialog::backdrop { background:rgba(14,17,24,.48); }
   .section-head { gap:12px; margin-bottom:22px; align-items:center; }
   .secondary-action { font-size:.875rem; }
   .shelf { padding:44px 0 var(--unit-gap); }
-  .tile-grid { grid-template-columns:1fr; }
   .tab { padding:7px 12px; font-size:.8125rem; }
   .filter select { max-width:135px; min-height:36px; padding-right:12px; font-size:.8125rem; }
   .entry { align-items:flex-start; flex-direction:column; gap:5px; padding:14px 0; }
