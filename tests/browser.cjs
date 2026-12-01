@@ -73,11 +73,22 @@ async function visual(page, base, reference) {
   assert.deepEqual(await page.locator('#highlights .highlight-card').evaluateAll(cards=>cards.map(c=>c.dataset.eventId)),fixture.expected);
   for(const e of [fixture.foreign,fixture.raw]) assert.equal(await page.locator('#highlights [data-event-id="'+e.eventId+'"] img').count(),0);
   assert.equal(await page.locator('#games [data-gallery-game="'+fixture.games.at(-1).id+'"]:not([data-gallery-clone]) img').count(),0);
-  assert.equal(await page.locator('#games [data-gallery-game="ggz"]:not([data-gallery-clone]) img').evaluate(img=>getComputedStyle(img).objectFit),'contain');
   assert.deepEqual(await page.locator('main > section').evaluateAll(es=>es.map(e=>e.id||'hero')),['hero','hero','highlights','games','schedule']);
   for (const size of [viewport[0],viewport[2]]) {
     await page.setViewportSize(size);
     await layout(page);
+    const cardSizes=[];
+    for (const [game,fit] of [['ggz','contain'],['tears','cover']]) {
+      const slide=page.locator('#games [data-gallery-game="'+game+'"]:not([data-gallery-clone])');
+      const image=await slide.locator('img').evaluate(async img=>{
+        img.loading='eager';
+        await img.decode();
+        return {landscape:img.naturalWidth>img.naturalHeight,fit:getComputedStyle(img).objectFit};
+      });
+      assert.deepEqual(image,{landscape:fit==='cover',fit},game+' artwork at '+size.width+'px');
+      cardSizes.push(await slide.evaluate(el=>[el.offsetWidth,el.offsetHeight]));
+    }
+    assert.deepEqual(cardSizes[0],cardSizes[1],'Artwork orientation must preserve the gallery card size.');
     for (const section of ['home','highlights','games']) await visualBaseline(page,size,section,reference);
   }
   // Trigger genuine resource failures. Only the fallback associated with the same event may appear.

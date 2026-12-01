@@ -154,9 +154,6 @@ dialog::backdrop { background:rgba(14,17,24,.48); }
 .meta { color:var(--muted); font-size:.8125rem; line-height:1.55; }
 .tile-meta { margin-top:7px; font-size:clamp(.98rem,1.5vw,1.2rem); line-height:1.4; }
 .tile-timing { font-size:.8125rem; }
-.tile-actions { display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:16px; margin-top:17px; }
-.tile-actions .button { min-height:36px; font-size:.875rem; padding:6px 15px; }
-.tile-actions .text-link { font-size:.875rem; }
 .entry-main { max-width:100%; overflow-wrap:anywhere; }
 @media(max-width:734px) {
   .band { padding-block:50px; }
@@ -174,14 +171,13 @@ dialog::backdrop { background:rgba(14,17,24,.48); }
 .hero-copy { grid-row:1; }
 .hero h1,.hero h2 { font-size:var(--headline); line-height:var(--headline-leading); font-weight:600; letter-spacing:-.018em; }
 .hero-copy>p { margin:6px auto 0; max-width:32em; text-wrap:balance; font-size:var(--subhead); line-height:var(--subhead-leading); letter-spacing:-.008em; }
-.hero .actions { display:flex;justify-content:center;flex-wrap:wrap; margin-top:17px; gap:17px; }
-.hero .button { height:44px; min-height:44px; font-size:17px; padding:10px 21px; }
+.actions { display:flex;justify-content:center;flex-wrap:wrap; margin-top:17px; gap:17px; }
+.actions .button { height:44px; min-height:44px; font-size:17px; padding:10px 21px; }
 .hero .feature-time { font-size:14px; line-height:20px; color:var(--timing-ink,#424245); margin-top:7px; }
 .hero-media {grid-row:2;margin:0;}
 .tile-content {max-width:680px;margin-inline:auto;}
 .tile-content h3 {font-weight:600;}
 .tile-art {display:block;}
-.tile-actions .button {font-size:14px;}
 .category-header {width:87.5%;max-width:1680px;margin:auto;display:flex;align-items:baseline;justify-content:space-between;gap:18px;padding:96px 0 56px;}
 .category-header h1 {font-weight:600;font-size:80px;line-height:1.05;letter-spacing:-.015em;}
 .category-header p {font-size:22px;font-weight:550;text-align:right;text-wrap:balance;}
@@ -215,6 +211,7 @@ dialog::backdrop { background:rgba(14,17,24,.48); }
 
 .gallery-picture {width:100%;height:100%;min-height:0;overflow:hidden;}
 .gallery-img {width:100%;height:100%;object-fit:contain;display:block;}
+.gallery-img[data-fit="cover"] {object-fit:cover;}
 .gallery-caption {padding:17px 28px 22px;}
 .gallery-title {font-size:clamp(20px,2.2vw,31px);font-weight:600;letter-spacing:-.02em;line-height:1.3;text-align:left;overflow-wrap:anywhere;}
 .gallery-title:hover {color:var(--blue);}
@@ -233,14 +230,14 @@ dialog::backdrop { background:rgba(14,17,24,.48); }
 .game-gallery[data-playing=true] .pause-glyph {display:block;}
 @media(min-width:1441px) { .game-gallery { --gallery-w:1250px;--gallery-h:668px; } }
 @media(max-width:1068px) {
-  .game-gallery { --gallery-w:688px;--gallery-h:367px; }
+  .game-gallery { --gallery-w:688px;--gallery-h:calc(var(--gallery-w) * 367 / 688); }
   .category-header {padding:72px 0 40px;}
   .category-header h1 {font-size:64px;line-height:1.0625;}
   .category-feature {margin-top:40px;}
 }
 @media(max-width:734px) {
-  .hero .button {height:36px;min-height:36px;padding:7px 15px;font-size:14px;}
-  .hero .actions {margin-top:9px;gap:13px;}
+  .actions .button {height:36px;min-height:36px;padding:7px 15px;font-size:14px;}
+  .actions {margin-top:9px;gap:13px;}
   .hero .feature-time {font-size:12px;line-height:16px;}
   .category-header {padding:40px 0 32px;display:block;}
   .category-header h1 {font-size:48px;line-height:1.0835;}
@@ -251,7 +248,7 @@ dialog::backdrop { background:rgba(14,17,24,.48); }
   .hero, .highlight-card, .category-feature {border-radius:20px;}
   .hero-copy, .tile-content, .category-copy {padding:24px 16px 20px;}
   .category-copy p {font-size:14px;}
-  .game-gallery {--gallery-w:min(275px,80vw);--gallery-h:496px;padding:42px 0 20px;}
+  .game-gallery {--gallery-w:80vw;padding:42px 0 20px;}
 
 
   .gallery-caption {padding:13px 14px 16px;}
@@ -278,7 +275,7 @@ dialog::backdrop { background:rgba(14,17,24,.48); }
 
 .gallery-picture .gallery-img {opacity:.48;transition:opacity .32s ease;}
 .gallery-item.is-active .gallery-img {opacity:1;}
-@media(min-width:735px) and (max-width:1068px) { .hero .actions { margin-top:14px; } }
+@media(min-width:735px) and (max-width:1068px) { .actions { margin-top:14px; } }
 .detail-section .heading-pending {opacity:0;transform:translateY(30px);}
 dialog {opacity:0;transition:opacity .4s ease,display .4s allow-discrete,overlay .4s allow-discrete;}
 dialog[open] {opacity:1;}

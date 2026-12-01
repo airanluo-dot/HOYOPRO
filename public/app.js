@@ -68,17 +68,22 @@ function changeTheme(host,src) {
     if (theme) host.style.setProperty(key,theme[field]); else host.style.removeProperty(key);
   }
 }
+function galleryFit(width,height) { return width >= height ? 'cover' : 'contain'; }
 function sourceImg(url, alt, className, eager = false) {
   const src = picture(url);
   const entry = artEntry(src);
-  const small = picture(className==='gallery-img' ? entry?.gallerySmall : entry?.small);
+  const isGallery = className === 'gallery-img';
+  const hasGallerySize = isGallery && entry?.src === src && entry.width > 0 && entry.height > 0;
+  // Without recorded dimensions, measure the original. A width-based srcset can round a nearly square image to square.
+  const small = picture(isGallery ? hasGallerySize && entry.gallerySmall : entry?.small);
   const revision = /^[a-f0-9]{64}$/i.test(entry?.themeArtworkSha256 || '') ? '?v='+entry.themeArtworkSha256.slice(0,12) : '';
   // Reserve the natural poster height before lazy homepage artwork arrives.
   const homePoster = className === 'hero-img' || className === 'tile-img';
   const dimensions = homePoster && entry?.width && entry.height ? 'width="'+esc(entry.width)+'" height="'+esc(entry.height)+'" ' : '';
+  const fit = hasGallerySize ? 'data-fit="'+galleryFit(entry.width,entry.height)+'" ' : '';
   const responsive = small ? 'srcset="' + esc(small+revision) + ' 640w, ' + esc(src+revision) + ' 1600w" sizes="' + (className === 'tile-img' ? '(max-width: 734px) 100vw, 50vw' : '100vw') + '" ' : '';
   return src ? '<img class="' + className + '" data-art-key="'+esc(src)+'" src="' + esc(src+revision) + '" alt="' + esc(alt || '') + '" ' +
-    dimensions + responsive + (eager ? 'fetchpriority="high"' : 'loading="lazy"') + ' decoding="async" referrerpolicy="no-referrer">' : '';
+    dimensions + fit + responsive + (eager ? 'fetchpriority="high"' : 'loading="lazy"') + ' decoding="async" referrerpolicy="no-referrer">' : '';
 }
 function gameArt(g) { return picture(data.assets[g?.id]?.src || g?.heroImage); }
 function eventArt(e) { return (e?.assets || []).map(a => picture(data.eventImages[a.url]?.src) || picture(a.url)).find(Boolean) || ''; }
@@ -300,8 +305,8 @@ function highlightCard(e) {
   const imageLink=art ? '<a class="tile-art" href="'+esc(href)+'" data-event="'+esc(e.eventId)+'" aria-label="'+esc(e.title)+'">'+sourceImg(art,'','tile-img')+'</a>' : '';
   return '<article class="game-tile highlight-card'+(art ? ' art-tile':' text-tile')+'" data-event-id="'+esc(e.eventId)+'" data-game-id="'+esc(game.id)+'"'+publishedEnd(e)+themeAttributes(art)+'>' +
     '<div class="tile-content"><p class="tile-meta">'+esc(game.name+' / '+typeName(e))+'</p><h3>'+itemButton(e,e.title,'highlight-title')+'</h3>' +
-    '<p class="tile-timing">'+eventTiming(e)+'</p><div class="tile-actions">'+itemButton(e,'查看事件','button primary') +
-    '<a class="text-link" href="'+gameLink(game.id)+'">游戏详情'+icon('right')+'</a></div></div>'+imageLink+'</article>';
+    '<p class="tile-timing">'+eventTiming(e)+'</p><div class="actions">'+itemButton(e,'查看事件','button primary') +
+    '<a class="button outline" href="'+gameLink(game.id)+'">游戏详情</a></div></div>'+imageLink+'</article>';
 }
 function sectionHead(title,tail='') {
   return '<div class="section-head"><h2>' + esc(title) + '</h2>' + tail + '</div>';
@@ -628,6 +633,12 @@ function mountPage() {
   activateTimers(main);
   mountSectionHeadings();
   releaseGallery = mountGallery($('games'));
+  // Older artwork records may omit image dimensions.
+  for (const img of main.querySelectorAll('.gallery-img:not([data-fit])')) {
+    const applyFit = () => { img.dataset.fit = galleryFit(img.naturalWidth,img.naturalHeight); };
+    if (img.naturalWidth) applyFit();
+    else img.addEventListener('load',applyFit,{once:true});
+  }
   if (selected) mountOfficialMedia(main.querySelector('#detail-feature .category-media[data-game-kv]'),data.assets[selected],gameById.get(selected)?.name);
 }
 function render() {
