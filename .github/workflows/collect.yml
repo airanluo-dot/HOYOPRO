@@ -1,9 +1,13 @@
 name: 采集官方进度并发布 Pages
+run-name: ${{ github.event_name == 'workflow_dispatch' && inputs.scheduled_slot && format('HOYOPRO 定时采集 {0} 北京时间', inputs.scheduled_slot) || '' }}
 on:
   workflow_dispatch:
-  schedule:
-    # Beijing is UTC+8, so UTC even hours are also Beijing even hours.
-    - cron: '0 */2 * * *'
+    inputs:
+      scheduled_slot:
+        description: '定时批次（北京时间 YYYY-MM-DD HH:MM）；普通手动运行留空'
+        type: string
+        required: false
+        default: ''
   push:
     branches: [main]
 permissions: {}
@@ -42,8 +46,10 @@ jobs:
       - name: Collect and validate evidence
         id: collect
         if: steps.window.outputs.run == 'true'
+        env:
+          HOYO_SCHEDULED_SLOT: ${{ inputs.scheduled_slot }}
         run: |
-          if [[ "$GITHUB_EVENT_NAME" == schedule ]]; then
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && -n "$HOYO_SCHEDULED_SLOT" ]]; then
             python -m collector.run --adaptive
           else
             python -m collector.run
