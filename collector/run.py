@@ -338,7 +338,8 @@ def listed_banner(event, game, now):
     if phase not in ("deadline", "unknown") or not event.get("sourceUrl"):
         return False
     version = release_number(event.get("version"))
-    current = release_number(game.get("currentVersion")) if not game.get("currentVersionStale") else None
+    same_server = event.get("server") and event["server"] == game.get("versionServer")
+    current = release_number(game.get("currentVersion")) if same_server and not game.get("currentVersionStale") else None
     if version and current and version < current:
         return False
     today = now.astimezone(TZ).date()

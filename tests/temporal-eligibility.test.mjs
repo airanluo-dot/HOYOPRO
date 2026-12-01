@@ -37,6 +37,7 @@ test('the banner section includes announced lineups without promoting them to ac
   assert.equal(listedBanner(preview,game,clock+20*DAY),true);
   assert.equal(bannerGroup(preview,game,clock,[]),'announced');
   assert.equal(listedBanner(preview,{...game,currentVersion:'3.5'},clock),false);
+  assert.equal(listedBanner(preview,{...game,currentVersion:'3.5',versionServer:'global'},clock),true);
   for (const extra of [{isStale:true},{conflict:true},{cancelled:true},{startEvidenceState:'conflict'}]) {
     assert.equal(listedBanner({...preview,...extra},game,clock),false);
   }

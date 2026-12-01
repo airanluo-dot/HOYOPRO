@@ -152,7 +152,8 @@ export function listedBanner(e, game, now) {
   const state=timeState(e,now);
   if (state==='active' || state==='upcoming') return true;
   if (!['deadline','unknown'].includes(state) || !e.sourceUrl) return false;
-  const announced=normalizedVersion(e.version), current=!game?.currentVersionStale && normalizedVersion(game?.currentVersion);
+  const announced=normalizedVersion(e.version);
+  const current=game?.id===e.gameId && e.server && e.server===game.versionServer && !game.currentVersionStale && normalizedVersion(game.currentVersion);
   if (announced && current && announced.localeCompare(current,'en',{numeric:true})<0) return false;
   const today=beijingDay(now), start=endpoint(e,'start'), end=endpoint(e,'end');
   if (state==='deadline' || [start,end].some(point=>point.trusted && point.day===today)) return true;
@@ -191,6 +192,7 @@ export function bannerLabel(e, now, group) {
   if (state==='upcoming') return '预告';
   if (e.bannerFamilyScope==='open_ended' && e.bannerFamilyNote) return '系列长期开放，本期时间待核实';
   if (e.startConditionMet) return '结束时间待核实';
+  if (group==='unconfirmed') return '开放状态待核实';
   if (start.trusted && start.condition) return state==='deadline' ? '预告 · '+start.condition : '预告';
   return e.bannerAnnounced ? '预告 · 开放时间待核实' : '开放时间待核实';
 }
