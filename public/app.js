@@ -373,7 +373,8 @@ function home() {
   const game = gameById.get(feature?.gameId) || games[0];
   const next = pickFeature(input.filter(e => e.gameId !== game.id),games,now());
   const second = next && gameById.has(next.gameId) ? hero(gameById.get(next.gameId),next,true) : '';
-  return hero(game,feature) + second + highlights(input,games) + allGames(games) + scheduleArea();
+  const remaining = input.filter(e => e !== feature && e !== next);
+  return hero(game,feature) + second + highlights(remaining,games) + allGames(games) + scheduleArea();
 }
 function chapterIcon(id) {
   const paths = {

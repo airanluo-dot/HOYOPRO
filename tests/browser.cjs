@@ -69,7 +69,6 @@ async function visual(page, base, reference) {
     assert.equal(await hero.getAttribute('data-event-id'),expected.eventId);
     const expectedImage=fixture.address(i===0 ? 'preferred':'secondary');
     assert.equal(await hero.locator('.hero-img').getAttribute('data-art-key'),expectedImage);
-    assert.equal(await page.locator('#highlights [data-event-id="'+expected.eventId+'"] img').getAttribute('data-art-key'),expectedImage);
   }
   assert.deepEqual(await page.locator('#highlights .highlight-card').evaluateAll(cards=>cards.map(c=>c.dataset.eventId)),fixture.expected);
   for(const e of [fixture.foreign,fixture.raw]) assert.equal(await page.locator('#highlights [data-event-id="'+e.eventId+'"] img').count(),0);
@@ -82,7 +81,7 @@ async function visual(page, base, reference) {
     for (const section of ['home','highlights','games']) await visualBaseline(page,size,section,reference);
   }
   // Trigger genuine resource failures. Only the fallback associated with the same event may appear.
-  const primary=page.locator('main > .hero').first(),card=page.locator('#highlights [data-event-id="'+fixture.a.eventId+'"]');
+  const primary=page.locator('main > .hero').first(),card=page.locator('#highlights [data-event-id="'+fixture.c.eventId+'"]');
   await page.route('**/assets/test-preferred.webp',r=>r.abort('failed'));
   await page.reload();
   await primary.locator('[data-art-key="'+fixture.address('narrow')+'"]').waitFor();
@@ -94,7 +93,7 @@ async function visual(page, base, reference) {
   await primary.evaluate(el=>el.scrollIntoView());
   await page.waitForFunction(()=>document.querySelector('main > .hero')?.classList.contains('text-hero'));
   await card.scrollIntoViewIfNeeded();
-  await page.waitForFunction(id=>!document.querySelector('#highlights [data-event-id="'+id+'"] img'),fixture.a.eventId);
+  await page.waitForFunction(id=>!document.querySelector('#highlights [data-event-id="'+id+'"] img'),fixture.c.eventId);
   assert.equal(await primary.locator('img').count(),0);
   assert.equal(await card.locator('img').count(),0);
   assert.equal(await primary.getAttribute('data-art-theme'),null);

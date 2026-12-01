@@ -39,6 +39,7 @@ async function installHomeFixture(page) {
   const distant=event('fixture-distant',games[0].id,'已公布的远期日程',0,24*30,24*31);
   a.editorialAssets=['secondary','narrow','preferred'].map(id=>association(a,id));
   a.assets=a.editorialAssets.map(({url})=>({url,alt:a.title}));
+  c.editorialAssets=['narrow','preferred'].map(id=>association(c,id));
   b.editorialAssets=[association(b,'secondary')];b.assets=[{url:original('secondary'),alt:b.title}];
   foreign.editorialAssets=[association(foreign,'secondary')];
   raw.assets=[{url:original('preferred'),alt:raw.title}];
@@ -53,8 +54,8 @@ async function installHomeFixture(page) {
   maps[games.at(-1).id].gallerySmall=null;
   maps.starrail.motion=maps.tears.motion={src:'assets/test-paired.mp4',source:'https://fixture.invalid/paired-film'};
   const editorial={
-    [original('preferred')]:{...localImage('preferred'),eventIds:[a.eventId],preferredFor:[a.eventId]},
-    [original('narrow')]:{...localImage('narrow'),eventIds:[a.eventId],preferredFor:[]},
+    [original('preferred')]:{...localImage('preferred'),eventIds:[a.eventId,c.eventId],preferredFor:[a.eventId,c.eventId]},
+    [original('narrow')]:{...localImage('narrow'),eventIds:[a.eventId,c.eventId],preferredFor:[]},
     [original('secondary')]:{...localImage('secondary',warm),eventIds:[b.eventId],preferredFor:[b.eventId]}
   };
   const overview={...header,games,featured:[a,b],starting:[],ending:[],health:'ok'};
@@ -74,7 +75,7 @@ async function installHomeFixture(page) {
     return r.fulfill({contentType:'image/webp',body:bytes[file]});
   });
   await page.route('**/assets/test-paired.mp4',r=>r.fulfill({contentType:'video/mp4',path:path.join(__dirname,'fixtures/paired-motion.mp4')}));
-  return {games,maps,editorial,expected:[a,c,b,foreign,raw].map(e=>e.eventId),a,b,foreign,raw,address};
+  return {games,maps,editorial,expected:[c,foreign,raw].map(e=>e.eventId),a,b,c,foreign,raw,address};
 }
 async function assertGameGallery(page,games,art) {
   const slides=page.locator('#games .gallery-item:not([data-gallery-clone])');
