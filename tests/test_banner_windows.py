@@ -1,8 +1,9 @@
 import copy
 import unittest
 
-from collector.banner_windows import reconcile_banners
+from collector.banner_windows import genshin_wish_name, reconcile_banners
 from collector.parser import parse_document, instant, status
+from collector.sources import relevant
 
 NOW = "2026-11-30T08:00:00+00:00"
 
@@ -99,6 +100,44 @@ class BannerWindows(unittest.TestCase):
         self.assertEqual(e["additionalSources"][0]["sourceId"],"702")
         b=dict(b,upCharacters=["阿哈","丙"])
         self.assertEqual(len(reconcile_banners([a,b],[])),2)
+
+    def test_full_version_warp_repeated_in_both_phase_bulletins_on_three_portals(self):
+        docs=[]
+        for src in ("in-game","miyoushe","website"):
+            start = ("" if src=="in-game" else "2026/11/11 ") + "4.7版本更新后"
+            body = ("限定5星角色「星神★阿哈」跃迁成功概率限时提升，跃迁时间为 " + start + " - 2026/12/22 15:00。\n"
+                    "「愚戏众星」角色活动跃迁期间，限定5星角色「星神★阿哈」，4星角色「艾丝妲」跃迁成功概率限时提升。")
+            for phase in ("其一","其二"):
+                docs.append(raw(src+phase,"4.7版本活动跃迁（"+phase+"）",body,NOW,src,"starrail"))
+        repeated=events(docs)
+        self.assertEqual(len(repeated),6)
+        one,=reconcile_banners(repeated,docs)
+        self.assertEqual(one["startDate"],"2026-11-11")
+        self.assertEqual(one["startCondition"],"4.7版本更新后")
+        self.assertEqual({one["sourceId"],*(s["sourceId"] for s in one["additionalSources"])},{d["id"] for d in docs})
+        self.assertEqual(reconcile_banners(reversed(repeated),reversed(docs)),[one])
+        other=dict(repeated[0],eventId="separate",sourceId="another",startTime="2026-12-02T12:00:00+08:00",startCondition=None)
+        self.assertEqual(len(reconcile_banners([repeated[0],other],docs)),2)
+        for change in ({"version":"4.8"},{"endTimeConfidence":"estimated"},{"startCondition":"其他开放条件"},{"server":"global"}):
+            altered=dict(repeated[1],**change)
+            self.assertEqual(len(reconcile_banners([repeated[0],altered],docs)),2)
+
+    def test_shortened_wish_title_requires_the_named_pool_and_matching_roster(self):
+        name="神铸赋形"
+        doc=pool("711",self.roster1,"2026-11-02T12:00:00+08:00")
+        doc["text"]="活动期间，旅行者可以在「"+name+"」活动祈愿中获得更多武器与角色！\n"+doc["text"]
+        summary=preview("712",self.first,"「秘星典谕」「静水流涌之辉」")
+        for prefix in (name,"「"+name+"」"):
+            doc["title"]=prefix+"："+self.roster1+"概率UP！"
+            self.assertTrue(relevant(doc["title"],doc["text"],"原神",doc["publishedAt"]))
+            self.assertFalse(genshin_wish_name(doc["title"],doc["text"].replace(name,"另一池")))
+            self.assertFalse(genshin_wish_name(doc["title"].replace("秘星典谕","另一武器"),doc["text"]))
+            shortened,=events([doc])
+            recovered,=reconcile_banners([shortened],[doc,summary])
+            self.assertEqual((recovered["phase"],recovered["endTime"]),("第一期","2026-11-24T17:59:00+08:00"))
+            website=pool("713",self.roster1,"2026-11-04T12:00:00+08:00","website")
+            merged,=reconcile_banners(events([doc,website]),[doc,website,summary])
+            self.assertEqual(len(merged["additionalSources"]),2)
 
     def test_no_synthetic_event_from_summary_or_transfer_across_explicit_phases(self):
         notice=preview("801",self.second,"「朏魄含光」「霜结的誓金枝」","第二期")

@@ -18,6 +18,10 @@ from urllib.parse import urlsplit
 from .polling import NORMAL_REFRESH_MINUTES, plan, retry_deadlines
 from .editorial import bind_event_art
 from .banner_windows import reconcile_banners
+from .banner_evidence import reconcile_channel_reports, subjects
+from .cn_banner_details import reconcile_tears_banners
+from .compound_notice import same_preload_confirmation
+from .activity_identity import ACTIVITY_TYPES, activity_title, same_activity_window
 from .version_launch import opening_evidence_available
 from .templates import observed_version
 from .parser import (PARSER_VERSION, PRIORITY, TZ, instant, parse_document,
@@ -142,17 +146,17 @@ def ingest(state, game, documents, reports, now):
 def group_identity(e):
     if e.get("publicLaunch") and e.get("startDate"):
         return (e["gameId"], e["server"], "public-launch", e["startDate"])
+    if e["eventType"] in ACTIVITY_TYPES:
+        return (e["gameId"], e["server"], e["eventType"], activity_title(e))
     title = re.sub(r"^\s*(?:【(?:公告|活动|资讯|补给)】|\[(?:公告|资讯)\])\s*", "", e["title"])
     title = re.sub(r"[\s：:，,！!。·丨|“”「」【】《》\[\]]", "", title).casefold()
-    if e["eventType"] in ("activity", "web", "reward") and (e["startTime"] or e["startDate"]) and (e["endTime"] or e["endDate"]):
-        lead = re.match(r"^[「【]([^」】]{2,45})[」】]", e["title"])
-        if lead:
-            title = lead[1]
     return (e["gameId"], e["server"], e["eventType"], title)
 
 
 def linked(a, b):
     if a.get("publicLaunch") and b.get("publicLaunch") and a.get("startDate") and a["startDate"] == b.get("startDate"):
+        return True
+    if same_preload_confirmation(a, b):
         return True
     if a["adapterId"] == b["adapterId"]:
         return False
@@ -160,6 +164,16 @@ def linked(a, b):
         return False  # reconcile_banners checked distinct runs and their featured rosters.
     if a.get("version") and b.get("version") and a["version"] != b["version"]:
         return False
+    if a["eventType"] == "banner":
+        if a.get("phase") and b.get("phase") and a["phase"] != b["phase"]:
+            return False
+        if any(bool(a.get(k)) != bool(b.get(k)) for k in ("bannerSummary", "bannerPreview")):
+            return False
+        left, right = subjects(a), subjects(b)
+        if left and right and left.isdisjoint(right):
+            return False
+    if same_activity_window(a, b):
+        return True
     boundary = lambda e: (e["startTime"], e["startDate"], e["endTime"], e["endDate"])
     if any(boundary(a)) and boundary(a) == boundary(b):
         return True
@@ -172,7 +186,7 @@ def linked(a, b):
 
 def source_evidence(event):
     fields = ("sourceUrl", "sourceId", "sourceText", "publishedAt", "lastVerifiedAt", "startTime", "endTime", "startDate", "endDate")
-    return {key: event[key] for key in fields}
+    return {key: event[key] for key in (*fields, "supplyTableImageUrl", "windowEvidenceUrl", "windowEvidenceText") if key in event}
 
 
 def add_source(match, e):
@@ -236,7 +250,12 @@ def merge_version_launch(reports):
 def merge_events(items):
     groups = defaultdict(list)
     launches = defaultdict(list)
-    for e in sorted(items, key=lambda x: (not bool(x.get("yearEvidenceUrl")), x.get("sourceTier") or "P9", x["eventId"])):
+    def source_order(event):
+        table = event.get("supplyTableImageUrl")
+        verified_table = table and table == event.get("windowEvidenceUrl") and event.get("endTime") and not event.get("conflict")
+        return (not bool(event.get("yearEvidenceUrl")), not bool(verified_table), event.get("sourceTier") or "P9", event["eventId"])
+
+    for e in sorted(items, key=source_order):
         if e.get("milestoneKind") == "version_launch" and release_number(e.get("version")):
             launches[(e["gameId"], e["server"], release_number(e["version"]))].append(e)
             continue
@@ -310,6 +329,35 @@ def release_number(value):
     return tuple(parts)
 
 
+def listed_banner(event, game, now):
+    if event["eventType"] != "banner" or event.get("isStale") or "conflict" in (event.get("startEvidenceState"), event.get("endEvidenceState")):
+        return False
+    phase = event["status"]
+    if phase in ("active", "upcoming"):
+        return True
+    if phase not in ("deadline", "unknown") or not event.get("sourceUrl"):
+        return False
+    version = release_number(event.get("version"))
+    current = release_number(game.get("currentVersion")) if not game.get("currentVersionStale") else None
+    if version and current and version < current:
+        return False
+    today = now.astimezone(TZ).date()
+    if phase == "deadline" or any(event.get(side + "TimeConfidence") in ("official", "official_rule")
+                                   and valid_day(event.get(side + "Date")) == today for side in ("start", "end")):
+        return True
+    has_roster = any(event.get(key) for key in ("upCharacters", "upEquipment", "upBangboo", "availableCharacters", "availableEquipment",
+                                               "availableBangboo", "selectableCharacters", "selectableEquipment", "choicePoolItems"))
+    has_rule = event.get("startCondition") and event.get("startTimeConfidence") in ("official", "official_rule")
+    if not (has_roster or has_rule):
+        return False
+    lower_bound = valid_day(event.get("startAfterDate"))
+    published = instant(event.get("publishedAt"))
+    return bool((version and current) or
+                (event.get("bannerAnnounced") and lower_bound and lower_bound >= today) or
+                (event.get("bannerFamilyScope") == "open_ended" and event.get("bannerFamilyNote")) or
+                (published and published <= now and published.astimezone(TZ).date() >= today - timedelta(days=14)))
+
+
 def resolve_version_window(event, game, clock):
     """An explicit version-only deadline may be known to have passed without an exact end instant."""
     current = release_number(game.get("currentVersion"))
@@ -373,7 +421,9 @@ def materialize(registry, state, now):
             if meta.get("lifecycle") and meta.get("lifecycleEvidence"):
                 lifecycle_updates.append((meta.get("lifecycleEffectiveAt") or raw.get("publishedAt") or verified, meta, raw["url"], stale))
         notices.sort(key=lambda n: (n.get("publishedAt") or "", n["id"]), reverse=True)
-        events = apply_corrections(merge_events(reconcile_banners(events, raw_documents)))
+        events = reconcile_banners(events, raw_documents)
+        events = merge_events(reconcile_tears_banners(events))
+        events = apply_corrections(reconcile_channel_reports(events))
         for event in events:
             event["status"] = status(event, generated)
         # Only sources with an explicit availability assertion or verified package+patch may promote a version.
@@ -405,20 +455,33 @@ def materialize(registry, state, now):
                           versionAdditionalSources=[corroboration] if corroboration else [],
                           currentVersionStale=not bool(fresh), versionLastVerifiedAt=latest(row["lastVerifiedAt"]
                               for row in state["records"].values() if row["raw"]["url"] == article))
+        version_urls = {public.get("versionSourceUrl"), *public.get("versionAdditionalSources", [])}
+        version_servers = {(r.get("metadata") or {}).get("server", "CN") for r in raw_documents if r["url"] in version_urls}
+        public["versionServer"] = next(iter(version_servers)) if len(version_servers) == 1 else None
         for e in events:
             condition = e.get("startCondition") or ""
-            if public.get("currentVersion") and condition == public["currentVersion"] + "版本更新后":
+            banner_update = re.fullmatch(r"(\d+(?:\.\d+)+)版本更新后", condition) if e["eventType"] == "banner" else None
+            if banner_update:
+                met = (public.get("versionSourceUrl") and not public.get("currentVersionStale") and
+                       e.get("server") and e["server"] == public["versionServer"] and
+                       release_number(banner_update[1]) == release_number(public.get("currentVersion")) and
+                       (not e.get("version") or release_number(e["version"]) == release_number(banner_update[1])))
+                e["startConditionMet"] = bool(met)
+                e["startConditionSourceUrl"] = public["versionSourceUrl"] if met else None
+                e["status"] = status(e, generated)
+            elif public.get("currentVersion") and condition == public["currentVersion"] + "版本更新后":
                 e["startConditionMet"] = not public.get("currentVersionStale")
                 e["startConditionSourceUrl"] = public.get("versionSourceUrl")
                 e["status"] = status(e, generated)
-            resolve_version_window(e, public, generated)
+            if not banner_update or e["startConditionMet"]:
+                resolve_version_window(e, public, generated)
             if e.get("publicLaunch") and e["status"] == "upcoming" and game["lifecycle"] not in ("正式运营", "停止运营"):
                 public.update(lifecycle="即将上线", lifecycleSourceUrl=e["sourceUrl"])
         if lifecycle_updates:
             public.update(lifecycle=lifecycle_updates[0][1]["lifecycle"], lifecycleSourceUrl=lifecycle_updates[0][2], lifecycleStale=lifecycle_updates[0][3])
         events.sort(key=lambda e: (e["priority"], e.get("startTime") or e.get("startDate") or "~", e["eventId"]))
         # Older text-only notices remain available on the game page. Keep the overview small.
-        visible = [e for e in events if e["status"] in ("upcoming", "active","deadline", "scheduled_today") or
+        visible = [e for e in events if e["status"] in ("upcoming", "active","deadline", "scheduled_today") or listed_banner(e, public, generated) or
                    (e["status"] in ("unknown", "awaiting_confirmation") and not e["isStale"] and
                     ((e["publishedAt"] or "")[:10] >= (generated-timedelta(days=14)).date().isoformat()
                      or (e["endTime"] or e["endDate"] or "")[:10] >= now[:10]))]
@@ -468,7 +531,7 @@ def materialize(registry, state, now):
         events = detail["events"]
         confirmed = [e for e in events if not e["isStale"] and (e["status"] in ("active","upcoming") or
                      (e["status"] == "deadline" and e["eventType"] in ("claim","shop")))]
-        emit(prefix + "banners.json", {"events": [e for e in confirmed if e["eventType"] == "banner"]})
+        emit(prefix + "banners.json", {"events": [e for e in events if listed_banner(e, detail["game"], generated)]})
         emit(prefix + "events.json", {"events": [e for e in confirmed if e["eventType"] in ("activity","reward","code","web","claim","shop")]})
         emit(prefix + "schedule.json", {"events": [e for e in starting if e["gameId"] == gid]})
         emit(prefix + "cycles.json", {"events": [e for e in confirmed if e["eventType"] == "cycle"]})

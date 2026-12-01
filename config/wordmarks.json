@@ -1,0 +1,56 @@
+{
+  "genshin": {
+    "file": "genshin.webp",
+    "ink": "light",
+    "source": "https://ys.mihoyo.com/main/",
+    "original": "https://ys.mihoyo.com/main/_nuxt/img/logo-header-full.a71d70a.png"
+  },
+  "starrail": {
+    "file": "starrail.webp",
+    "ink": "color",
+    "source": "https://sr.mihoyo.com/",
+    "original": "https://act-webstatic.mihoyo.com/puzzle/hkrpg/pz_b0MGFJ97Vb/resource/puzzle/2026/10/26/3f68db0f16213234abaaab3e96780ddb_8472796373709870451.png"
+  },
+  "honkai3": {
+    "file": "honkai3.webp",
+    "ink": "light",
+    "source": "https://www.bh3.com/",
+    "original": "https://act-webstatic.mihoyo.com/puzzle/bh3/pz_xRe4rxj1Rc/resource/puzzle/2026/03/27/0b11cf4223568f69868a3fe72e798b64_904135022641781721.png"
+  },
+  "tears": {
+    "file": "tears.png",
+    "ink": "light",
+    "source": "https://wd.mihoyo.com/",
+    "original": "https://webstatic.mihoyo.com/upload/op-public/2021/09/15/8f738dec18db4d18e555282daa1de967_4304312242799096835.png"
+  },
+  "ggz": {
+    "file": "ggz.png",
+    "ink": "color",
+    "source": "https://www.benghuai.com/index/",
+    "original": "https://uploadstatic.mihoyo.com/bh2/upload/officialsites/201909/game-tion-1-logo_1568108462_4035.png"
+  },
+  "nexus": {
+    "file": "nexus.webp",
+    "ink": "color",
+    "source": "https://hyp-api.mihoyo.com/hyp/hyp-connect/api/getGames?launcher_id=jGHBHlcOq1&language=zh-cn",
+    "original": "https://launcher-webstatic.hoyoverse.com/launcher-public/2026/08/26/7e240e39a0c261dbc0a41d3702994ab0_6192632912255616306.png"
+  },
+  "petit": {
+    "file": "petit.webp",
+    "ink": "light",
+    "source": "https://hyp-api.mihoyo.com/hyp/hyp-connect/api/getGames?launcher_id=jGHBHlcOq1&language=zh-cn",
+    "original": "https://launcher-webstatic.mihoyo.com/launcher-public/2026/08/22/da179825f1b907392361f9f8ad07417b_8572155675488728133.png"
+  },
+  "origin": {
+    "file": "origin.webp",
+    "ink": "light",
+    "source": "https://nodusfall.mihoyo.com/",
+    "original": "https://fastcdn.mihoyo.com/mi18n/kl_cn/m20260608hy2ggc4pog/upload/23af2b86aacfcd81182263e2422bc37a_3225087756115037236.png"
+  },
+  "zzz": {
+    "file": "zzz.svg",
+    "ink": "light",
+    "source": "https://zzz.mihoyo.com/main",
+    "original": "https://zzz.mihoyo.com/_nuxt/img/logo-sm.1b88313.svg"
+  }
+}

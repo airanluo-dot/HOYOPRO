@@ -178,7 +178,15 @@ dialog::backdrop { background:rgba(14,17,24,.48); }
 .tile-content h3 {font-weight:600;}
 .tile-art {display:block;}
 .category-header {width:87.5%;max-width:1680px;margin:auto;display:flex;align-items:baseline;justify-content:space-between;gap:18px;padding:96px 0 56px;}
-.category-header h1 {font-weight:600;font-size:80px;line-height:1.05;letter-spacing:-.015em;}
+.category-header h1 {position:relative;font-weight:600;font-size:80px;line-height:1.05;letter-spacing:-.015em;}
+.wordmark-name:has(+ .game-wordmark) {visibility:hidden;}
+.game-wordmark {position:absolute;inset:0 auto 0 0;width:min(3.5em,45vw);height:100%;object-fit:contain;object-position:left center;}
+@media (prefers-color-scheme: light) {
+  [data-wordmark-ink="light"] .game-wordmark {filter:brightness(0.16);}
+}
+@media (prefers-color-scheme: dark) {
+  [data-wordmark-ink="dark"] .game-wordmark {filter:brightness(0) invert(0.96);}
+}
 .category-header p {font-size:22px;font-weight:550;text-align:right;text-wrap:balance;}
 .chapter-nav {overflow-x:auto;scrollbar-width:thin;padding:4px 0 15px;}
 .chapter-scroll {display:flex;justify-content:center;gap:clamp(16px,3vw,54px);width:max-content;min-width:100%;padding-inline:6.25%;}

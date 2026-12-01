@@ -2,7 +2,7 @@ import {mountGallery} from './gallery.mjs';
 import {mountOfficialMedia,unmountOfficialMedia} from './inline-media.mjs';
 import {renderNavigation} from './navigation.mjs';
 import { TYPES, STATES, DAY, epoch, formatStamp, beijingDay, endpoint, timeLabel, timeState, stateLabel,
-  schedule, listedEvents, rankHighlights, countdownText, relevantSide, pendingStart, pickFeature, isStale } from './model.mjs';
+  schedule, listedEvents, listedBanner, bannerGroup, bannerLabel, rankHighlights, countdownText, relevantSide, pendingStart, pickFeature, isStale } from './model.mjs';
 
 const $ = id => document.getElementById(id);
 const main = $('main'), panel = $('panel');
@@ -323,6 +323,15 @@ function eventTiming(e) {
   return '<span class="timing">' + esc(timeLabel(e,side,now())) + (p.day || p.range ? ' ' + label : '') + '</span>';
 }
 function names(list) { return items(list).map(x => typeof x === 'string' ? x : [x.rarity ? x.rarity + '★' : '', x.name].filter(Boolean).join(' ')).filter(Boolean).join('、'); }
+function bannerOptions(e) {
+  const directed=e.gameId==='genshin' && e.title.includes('集录祈愿');
+  const groups=items(e.selectableEquipmentGroups);
+  const equipmentLabel=directed ? '可选定轨装备' : e.selectableEquipmentCount ? '可选装备（任选'+e.selectableEquipmentCount+'件）' : '可选装备';
+  return [['可获取角色',names(e.availableCharacters)],['可获取装备',names(e.availableEquipment)],['可获取邦布',names(e.availableBangboo)],
+    [directed?'可选定轨角色':'可选角色',names(e.selectableCharacters)],
+    ...(groups.length ? groups.map((group,i)=>['自选装备组合 '+(i+1),names(group)]) : [[equipmentLabel,names(e.selectableEquipment)]]),
+    ['可选项',names(e.choicePoolItems)]].filter(([,value])=>value);
+}
 function highlightCard(e) {
   const game=gameById.get(e.gameId), art=verifiedEventArt(e), href=https(e.sourceUrl) || gameLink(game.id);
   const imageLink=art ? '<a class="tile-art" href="'+esc(href)+'" data-event="'+esc(e.eventId)+'" aria-label="'+esc(e.title)+'">'+sourceImg(art,'','tile-img')+'</a>' : '';
@@ -354,18 +363,36 @@ function allGames(games) {
     '<button type="button" data-gallery-prev aria-label="上一款游戏">'+icon('right')+'</button><button type="button" data-gallery-next aria-label="下一款游戏">'+icon('right')+'</button>'+
     '<button type="button" data-gallery-play aria-label="播放游戏轮播"><svg viewBox="0 0 20 20" aria-hidden="true"><path class="play-glyph" d="M5 3.5 16 10 5 16.5Z"/><path class="pause-glyph" d="M5 4h3.4v12H5zm6.6 0H15v12h-3.4z"/></svg></button></div></div></section>';
 }
-function scheduleRow(e) {
+function scheduleRow(e,section,group) {
   const g = gameById.get(e.gameId);
-  const up = [names(e.upCharacters),names(e.upEquipment)].filter(Boolean).join(' / ');
+  const up = [names(e.upCharacters),names(e.upEquipment),names(e.upBangboo)].filter(Boolean).join(' / ');
+  const options = section==='banners' ? bannerOptions(e).map(([label,roster])=>'<p class="up-list">'+esc(label)+' · '+esc(roster)+'</p>').join('') : '';
+  const status = section==='banners' ? bannerLabel(e,now(),group) : '';
   const side = relevantSide(e,now());
   const point = side && endpoint(e,side);
   const launchDay = building && !e.isStale && e.milestoneKind==='version_launch' && pendingStart(timeState(e,now())) && point?.day;
   const absolute = point?.trusted && Number.isFinite(point.exact) ? '<span class="entry-date">' + esc(formatStamp(e[side+'Time'])) + (side === 'end' ? ' 截止':' 开始') + '</span>' : '';
-  return '<li class="entry"'+publishedEnd(e)+(launchDay?' data-version-launch-day="'+esc(launchDay)+'"':'')+'><div class="entry-main"><div class="meta">' + esc([g?.name,typeName(e),e.isStale ? '数据可能过期':''].filter(Boolean).join(' / ')) + '</div>' +
-    itemButton(e) + (up ? '<p class="up-list">UP · ' + esc(up) + '</p>' : '') + '</div><div class="entry-time">' + absolute + eventTiming(e) + '</div></li>';
+  return '<li class="entry"'+publishedEnd(e)+(launchDay?' data-version-launch-day="'+esc(launchDay)+'"':'')+'><div class="entry-main"><div class="meta">' + esc([g?.name,typeName(e),status,e.isStale ? '数据可能过期':''].filter(Boolean).join(' / ')) + '</div>' +
+    itemButton(e) + (up ? '<p class="up-list">UP · ' + esc(up) + '</p>' : '') +
+    options + '</div><div class="entry-time">' + absolute + eventTiming(e) + '</div></li>';
 }
 function moreLabel(expanded,total) {
   return (expanded ? '收起' : '显示全部 ' + total + ' 项') + icon(expanded ? 'up' : 'right');
+}
+const bannerGroups=[
+  ['open','开放中','当前无开放中的限时卡池'],
+  ['announced','已官宣，尚未开放','暂无已官宣的待开放卡池。'],
+  ['unconfirmed','开放状态待核实','暂无待核实的卡池。']
+];
+function groupBanners(rows,game,events,t) {
+  const buckets={open:[],announced:[],unconfirmed:[]};
+  for (const e of rows) buckets[bannerGroup(e,game,t,events)].push(e);
+  return buckets;
+}
+function bannerLists(buckets) {
+  return bannerGroups.filter(([key])=>key!=='unconfirmed' || buckets[key].length).map(([key,title,empty])=>
+    '<div data-banner-group="'+key+'"><h3 class="precision-head">'+title+'</h3>'+
+    paginate(buckets[key],'banners-'+key,e=>scheduleRow(e,'banners',key),empty)+'</div>').join('');
 }
 function paginate(rows,key,template,empty='暂无已核实的相关事项。',limit=6) {
   if (!rows.length) return '<p class="empty">' + esc(empty) + '</p>';
@@ -450,7 +477,7 @@ function detailsPage() {
   const live = canOperate(g);
   const byType = types => ongoing.filter(e => types.includes(e.eventType));
   const sections = live ? [
-    ['banners','卡池',byType(['banner'])],
+    ['banners','卡池',events.filter(e=>listedBanner(e,g,now()))],
     ['activities','活动与免费领取',byType(['activity','reward','web','shop','claim','code'])],
     ['upcoming','未来日程',future],
     ['cycles','周期玩法',byType(['cycle'])],
@@ -460,12 +487,17 @@ function detailsPage() {
   const visible = sections.filter(([id,,rows]) => rows.length || (live && id !== 'other' && !(id === 'banners' && declarations && !declarations.includes('banner'))) || (!live && id === 'milestones'));
   const nav = [...visible.map(([id,title]) => [id,title]),['announcements','官方公告']];
   const navMarkup = '<nav class="chapter-nav" aria-label="详情页分区"><div class="chapter-scroll">' + nav.map(([id,title],i) => '<a href="'+localLink(id)+'" style="--i:'+i+'">'+chapterIcon(id)+'<span>'+esc(title)+'</span></a>').join('') + '</div></nav>';
-  const intro = '<header class="category-header"><h1 id="hero-title">' + esc(g.name) + '</h1><p>' + esc(version(g) || lifecycle(g)) + '</p></header>';
+  const mark = page.dataset.wordmark;
+  const title = mark && !failedImages.has(mark)
+    ? '<span class="wordmark-name">'+esc(g.name)+'</span><img class="game-wordmark" src="./wordmarks/'+esc(mark)+'" alt="'+esc(g.name)+'">'
+    : esc(g.name);
+  const intro = '<header class="category-header"><h1 id="hero-title" aria-label="'+esc(g.name)+'">' + title + '</h1><p>' + esc(version(g) || lifecycle(g)) + '</p></header>';
   const empty = g.health === 'error' || g.health === 'unconfigured' ? '当前数据源未能提供可核实的记录。' : '暂无已核实的相关记录。';
   const progress = '<div class="detail-wrap wrap" id="progress"><div class="game-overview"><div><p class="meta">游戏状态</p><strong>' + esc(lifecycle(g)) + '</strong>' +
     (version(g) ? '<p>' + esc(version(g)) + '</p>' : '') + '</div><div><p class="meta">最近核实 · 北京时间</p><strong class="stamp">' + esc(formatStamp(g.lastVerifiedAt)) + '</strong>' +
     (statusLabel(g) ? '<p class="warning">' + esc(statusLabel(g)) + '</p>' : '') + '</div>' + external(g.officialUrl,'游戏官网') + '</div>' +
-    visible.map(([id,title,rows]) => '<section class="detail-section" id="' + id + '">' + sectionHead(title) + paginate(rows,id,scheduleRow,empty) + '</section>').join('') +
+    visible.map(([id,title,rows]) => '<section class="detail-section" id="' + id + '">' + sectionHead(title) +
+      (id==='banners' ? bannerLists(groupBanners(rows,g,events,now())) : paginate(rows,id,scheduleRow,empty)) + '</section>').join('') +
     '<section class="detail-section" id="announcements">' + sectionHead('官方公告') + paginate(items(detail.announcements),'notices',announcementRow,empty,8) + '</section></div>';
   return intro + navMarkup + categoryFeature(g,feature) + progress;
 }
@@ -497,7 +529,8 @@ function nextBoundary() {
 function publishedEmpty(list,message) {
   const note=document.createElement('p');
   note.className='empty';
-  note.textContent=message;
+  const key=list.closest('[data-banner-group]')?.dataset.bannerGroup;
+  note.textContent=bannerGroups.find(([group])=>group===key)?.[2] || message;
   list.replaceWith(note);
 }
 function repairPublishedList(group) {
@@ -514,6 +547,23 @@ function repairPublishedList(group) {
   button.hidden=total<=limit;
   if (button.hidden) { ui.more.delete(button.dataset.more);button.setAttribute('aria-expanded','false'); }
   else button.innerHTML=moreLabel(expanded,total);
+}
+function reconcilePublishedBanners(t) {
+  const section=$('banners');
+  if (!section?.querySelector('[data-banner-group]') || !data.detail) return;
+  const {game,events}=data.detail;
+  const buckets=groupBanners(events.filter(e=>listedBanner(e,game,t)),game,events,t);
+  const changed=bannerGroups.some(([key])=>{
+    const group=section.querySelector('[data-banner-group="'+key+'"]');
+    const roots=[group,group?.querySelector('template')?.content].filter(Boolean);
+    const links=roots.flatMap(root=>[...root.querySelectorAll('[data-event]')]);
+    return links.length!==buckets[key].length || links.some((link,i)=>link.dataset.event!==buckets[key][i].eventId);
+  });
+  if (!changed) return;
+  for (const group of section.querySelectorAll('[data-banner-group]')) group.remove();
+  section.insertAdjacentHTML('beforeend',bannerLists(buckets));
+  activateTimers(section);
+  publishedEndsChanged=true;
 }
 function reconcilePublishedEnds(t,mountReplacement=true) {
   const today=beijingDay(t), expired=[],groups=new Set(),plainLists=new Set(),changedIds=new Set();
@@ -573,7 +623,7 @@ function reconcilePublishedEnds(t,mountReplacement=true) {
     }
   }
   if (ui.dialog?.type==='event' && changedIds.has(ui.dialog.id)) openEvent(ui.dialog.id,true);
-  if (!expired.length) return;
+  if (!expired.length) { reconcilePublishedBanners(t); return; }
   publishedEndsChanged=true;
 
   // Keep the scroll layer inside content that will survive. A browser can otherwise retain
@@ -609,6 +659,7 @@ function reconcilePublishedEnds(t,mountReplacement=true) {
   }
   for (const group of groups) repairPublishedList(group);
   for (const list of plainLists) if (list.isConnected && !list.childElementCount) publishedEmpty(list,'暂无已核实的相关事项。');
+  reconcilePublishedBanners(t);
   const cards=$('highlights')?.querySelector('.tile-grid');
   if (cards && !cards.childElementCount) publishedEmpty(cards,'暂无符合近期范围的已核实重点。');
   if (detailChanged && mountReplacement) mountOfficialMedia(main.querySelector('#detail-feature .category-media[data-game-kv]'),data.assets[selected],gameById.get(selected)?.name);
@@ -826,12 +877,13 @@ function openEvent(id,refresh=false) {
   if (!e) { if (panel.open) panel.close(); return; }
   ui.dialog = {type:'event',id};
   const facts = [
-    ['游戏',gameById.get(e.gameId)?.name], ['类型',typeName(e)], ['当前状态',stateLabel(e,now())],
+    ['游戏',gameById.get(e.gameId)?.name], ['类型',typeName(e)], ['当前状态',listedBanner(e,gameById.get(e.gameId),now()) ?
+      bannerLabel(e,now(),bannerGroup(e,gameById.get(e.gameId),now(),[...eventById.values()])) : stateLabel(e,now())],
     ['时间适用范围',e.availabilityScope==='limited_rewards' ? '限时奖励' : e.availabilityScope==='permanent' ? '永久开放内容' : null],
     ['限时结束后',e.permanentContentNote],
     ['所属版本',e.version],['适用服务器',e.server],['开始',timeLabel(e,'start',now())],['结束',timeLabel(e,'end',now())],
     ['UP 角色',names(e.upCharacters)],['UP 装备',names(e.upEquipment)],['奖励',Array.isArray(e.rewards) ? names(e.rewards) : e.rewards],
-    ['可选定轨角色',names(e.selectableCharacters)],['可选定轨装备',names(e.selectableEquipment)],
+    ['UP 邦布',names(e.upBangboo)],...bannerOptions(e),
     ['参与条件',e.conditions],['核实时间',e.lastVerifiedAt ? formatStamp(e.lastVerifiedAt) : null]
   ].filter(([,v]) => v && typeof v !== 'object');
   const art = eventArt(e);
@@ -845,6 +897,7 @@ function openEvent(id,refresh=false) {
     (e.isStale ? '<p class="warning">此记录可能已过期。</p>' : '') +
     (evidence ? '<details class="evidence"><summary>查看原文依据</summary><blockquote>' + esc(e.sourceText) + '</blockquote></details>' : '') +
     external(e.sourceUrl,'查看官方原文') +
+    (e.supplyTableImageUrl ? '<p>'+external(e.supplyTableImageUrl,'查看官方补给时间表')+'</p>' : '') +
     (e.actualOpenSourceUrl && e.actualOpenSourceUrl!==e.sourceUrl ? '<p>'+external(e.actualOpenSourceUrl,'查看官方开服确认')+'</p>' : '') +
     (e.endConditionSourceUrl && e.endConditionSourceUrl!==e.sourceUrl ? '<p>'+external(e.endConditionSourceUrl,'查看版本时限依据')+'</p>' : ''),refresh);
 }
@@ -962,6 +1015,11 @@ document.addEventListener('load',e => {
 },true);
 document.addEventListener('error',e => {
   const el = e.target;
+  if (el instanceof HTMLImageElement && el.matches('.game-wordmark')) {
+    failedImages.add(page.dataset.wordmark);
+    el.remove();
+    return;
+  }
   if (!(el instanceof HTMLImageElement) || !el.matches('.hero-img,.tile-img,.dialog-img,.category-img,.gallery-img')) return;
   const src = el.dataset.artKey || el.getAttribute('src');
   if (src) failedImages.add(src);
@@ -1017,6 +1075,11 @@ window.addEventListener('resize',()=>{
 });
 window.addEventListener('pageshow',runTicker);
 if (!building) {
+  const mark=main.querySelector('.game-wordmark');
+  if (mark?.complete && !mark.naturalWidth) {
+    failedImages.add(page.dataset.wordmark);
+    mark.remove();
+  }
   attachPublishedPage();
   setInterval(() => { if (!document.hidden && Date.now()-lastChecked >= 300000) load(); }, 60000);
   runTicker();

@@ -41,6 +41,9 @@ jobs:
         if: steps.window.outputs.run == 'true'
         run: |
           python -m pip install -r requirements-art.txt
+          if ! command -v tesseract >/dev/null || ! tesseract --list-langs | grep -qx chi_sim; then
+            sudo apt-get update -qq && sudo apt-get install -y -qq tesseract-ocr tesseract-ocr-chi-sim || echo 'OCR unavailable for this run'
+          fi
           python -m unittest discover -s tests -p 'test_*.py'
           node --test tests/*.test.mjs
       - name: Collect and validate evidence
@@ -70,9 +73,6 @@ jobs:
       - name: Read calendar posters when OCR is available
         if: steps.collect.outputs.collected == 'true' || github.event_name == 'push'
         run: |
-          if ! command -v tesseract >/dev/null || ! tesseract --list-langs | grep -qx chi_sim; then
-            sudo apt-get update -qq && sudo apt-get install -y -qq tesseract-ocr tesseract-ocr-chi-sim || echo 'OCR unavailable for this run'
-          fi
           python -m collector.calendar_ocr
           python scripts/preserve-release.py
       - name: Write publication links

@@ -6,7 +6,7 @@ from datetime import date, datetime, timedelta, timezone
 from urllib.parse import urlsplit
 
 TZ = timezone(timedelta(hours=8))
-PARSER_VERSION = "1.6.0"
+PARSER_VERSION = "1.7.0"
 PRIORITY = {"launch": 0, "test": 0, "version": 0, "banner": 1, "livestream": 1,
             "reward": 1, "code": 1, "activity": 2, "maintenance": 2, "preload": 2,
             "cycle": 2, "claim": 2, "shop": 2, "web": 2, "development": 3}
@@ -567,6 +567,18 @@ def _parse_document(raw, now, extra_hosts, keep_release_notice):
     metadata = raw.get("metadata") or {}
     only_notice = metadata.get("eventType") == "announcement"
     kind = metadata.get("eventType") or classify(title)
+    from .cn_banner_details import classify_banner
+    kind = classify_banner(raw, kind, body)
+    if game_id == "zzz":
+        from .zzz_channels import HEADING, permanent_channel_notice
+        if not kind and HEADING.fullmatch(title):
+            kind = "banner"
+        if permanent_channel_notice(title, body):
+            only_notice, kind = True, None
+    if not kind and game_id == "genshin" and raw.get("sourceTier") in ("P0", "P1", "P2"):
+        from .banner_windows import genshin_wish_name
+        if genshin_wish_name(title, body):
+            kind = "banner"
     if kind == "livestream" and ("回顾" in title or re.search(r"前瞻(?:特别)?节目(?:现已|已经)结束",body[:250])):
         only_notice,kind=True,None
     if kind not in PRIORITY:
@@ -698,17 +710,10 @@ def _parse_document(raw, now, extra_hosts, keep_release_notice):
         if split:
             return notice, split
     if kind == "banner":
-        # Multiple character/equipment channels in one official ZZZ announcement.
-        headers = list(re.finditer(r'(?m)^\s*(「[^」\n]{1,50}」调频活动)\s*$', body))
-        if len(headers) > 1:
-            banners = []
-            for i, heading in enumerate(headers):
-                section = body[heading.end():headers[i + 1].start() if i + 1 < len(headers) else len(body)].split("※", 1)[0]
-                names = re.findall(r"限定([SA]级)(代理人|音擎)\[([^\]\n]{1,75})\]", section)
-                banner = dict(e, assets=[], title=heading[1], eventId=identity + "-" + stable(heading[1])[:10], sourceText=short(heading[1] + section, 360),
-                              upCharacters=[n for _, k, n in names if k == "代理人"], upEquipment=[n for _, k, n in names if k == "音擎"])
-                banners.append(banner)
-            return notice, banners
+        from .zzz_channels import official_channels
+        channels = official_channels(e, body)
+        if channels:
+            return notice, channels
     if metadata.get("derivedSection"):
         e["assets"] = []
         e["parentSourceId"] = metadata.get("parentSourceId")
@@ -724,13 +729,27 @@ def parse_document(raw, now, extra_hosts=(), *, game_name=None):
     if (raw.get("sourceTier") in ("P0", "P1", "P2") and metadata.get("kind") not in ("resource", "homepage")
             and not metadata.get("derivedSection") and metadata.get("timezone", "Asia/Shanghai") == "Asia/Shanghai"):
         releases = version_launch_statements(text(raw.get("title")), text(raw.get("text")), game_name, raw.get("publishedAt"))
-    notice, events = _parse_document(raw, now, extra_hosts, bool(releases))
+    additional_banners = []
+    if raw["gameId"] == "zzz" and raw.get("sourceTier") in ("P0", "P1", "P2") and not metadata.get("derivedSection"):
+        from .zzz_channels import supplementary_channels
+        additional_banners = supplementary_channels(raw, game_name)
+    notice, events = _parse_document(raw, now, extra_hosts, bool(releases or additional_banners))
+    from .compound_notice import compound_notice
+    notice, events = compound_notice(raw, now, extra_hosts, notice, events)
+    for facts in additional_banners if notice else ():
+        common = {k: v for k, v in notice.items() if k != "id"}
+        key = stable(notice["id"], "banner", facts["title"], facts.get("startCondition"))
+        banner = _event_record(common, key, "banner", metadata, facts["version"], "")
+        banner.update(facts, eventType="banner", description=facts["sourceText"], assets=[])
+        events.append(banner)
     for release in releases if notice else ():
         common = {k: v for k, v in notice.items() if k != "id"}
         key = stable(notice["id"], "version_launch", release["sourceText"])
         milestone = _event_record(common, key, "version", metadata, release["version"], "")
         milestone.update(release, eventType="version", description=release["sourceText"], assets=[], cancelled=False)
         events.append(milestone)
+    from .cn_banner_details import refine_banners
+    events = refine_banners(raw, notice, events, now)
     # Template-specific children and later corroboration can complete a formerly missing boundary.
     for event in events:
         for side in ("start", "end"):

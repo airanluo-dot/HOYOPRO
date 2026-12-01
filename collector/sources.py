@@ -296,7 +296,7 @@ def art_evidence(covers=(), sections=()):
     return evidence
 
 
-def rich_image_sections(inserts):
+def rich_image_markup(inserts):
     parser = _PlainHTML()
     for op in inserts:
         value = op.get("insert")
@@ -307,7 +307,11 @@ def rich_image_sections(inserts):
             url = image.get("url") or image.get("src") if isinstance(image, dict) else image
             if isinstance(url,str):
                 parser.handle_starttag("img",[("src",url)])
-    return parser.image_sections()
+    return parser
+
+
+def rich_image_sections(inserts):
+    return rich_image_markup(inserts).image_sections()
 
 
 # Keep publisher material pertinent to calendars. This gate applies to titles (not footers).
@@ -320,6 +324,14 @@ def relevant(title, body="", game_name=None, published=None):
         return False
     if INCLUDE.search(title):
         return True
+    if game_name == "原神" and body:
+        from .banner_windows import genshin_wish_name
+        if genshin_wish_name(title, body):
+            return True
+    if game_name == "绝区零" and body:
+        from .zzz_channels import permanent_channel_notice
+        if permanent_channel_notice(title, body):
+            return True
     from .version_launch import version_launch_statements
     return bool(body and version_launch_statements(title, body, game_name, published))
 
@@ -357,6 +369,7 @@ def notices(game, src):
 
 
 def cms(game, src):
+    from .supply_table import supply_table_metadata
     params = {"iChanId": src["channel"], "iPageSize": 40, "iPage": 1,
               "sLangKey": "zh-cn", "isPreview": 0}
     if src.get("appId"):
@@ -386,6 +399,7 @@ def cms(game, src):
                           images + body.images, category=item.get("sCategoryName"),
                           **art_evidence([pic.get("url") for name in ("news-poster","news-banner")
                                           for pic in (ext.get(name) or []) if isinstance(pic,dict)],body.image_sections()),
+                          **supply_table_metadata(game["id"],title,body.parts,body.image_positions),
                           officialLinks=body.links[:12]))
     return output
 
@@ -399,6 +413,7 @@ def verified(item, src, uid):
 
 
 def miyoushe(game, src):
+    from .supply_table import supply_table_metadata
     categories = {}
     for category in (1, 2, 3):
         index = api(url_at(src["url"], gids=src["gid"], type=category, page_size=50))
@@ -433,9 +448,11 @@ def miyoushe(game, src):
                         if isinstance(embed, dict) and isinstance(embed.get("link"), str):
                             links.append(embed["link"])
                 canonical = "https://www.miyoushe.com/%s/article/%s" % (src["slug"], key)
+                markup = rich_image_markup(inserts)
                 output.append(doc(game, src, key, title, body, canonical,
                                   published, [post.get("cover")] + (post.get("images") or []),
-                                  **art_evidence([post.get("cover")],rich_image_sections(inserts)),
+                                  **art_evidence([post.get("cover")],markup.image_sections()),
+                                  **supply_table_metadata(game["id"],title,markup.parts,markup.image_positions),
                                   categories=categories.get(key, []), uid=uid, officialLinks=links[:12],
                                   revisedAt=from_unix(post.get("updated_at"))))
             following = str(data.get("next_offset") or "")

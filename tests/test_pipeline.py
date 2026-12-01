@@ -154,6 +154,31 @@ class Storage(unittest.TestCase):
     def setUp(self):
         self.state = {"format":1,"records":{},"sources":{}}
 
+    def test_conditional_banner_requires_current_version_evidence_from_its_server(self):
+        game = dict(GAME, id="zzz", name="绝区零", sources=GAME["sources"] + [{"id": "version"}])
+        report = dict(REPORT, gameId="zzz")
+        pool = raw("8.1版本限时频段", "本期代理人与音擎调频活动时间为：8.1版本更新后 ~ 2026/12/5 17:00\n"
+                   "「星灯」调频活动\n活动期间，限定S级代理人[甲]的调频获取概率将大幅提升！", gameId="zzz")
+        for version, server, ok, opened in [(None, "CN", True, False), ("8.0", "CN", True, False),
+                                            ("8.1", "global", True, False), ("8.1", "CN", False, False),
+                                            ("8.1", "CN", True, True)]:
+            with self.subTest(version=version, server=server, ok=ok):
+                state = {"format": 1, "records": {}, "sources": {}}
+                documents = [pool]
+                if version:
+                    documents.append(raw("版本状态", "目前已正式开放。", id="version", gameId="zzz", sourceId="version",
+                                         url="https://www.mihoyo.com/version", metadata={"currentVersion": version, "server": server}))
+                ingest(state, game, documents, [report, dict(report, sourceId="version", ok=True)], NOW)
+                if not ok:
+                    ingest(state, game, [pool], [report, dict(report, sourceId="version", ok=False)], NOW)
+                files = materialize([game], state, NOW)
+                event, = files["games/zzz/banners.json"]["events"]
+                self.assertEqual(event["startConditionMet"], opened)
+                self.assertEqual(event["status"], "active" if opened else "deadline")
+                self.assertIsNone(event["startTime"])
+                self.assertEqual(event["endTime"], "2026-12-05T17:00:00+08:00")
+                self.assertIn(event["eventId"], [e["eventId"] for e in files["overview.json"]["games"][0]["events"]])
+
     def test_unchanged_notice_keeps_modification_time(self):
         ingest(self.state,GAME,[raw()],[REPORT],NOW)
         later = "2026-11-30T10:00:00+00:00"

@@ -22,8 +22,8 @@ const select = (obj, keys) => Object.fromEntries(keys.filter(k=>obj?.[k] !== und
 const safeJSON = value => JSON.stringify(value).replace(/[<>&\u2028\u2029]/g, ch=>'\\u'+ch.charCodeAt(0).toString(16).padStart(4,'0'));
 const routeFor = id => id ? './games/'+id+'/' : './';
 const headerKeys = ['schemaVersion','snapshotId','generatedAt','lastVerifiedAt'];
-const gameKeys = ['id','name','lifecycle','officialUrl','health','lastVerifiedAt','supportedTypes','currentVersion','currentVersionName','currentVersionStale','versionSourceUrl'];
-const recordKeys = ['eventId','id','gameId','eventType','title','description','version','versionName','server','timezone','startTime','endTime','startDate','endDate','startTimePrecision','endTimePrecision','startTimeConfidence','endTimeConfidence','startCondition','startConditionMet','timeRange','isStale','status','priority','requiresConfirmation','actualOpenConfirmed','actualOpenSourceUrl','sourceUrl','sourceText','availabilityScope','permanentContentNote','startEvidenceState','endEvidenceState','endedByRule','versionPeriodActive','limitedToVersion','endCondition','endConditionSourceUrl','startConditionSourceUrl','calendarYearBasis','originalTimeText','endIsExpected','expectedEndTime','milestoneKind','phase','selectableCharacters','selectableEquipment','choicePoolItems','bannerFamilyScope','bannerFamilyNote','windowEvidenceUrl','windowEvidenceText','editorialAssets','upCharacters','upEquipment','code','codes','reward','rewards','conditions','publishedAt','lastVerifiedAt'];
+const gameKeys = ['id','name','lifecycle','officialUrl','health','lastVerifiedAt','supportedTypes','currentVersion','currentVersionName','currentVersionStale','versionSourceUrl','versionServer'];
+const recordKeys = ['eventId','id','gameId','eventType','title','description','version','versionName','server','timezone','startTime','endTime','startDate','endDate','startTimePrecision','endTimePrecision','startTimeConfidence','endTimeConfidence','startCondition','startConditionMet','timeRange','isStale','status','priority','requiresConfirmation','actualOpenConfirmed','actualOpenSourceUrl','sourceUrl','sourceText','availabilityScope','permanentContentNote','startEvidenceState','endEvidenceState','endedByRule','versionPeriodActive','limitedToVersion','endCondition','endConditionSourceUrl','startConditionSourceUrl','calendarYearBasis','originalTimeText','endIsExpected','expectedEndTime','milestoneKind','phase','selectableCharacters','selectableEquipment','selectableEquipmentGroups','selectableEquipmentCount','choicePoolItems','supplyTableImageUrl','bannerFamilyScope','bannerFamilyNote','bannerAnnounced','startAfterDate','availableCharacters','availableEquipment','availableBangboo','upBangboo','windowEvidenceUrl','windowEvidenceText','editorialAssets','upCharacters','upEquipment','code','codes','reward','rewards','conditions','publishedAt','lastVerifiedAt'];
 
 function pageSeed(snapshot, detail, ids) {
   const {overview, catalogue, status, assets, eventImages, deploy} = snapshot;
@@ -37,7 +37,9 @@ function pageSeed(snapshot, detail, ids) {
   };
   const games = overview.games.map(g=>({...select(g,gameKeys),events:[]}));
   const homeRecords = detail ? [] : catalogue.events.filter(keep).map(thin);
-  const detailRecords = detail ? detail.events.filter(keep).map(thin) : [];
+  const bannerVersions = new Set(detail?.events.filter(e=>e.eventType==='banner' && keep(e)).map(e=>e.version).filter(Boolean));
+  const detailRecords = detail ? detail.events.filter(e=>keep(e) || (bannerVersions.has(e.version) && e.status==='upcoming' &&
+    (e.eventType==='maintenance' || e.milestoneKind==='version_launch'))).map(thin) : [];
   return {
     partial:true, overview:{...header,health:overview.health,games,featured:[],starting:[],ending:[]},
     catalogue:detail ? null : {...header,events:homeRecords},
@@ -55,7 +57,8 @@ function freezeDocument({route, snapshotId, records, canonicalPage, versions}) {
   const tails = [...doc.querySelectorAll('template')].map(el=>el.content);
   const all = selector => [doc,...tails].flatMap(root=>[...root.querySelectorAll(selector)]);
   // Collapsed tail anchors work natively. Only visible records require immediate JS detail handlers.
-  const ids = [...new Set([...doc.querySelectorAll('[data-event]')].map(el=>el.dataset.event).filter(Boolean))];
+  const bannerTailLinks=[...doc.querySelectorAll('#banners template[data-page-tail]')].flatMap(t=>[...t.content.querySelectorAll('[data-event]')]);
+  const ids = [...new Set([...doc.querySelectorAll('[data-event]'),...bannerTailLinks].map(el=>el.dataset.event).filter(Boolean))];
   const beijing = stamp => new Intl.DateTimeFormat('zh-CN',{timeZone:'Asia/Shanghai',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date(stamp)).replaceAll('/','.');
   for (const a of all('[href^="#"]')) a.setAttribute('href', route+a.getAttribute('href'));
   for (const el of all('[data-event]')) {
@@ -127,6 +130,7 @@ function snapshotRecordMap(catalogue, detail) {
 
 async function main() {
   const template=await fs.readFile(path.join(ROOT,'templates/page.html'),'utf8');
+  const wordmarks=JSON.parse(await fs.readFile(path.join(ROOT,'config/wordmarks.json'),'utf8'));
   const [overview,catalogue,status,assets,eventImages,deploy]=await Promise.all([
     'data/v1/overview.json','data/v1/events.json','data/v1/status.json','assets/games.json','assets/events.json','deployment.json'
   ].map(JSON_FILE));
@@ -153,7 +157,13 @@ async function main() {
   async function capture(id,detail) {
     const route=routeFor(id);
     const base=id?'../../':'./';
-    const shell=template.replaceAll('__GAME_ID__',id).replaceAll('__BASE_HREF__',base).replaceAll('__ROUTE_HREF__',route).replaceAll('__GAME_IDS_JSON__',safeJSON(ids));
+    const mark=wordmarks[id];
+    if(mark) {
+      assert(/^[a-z0-9-]+\.(?:webp|png|svg)$/.test(mark.file) && ['light','dark','color'].includes(mark.ink));
+      await fs.access(path.join(PUBLIC,'wordmarks',mark.file));
+    }
+    const markAttrs=mark ? ' data-wordmark="'+mark.file+'" data-wordmark-ink="'+mark.ink+'"' : '';
+    const shell=template.replace('__WORDMARK_ATTR__',markAttrs).replaceAll('__GAME_ID__',id).replaceAll('__BASE_HREF__',base).replaceAll('__ROUTE_HREF__',route).replaceAll('__GAME_IDS_JSON__',safeJSON(ids));
     const page=await browser.newPage({viewport:{width:1440,height:900},locale:'zh-CN',timezoneId:'Asia/Shanghai',reducedMotion:'reduce',serviceWorkers:'block'});
     const problems=[];
     page.on('pageerror',e=>problems.push(e.message));

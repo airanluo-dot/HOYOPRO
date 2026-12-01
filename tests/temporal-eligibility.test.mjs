@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { DAY, timeState, timeLabel, stateLabel, listedEvents, schedule, rankHighlights, pickFeature } from '../public/model.mjs';
+import { DAY, timeState, timeLabel, stateLabel, listedEvents, listedBanner, bannerGroup, bannerLabel, schedule, rankHighlights, pickFeature } from '../public/model.mjs';
 
 const at = Date.parse('2026-11-30T12:00:00+08:00');
 const iso = seconds => new Date(at+seconds*1000).toISOString();
@@ -10,6 +10,41 @@ const start = seconds => ({startTime:iso(seconds),startTimePrecision:'minute',st
 const end = seconds => ({endTime:iso(seconds),endTimePrecision:'minute',endTimeConfidence:'official'});
 const everyList = e => Object.values(schedule([e],at)).flat();
 
+test('the banner section includes announced lineups without promoting them to active events',()=>{
+  const game={id:'zzz',currentVersion:'3.3',versionServer:'CN',versionSourceUrl:'https://zzz.mihoyo.com/'}, clock=Date.parse('2026-12-02T00:27:49+08:00');
+  const pool={...base,gameId:'zzz',server:'CN',eventType:'banner',sourceUrl:'https://zzz.mihoyo.com/',version:'3.4',
+    upCharacters:['挽昼'],startCondition:'3.4版本更新后',startTimeConfidence:'official',startTimePrecision:'relative',
+    endTime:'2027-01-12T14:59:00+08:00',endTimeConfidence:'official',endTimePrecision:'minute'};
+  assert.equal(listedBanner(pool,game,clock),true);
+  assert.equal(bannerLabel(pool,clock),'3.4 版本更新后开放');
+  assert.equal(bannerGroup(pool,game,clock,[]),'announced');
+  const opened={...pool,startConditionMet:true,startConditionSourceUrl:game.versionSourceUrl};
+  const updatedGame={...game,currentVersion:'3.4'};
+  assert.equal(bannerGroup(opened,updatedGame,clock,[]),'open');
+  assert.equal(bannerGroup(opened,{...updatedGame,versionServer:'global'},clock,[]),'unconfirmed');
+  assert.equal(bannerGroup(opened,{...updatedGame,currentVersionStale:true},clock,[]),'unconfirmed');
+  assert.equal(bannerGroup(opened,{...updatedGame,versionServer:undefined},clock,[]),'unconfirmed');
+  assert.equal(bannerGroup({...opened,version:'3.5'},updatedGame,clock,[]),'unconfirmed');
+  assert.notEqual(bannerGroup(opened,game,clock,[]),'open');
+  assert.equal(listedBanner(pool,game,Date.parse(pool.endTime)),false);
+  assert.deepEqual(listedEvents([pool],clock),[]);
+  assert.equal(pickFeature([pool],[game],clock),null);
+  const preview={...pool,endTime:null,upCharacters:[],availableCharacters:['卡芙卡'],bannerAnnounced:true,
+    startCondition:'1月1日后',startAfterDate:'2027-01-01',publishedAt:'2026-11-20T18:00:00+08:00'};
+  assert.equal(listedBanner(preview,game,clock+20*DAY),true);
+  assert.equal(bannerGroup(preview,game,clock,[]),'announced');
+  assert.equal(listedBanner(preview,{...game,currentVersion:'3.5'},clock),false);
+  for (const extra of [{isStale:true},{conflict:true},{cancelled:true},{startEvidenceState:'conflict'}]) {
+    assert.equal(listedBanner({...preview,...extra},game,clock),false);
+  }
+  const lineup={...base,eventType:'banner',sourceUrl:pool.sourceUrl,upCharacters:['甲'],publishedAt:'2026-12-01T09:00:00+08:00'};
+  assert.equal(listedBanner(lineup,game,clock),true);
+  assert.equal(listedBanner(lineup,game,clock+16*DAY),false);
+  const series={...lineup,publishedAt:null,bannerFamilyScope:'open_ended',bannerFamilyNote:'系列长期开放'};
+  assert.equal(listedBanner(series,game,clock),true);
+  assert.equal(bannerGroup(series,game,clock,[]),'unconfirmed');
+  assert.equal(bannerLabel(series,clock),'系列长期开放，本期时间待核实');
+});
 test('a past confirmed end excludes all expired rewards even if the opening is absent or conditional',()=>{
   for (const opening of [{},{startCondition:'7.1版本更新后',startTimePrecision:'relative',startTimeConfidence:'official'},
     {startCondition:'7.1版本更新后',startConditionMet:true,startTimePrecision:'relative',startTimeConfidence:'official'}]) {

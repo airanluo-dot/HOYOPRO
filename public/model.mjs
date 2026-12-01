@@ -143,6 +143,53 @@ export function listedEvents(events, now) {
     return state==='active' || pendingStart(state) || (state==='deadline' && ['claim','shop'].includes(e.eventType));
   });
 }
+// A published lineup can belong on the game's banner page before it has a confirmed window.
+function normalizedVersion(value) {
+  return typeof value==='string' && /^\d+(?:\.\d+)+$/.test(value) ? value.replace(/(?:\.0)+$/,'') : '';
+}
+export function listedBanner(e, game, now) {
+  if (e.eventType!=='banner' || e.isStale || [e.startEvidenceState,e.endEvidenceState].includes('conflict')) return false;
+  const state=timeState(e,now);
+  if (state==='active' || state==='upcoming') return true;
+  if (!['deadline','unknown'].includes(state) || !e.sourceUrl) return false;
+  const announced=normalizedVersion(e.version), current=!game?.currentVersionStale && normalizedVersion(game?.currentVersion);
+  if (announced && current && announced.localeCompare(current,'en',{numeric:true})<0) return false;
+  const today=beijingDay(now), start=endpoint(e,'start'), end=endpoint(e,'end');
+  if (state==='deadline' || [start,end].some(point=>point.trusted && point.day===today)) return true;
+  const roster=[e.upCharacters,e.upEquipment,e.upBangboo,e.availableCharacters,e.availableEquipment,e.availableBangboo,
+    e.selectableCharacters,e.selectableEquipment,e.choicePoolItems].some(items=>items?.length);
+  if (!roster && !(start.trusted && start.condition)) return false;
+  const lowerBound=calendarDate(e.startAfterDate), published=epoch(e.publishedAt);
+  return Boolean((announced && current) || (e.bannerAnnounced && lowerBound && lowerBound>=today)
+    || (e.bannerFamilyScope==='open_ended' && e.bannerFamilyNote) || (published<=now && beijingDay(published)>=beijingDay(now-14*DAY)));
+}
+export function bannerGroup(e, game, now, events) {
+  const state=timeState(e,now), start=endpoint(e,'start');
+  const update=/^(\d+(?:\.\d+)+)版本更新后$/.exec(start.condition);
+  const sameServer=game?.id===e.gameId && e.server && e.server===game.versionServer;
+  const verified=sameServer && !game.currentVersionStale && game.versionSourceUrl && normalizedVersion(game.currentVersion);
+  if (update && e.version && normalizedVersion(e.version)!==normalizedVersion(update[1])) return 'unconfirmed';
+  if (state==='active' && (!update || (verified && verified===normalizedVersion(update[1]) && e.startConditionMet && e.startConditionSourceUrl))) return 'open';
+  if (state==='upcoming' || (e.bannerAnnounced && start.trusted && calendarDate(e.startAfterDate)>beijingDay(now))) return 'announced';
+  if (update && start.trusted) {
+    if (verified && normalizedVersion(update[1]).localeCompare(verified,'en',{numeric:true})>0) return 'announced';
+    // Even an older version snapshot can be accompanied by a fresh, future update for this server.
+    if (e.server && events.some(other=>other.gameId===e.gameId && other.server===e.server && other.version===update[1] &&
+      (other.eventType==='maintenance' || other.milestoneKind==='version_launch') && !other.isStale && timeState(other,now)==='upcoming')) return 'announced';
+  }
+  return 'unconfirmed';
+}
+export function bannerLabel(e, now, group) {
+  const state=timeState(e,now), start=endpoint(e,'start');
+  const update=/^(\d+(?:\.\d+)+)版本更新后$/.exec(start.condition);
+  if (group==='open') return '开放中';
+  if (update && start.trusted) return update[1]+' 版本更新后开放';
+  if (state==='upcoming') return '预告';
+  if (e.bannerFamilyScope==='open_ended' && e.bannerFamilyNote) return '系列长期开放，本期时间待核实';
+  if (e.startConditionMet) return '结束时间待核实';
+  if (start.trusted && start.condition) return state==='deadline' ? '预告 · '+start.condition : '预告';
+  return e.bannerAnnounced ? '预告 · 开放时间待核实' : '开放时间待核实';
+}
 export function schedule(events, now) {
   const result={ending:[],starting:[],approximate:[],unknown:[]};
   for (const event of events) {

@@ -10,6 +10,8 @@ from .parser import SCHEDULE_SPAN, instant, safe_url, short, window_fields
 FIVE_STARS = re.compile(r"(?:限定\s*)?(?:5|五)星(角色|武器)\s*((?:「[^」\n]{1,80}」[、\s]*)+)")
 WEAPON_TYPE = re.compile(r"^(?:单手剑|双手剑|长柄武器|法器|弓)[·•]")
 SUMMARY_TITLE = re.compile(r"^(?:《原神》)?\s*(\d+(?:\.\d+)+)版本活动祈愿预告(第[一二三四五六七八九十\d]+期)$")
+SHORT_WISH = re.compile(r"(?:「([^」\n]{1,50})」|([^「」：:\n]{1,50}))[：:]\s*"
+                        r"((?:「[^」\n]{1,80}」[、\s]*)+)概率\s*UP[！!。]?", re.I)
 BOUNDARIES = ("startTime", "startDate", "endTime", "endDate", "startCondition", "version", "phase")
 EVIDENCE = ("sourceUrl", "sourceId", "sourceTier", "sourceText", "publishedAt", "lastVerifiedAt",
             "startTimeConfidence", "endTimeConfidence", "startTimePrecision", "endTimePrecision", *BOUNDARIES)
@@ -31,6 +33,21 @@ def promoted_five(text):
                 name = WEAPON_TYPE.sub("", quoted) if group[1] == "武器" else quoted
                 roles[group[1]].add(name)
     return roles
+
+
+def genshin_wish_name(title, body):
+    """A shortened UP headline must identify the same named wish and featured items in its body."""
+    heading = SHORT_WISH.fullmatch(normalized(title))
+    if not heading:
+        return None
+    name = heading[1] or heading[2]
+    if not re.search("「" + re.escape(name) + "」(?:活动)?祈愿", normalized(body)):
+        return None
+    roles = promoted_five(body)
+    names = re.findall(r"「([^」]+)」", heading[3])
+    if set(names) == roles["角色"] or {WEAPON_TYPE.sub("", n) for n in names} == roles["武器"]:
+        return name
+    return None
 
 
 def summary(raw):
@@ -176,12 +193,12 @@ def attach_selectable(event, raw):
             event[field]=list(dict.fromkeys(re.findall(r"「([^」]+)」",group[2])))
 
 
-def identity(e):
+def identity(e, raw):
     title=normalized(e["title"])
     if e["gameId"]=="genshin":
         matched=re.match(r"^(?:《原神》\s*)?「([^」]+)」(?:活动|集录)?祈愿",title)
-        if not matched: return None
-        title=matched[1]
+        title=matched[1] if matched else genshin_wish_name(title, (raw or {}).get("text", ""))
+        if not title: return None
     elif e["gameId"]=="starrail":
         if not re.fullmatch(r"「[^」]+」(?:角色|光锥)跃迁",title):
             return None
@@ -196,8 +213,6 @@ def identity(e):
 
 
 def same_run(a,b):
-    if a["adapterId"] == b["adapterId"]:
-        return False
     if any(a.get(k) and b.get(k) and a[k]!=b[k] for k in ("version","phase")):
         return False
     a_start=instant(a.get("startTime")); a_end=instant(a.get("endTime"))
@@ -207,6 +222,20 @@ def same_run(a,b):
     shared_phase = a.get("version") and a["version"]==b.get("version") and a.get("phase") and a["phase"]==b.get("phase")
     common_end, common_start = same_endpoint(a,b,"end"),same_endpoint(a,b,"start")
     same_condition = a.get("startCondition") and a["startCondition"]==b.get("startCondition")
+    if a["adapterId"] == b["adapterId"]:
+        # Separate Star Rail phase bulletins repeat a version-long warp. A second post
+        # from the same portal needs both boundaries, not merely a nearby publication.
+        if (a["gameId"] != "starrail" or a["sourceId"] == b["sourceId"] or not a.get("version")
+                or a["version"] != b.get("version") or not a_end or a_end != b_end):
+            return False
+        if (a.get("startCondition") and b.get("startCondition") and not same_condition) or any(
+            e.get(side + "TimeConfidence") not in ("official", "official_rule")
+            for e in (a, b) for side in ("start", "end")
+        ):
+            return False
+        if (a.get("startTime") or a.get("startDate")) and (b.get("startTime") or b.get("startDate")):
+            return common_start
+        return bool(same_condition)
     if shared_phase or (common_end and (common_start or same_condition or a.get("version") and a["version"]==b.get("version"))):
         return True
     if common_start and a.get("endTime") and b.get("endTime"):
@@ -252,7 +281,7 @@ def reconcile_banners(events, raw_documents):
         event=copy.deepcopy(original)
         raw=by_source.get(event["sourceId"])
         attach_selectable(event,raw)
-        key=identity(event)
+        key=identity(event,raw)
         if not key:
             out.append(event)
             continue
@@ -265,13 +294,12 @@ def reconcile_banners(events, raw_documents):
         for event in sorted(members,key=lambda e:(not bool(e.get("endTime") or e.get("endDate")),e.get("sourceTier") or "P9",e["eventId"])):
             compatible=[]
             for group in clusters:
-                if any(other["adapterId"]==event["adapterId"] for other in group):
-                    continue
                 if any(other.get(k) and event.get(k) and other[k]!=event[k] for other in group for k in ("version","phase")):
                     continue
-                dated=[other for other in group if other.get("endTime") or other.get("endDate")]
+                dated=any(other.get("endTime") or other.get("endDate") for other in group)
                 # Each undated witness must independently match the same dated occurrence.
-                if all(same_run(other,event) for other in (dated or group)):
+                if all(same_run(other,event) for other in group
+                       if not dated or other.get("endTime") or other.get("endDate") or other["adapterId"] == event["adapterId"]):
                     compatible.append(group)
             if len(compatible)==1:
                 compatible[0].append(event)
