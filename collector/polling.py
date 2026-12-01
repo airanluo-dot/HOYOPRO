@@ -78,7 +78,7 @@ def plan(registry, state, events, now, adaptive):
                 # run's UTC cadence slot, and require separation of at least interval-2 min.
                 last_slot = int(checked.timestamp()) // (interval * 60)
                 this_slot = int(now.timestamp()) // (interval * 60)
-                if this_slot <= last_slot or now - checked < timedelta(minutes=interval - 2):
+                if this_slot <= last_slot or now - checked < timedelta(minutes=min(interval - 2, 90)):
                     continue
             due.append(src)
         # Live-room discovery requires publisher documents verified in this very run.
