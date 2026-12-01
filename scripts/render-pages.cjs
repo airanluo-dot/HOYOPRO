@@ -128,6 +128,39 @@ function snapshotRecordMap(catalogue, detail) {
   return Object.fromEntries(records.map(e=>[e.eventId || e.id,select(e,['sourceUrl','startDate'])]));
 }
 
+// Match the reference lockup's visual area (1.60 squared line heights).
+// Measure once at publication so the first paint and hydrated title agree.
+async function sizeWordmark(image) {
+  await image.decode();
+  const canvas = document.createElement('canvas');
+  const sample = 256 / Math.max(image.naturalWidth, image.naturalHeight);
+  canvas.width = Math.max(1, Math.round(image.naturalWidth * sample));
+  canvas.height = Math.max(1, Math.round(image.naturalHeight * sample));
+  const ctx = canvas.getContext('2d');
+  ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+  const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+  const fullColor = document.documentElement.dataset.wordmarkInk === 'color';
+  let ink = 0, left = canvas.width, right = -1, top = canvas.height, bottom = -1;
+  for (let y = 0; y < canvas.height; y++) {
+    for (let x = 0; x < canvas.width; x++) {
+      const i = (y * canvas.width + x) * 4;
+      const alpha = pixels[i + 3] / 255;
+      // Dark shadows in full-color art carry less weight than its lettering.
+      const brightness = fullColor ? (0.21 * pixels[i] + 0.72 * pixels[i + 1] + 0.07 * pixels[i + 2]) / 255 : 1;
+      ink += alpha * (0.35 + 0.65 * brightness);
+      if (alpha < 0.1) continue;
+      left = Math.min(left, x); right = Math.max(right, x);
+      top = Math.min(top, y); bottom = Math.max(bottom, y);
+    }
+  }
+  if (right < left) return;
+  // Thin lettering still occupies the space between its strokes.
+  const bounds = (right - left + 1) * (bottom - top + 1);
+  const area = (0.8 * ink + 0.2 * bounds) / canvas.height ** 2;
+  const scale = Math.min(1.8, Math.sqrt(1.60 / area));
+  document.documentElement.style.setProperty('--wordmark-scale', scale.toFixed(2));
+}
+
 async function main() {
   const template=await fs.readFile(path.join(ROOT,'templates/page.html'),'utf8');
   const wordmarks=JSON.parse(await fs.readFile(path.join(ROOT,'config/wordmarks.json'),'utf8'));
@@ -192,6 +225,7 @@ async function main() {
       });
       await page.goto(startURL,{waitUntil:'domcontentloaded',timeout:15000});
       await page.waitForFunction(key=>document.documentElement.dataset.renderedSnapshot===key,overview.snapshotId,{timeout:15000});
+      if (mark) await page.locator('.game-wordmark').evaluate(sizeWordmark);
       await page.evaluate(async()=>{
         // Poster aspect classes must depend on the same file on every render, regardless of decode timing.
         await Promise.all([...document.querySelectorAll('.poster-hero .hero-img')].map(async image=>{

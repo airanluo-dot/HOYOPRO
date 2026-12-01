@@ -180,7 +180,11 @@ dialog::backdrop { background:rgba(14,17,24,.48); }
 .category-header {width:87.5%;max-width:1680px;margin:auto;display:flex;align-items:baseline;justify-content:space-between;gap:18px;padding:96px 0 56px;}
 .category-header h1 {position:relative;font-weight:600;font-size:80px;line-height:1.05;letter-spacing:-.015em;}
 .wordmark-name:has(+ .game-wordmark) {visibility:hidden;}
-.game-wordmark {position:absolute;inset:0 auto 0 0;width:min(3.5em,45vw);height:100%;object-fit:contain;object-position:left center;}
+.game-wordmark {
+  position:absolute;left:0;top:50%;transform:translateY(-50%);
+  width:min(calc(min(3.5em,45vw) * var(--wordmark-scale,1)),60vw);
+  height:calc(1lh * var(--wordmark-scale,1));object-fit:contain;object-position:left center;
+}
 @media (prefers-color-scheme: light) {
   [data-wordmark-ink="light"] .game-wordmark {filter:brightness(0.16);}
 }
@@ -252,7 +256,13 @@ dialog::backdrop { background:rgba(14,17,24,.48); }
   .hero .feature-time {font-size:12px;line-height:16px;}
   .category-header {padding:40px 0 32px;display:block;}
   .category-header h1 {font-size:48px;line-height:1.0835;}
+  .category-header:has(.game-wordmark) {
+    --wordmark-extra:max(0px,calc(26px * (var(--wordmark-scale,1) - 1)));
+    padding-bottom:calc(32px - var(--wordmark-extra));
+  }
+  .category-header h1:has(.game-wordmark) {height:1lh;}
   .category-header p {margin-top:7px;text-align:left;font-size:18px;}
+  .category-header h1:has(.game-wordmark) + p {margin-top:calc(7px + var(--wordmark-extra));}
   .chapter-scroll {gap:22px;justify-content:flex-start;}
   .chapter-nav svg {height:40px;width:44px;}
   .category-feature {margin-top:32px;}
