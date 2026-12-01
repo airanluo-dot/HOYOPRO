@@ -179,6 +179,13 @@ class Storage(unittest.TestCase):
                 self.assertEqual(event["endTime"], "2026-12-05T17:00:00+08:00")
                 self.assertIn(event["eventId"], [e["eventId"] for e in files["overview.json"]["games"][0]["events"]])
 
+        announcement = raw("游戏公告", "《绝区零》8.1版本「星灯」现已上线！", id="actual-release",
+                           gameId="zzz", url="https://www.mihoyo.com/live", metadata={"server": "CN"})
+        ingest(self.state, game, [pool, announcement], [report], NOW)
+        event, = materialize([game], self.state, NOW)["games/zzz/banners.json"]["events"]
+        self.assertEqual((event["status"], event["startConditionServer"], event["startConditionSourceUrl"]),
+                         ("active", "CN", announcement["url"]))
+
     def test_unchanged_notice_keeps_modification_time(self):
         ingest(self.state,GAME,[raw()],[REPORT],NOW)
         later = "2026-11-30T10:00:00+00:00"

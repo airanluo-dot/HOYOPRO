@@ -42,7 +42,7 @@
 | startTimePrecision / endTimePrecision | hour、minute、second、day、range、relative、unknown。明确的整点、时分与时分秒分别保留相应原文精度；仅有日期时按日展示 |
 | startTimeConfidence / endTimeConfidence | official、official_rule、estimated、unverified、unknown。核心采集器不自动编造历史周期预估 |
 | timeRange / originalTimeText / estimationBasis | 可为空的原文范围、时间证据和推算依据 |
-| startCondition / startConditionMet | 可选。版本更新后等相对条件可在当前版本被独立核实时满足；不生成虚构的精确开始时刻 |
+| startCondition / startConditionMet | 可选。按版本更新开放的卡池由同一游戏、区服和版本的开服证据确认。startConditionServer 和 startConditionSourceUrl 保存该区服及其依据。开始时刻沿用官方公布的精度。 |
 | priority | 整数 0–3，数字越小越重要 |
 | status | upcoming、active、ended、unknown、conflict、cancelled、awaiting_confirmation |
 | sourceUrl / sourceId / adapterId | 原始官方链接、上游条目标识、来源适配器 |

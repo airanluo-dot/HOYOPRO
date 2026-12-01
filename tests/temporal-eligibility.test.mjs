@@ -25,6 +25,9 @@ test('the banner section includes announced lineups without promoting them to ac
   assert.equal(bannerGroup(opened,{...updatedGame,currentVersionStale:true},clock,[]),'unconfirmed');
   assert.equal(bannerGroup(opened,{...updatedGame,versionServer:undefined},clock,[]),'unconfirmed');
   assert.equal(bannerGroup({...opened,version:'3.5'},updatedGame,clock,[]),'unconfirmed');
+  const proven={...opened,startConditionServer:'CN'};
+  assert.equal(bannerGroup(proven,{id:'zzz'},clock,[]),'open');
+  assert.equal(bannerGroup(proven,{...updatedGame,currentVersion:'3.5'},clock,[]),'unconfirmed');
   assert.notEqual(bannerGroup(opened,game,clock,[]),'open');
   assert.equal(listedBanner(pool,game,Date.parse(pool.endTime)),false);
   assert.deepEqual(listedEvents([pool],clock),[]);

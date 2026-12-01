@@ -458,16 +458,28 @@ def materialize(registry, state, now):
         version_urls = {public.get("versionSourceUrl"), *public.get("versionAdditionalSources", [])}
         version_servers = {(r.get("metadata") or {}).get("server", "CN") for r in raw_documents if r["url"] in version_urls}
         public["versionServer"] = next(iter(version_servers)) if len(version_servers) == 1 else None
+        # Preloaded packages and elapsed maintenance are not evidence that players can enter.
+        fresh_urls = {r["url"] for r in fresh}
+        openings = {(e["server"], release_number(e.get("version"))): e["actualOpenSourceUrl"] for e in events
+                    if e.get("milestoneKind") == "version_launch" and e.get("actualOpenConfirmed")
+                    and e.get("actualOpenSourceUrl") in fresh_urls and e["status"] == "ended"}
+        if (public["versionServer"] and public.get("versionSourceUrl") and not public["currentVersionStale"]
+                and (not use_observed or observed[4])):
+            key = public["versionServer"], release_number(public["currentVersion"])
+            openings.setdefault(key, public["versionSourceUrl"])
         for e in events:
             condition = e.get("startCondition") or ""
             banner_update = re.fullmatch(r"(\d+(?:\.\d+)+)版本更新后", condition) if e["eventType"] == "banner" else None
             if banner_update:
-                met = (public.get("versionSourceUrl") and not public.get("currentVersionStale") and
-                       e.get("server") and e["server"] == public["versionServer"] and
-                       release_number(banner_update[1]) == release_number(public.get("currentVersion")) and
-                       (not e.get("version") or release_number(e["version"]) == release_number(banner_update[1])))
-                e["startConditionMet"] = bool(met)
-                e["startConditionSourceUrl"] = public["versionSourceUrl"] if met else None
+                version = release_number(banner_update[1])
+                evidence = openings.get((e["server"], version))
+                server_version = release_number(public["currentVersion"]) if e["server"] == public["versionServer"] else None
+                if (server_version and server_version > version) or (e.get("version") and release_number(e["version"]) != version):
+                    evidence = None
+                e["startConditionMet"] = bool(evidence)
+                e["startConditionSourceUrl"] = evidence
+                if evidence:
+                    e["startConditionServer"] = e["server"]
                 e["status"] = status(e, generated)
             elif public.get("currentVersion") and condition == public["currentVersion"] + "版本更新后":
                 e["startConditionMet"] = not public.get("currentVersionStale")

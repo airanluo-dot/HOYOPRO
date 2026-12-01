@@ -26,9 +26,20 @@ async function assertReadable(page, games, game, snapshotId, checkFirstViewport=
   assert.equal(await page.title(),'HOYOPRO','The initial browser tab title is the site name on every route');
   const heading = page.locator('#hero-title');
   await heading.waitFor({state:'visible',timeout:5000});
-  const text = (await heading.innerText()).trim();
-  if (game) assert.equal(text, game.name, `Wrong first heading on ${page.url()}`);
-  else assert.ok(games.some(g => g.name === text), `Unrecognized homepage feature: ${text}`);
+  if (game) {
+    const title = page.getByRole('heading', {level:1, name:game.name, exact:true});
+    assert.equal(await title.getAttribute('id'), 'hero-title', `Wrong first heading on ${page.url()}`);
+    const mark = title.locator('img');
+    if (await mark.count()) {
+      assert.equal(await mark.getAttribute('alt'), game.name);
+      await mark.evaluate(img => img.decode());
+    } else {
+      assert.equal((await title.innerText()).trim(), game.name);
+    }
+  } else {
+    const text = (await heading.innerText()).trim();
+    assert.ok(games.some(g => g.name === text), `Unrecognized homepage feature: ${text}`);
+  }
   assert.equal(await page.locator('html').getAttribute('data-prerendered'), snapshotId,
     'Page and its published data must come from the same snapshot');
   assert.doesNotMatch(await page.locator('main').innerText(), waiting);

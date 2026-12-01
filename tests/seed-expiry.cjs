@@ -71,7 +71,8 @@ function attachScenario({baseTime,day,home}) {
   maintenance.append(row('maintenance-estimate',exact,true));other.append(maintenance);
   const feature=event('offline-detail-feature','示例焦点即将截止',exact);
   cover(document.getElementById('detail-feature'),feature,exact);
-  seed.detail.events.push(feature,event('visible-expires','前台限时活动',exact));
+  const banner={...event('offline-banner','时限祈愿',baseTime+18000),eventType:'banner',startTime:new Date(exact).toISOString()};
+  seed.detail.events.push(feature,event('visible-expires','前台限时活动',exact),banner);
   // There is intentionally no catalogue record for the truncated tail and date-only rows.
   el.textContent=JSON.stringify(seed);
 }
@@ -130,12 +131,16 @@ async function exercise(browser,base,home) {
         tail:el.querySelector('template')?.content.querySelectorAll('a[href]').length || 0
       }));
       const originalArchive=await archive();
+      const bannerGroup=()=>page.locator('#banners').evaluate(section=>[...section.querySelectorAll('[data-banner-group]')].find(group=>
+        [group,group.querySelector('template')?.content].some(root=>root?.querySelector('[data-event="offline-banner"]')))?.dataset.bannerGroup);
+      assert.equal(await bannerGroup(),'announced');
       assert.ok(originalArchive.direct.length);
       assert.deepEqual((await summary()).front,['visible-expires','kept-a']);
       assert.ok((await summary()).tail.includes('missing-record-in-tail'));
       assert.equal(await page.locator('[data-fixture="maintenance-estimate"]').count(),1);
       await page.clock.setFixedTime(new Date(t+5000));
       await page.waitForFunction(()=>document.querySelector('#activities [data-page-list]')?.dataset.total==='4');
+      assert.equal(await bannerGroup(),'open');
       let s=await summary();assert.deepEqual(s.front,['kept-a','calendar-day']);
       assert.deepEqual(s.tail,['kept-b','kept-c']);assert.match(s.label,/4\s*项/);
       assert.match(await page.locator('[data-fixture="calendar-day"] .timing').innerText(),/今天截止/);
@@ -145,6 +150,7 @@ async function exercise(browser,base,home) {
       // Midnight in Beijing is a date boundary, unlike the unannounced clock time of the previous day.
       await page.clock.setFixedTime(new Date(t+21000));
       await page.waitForFunction(()=>document.querySelector('#activities [data-page-list]')?.dataset.total==='3');
+      assert.equal(await bannerGroup(),undefined);
       s=await summary();assert.deepEqual(s.front,['kept-a','kept-b']);assert.deepEqual(s.tail,['kept-c']);
       assert.match(s.label,/3\s*项/);
       await group.locator('[data-more]').click();

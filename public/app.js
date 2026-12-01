@@ -563,6 +563,7 @@ function reconcilePublishedBanners(t) {
   for (const group of section.querySelectorAll('[data-banner-group]')) group.remove();
   section.insertAdjacentHTML('beforeend',bannerLists(buckets));
   activateTimers(section);
+  if (ui.dialog?.type==='event' && eventById.get(ui.dialog.id)?.eventType==='banner') openEvent(ui.dialog.id,true);
   publishedEndsChanged=true;
 }
 function reconcilePublishedEnds(t,mountReplacement=true) {
@@ -898,6 +899,7 @@ function openEvent(id,refresh=false) {
     (evidence ? '<details class="evidence"><summary>查看原文依据</summary><blockquote>' + esc(e.sourceText) + '</blockquote></details>' : '') +
     external(e.sourceUrl,'查看官方原文') +
     (e.supplyTableImageUrl ? '<p>'+external(e.supplyTableImageUrl,'查看官方补给时间表')+'</p>' : '') +
+    (e.eventType==='banner' && e.startConditionMet && e.startConditionSourceUrl!==e.sourceUrl && e.startConditionSourceUrl ? '<p>'+external(e.startConditionSourceUrl,'查看版本开放依据')+'</p>' : '') +
     (e.actualOpenSourceUrl && e.actualOpenSourceUrl!==e.sourceUrl ? '<p>'+external(e.actualOpenSourceUrl,'查看官方开服确认')+'</p>' : '') +
     (e.endConditionSourceUrl && e.endConditionSourceUrl!==e.sourceUrl ? '<p>'+external(e.endConditionSourceUrl,'查看版本时限依据')+'</p>' : ''),refresh);
 }

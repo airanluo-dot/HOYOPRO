@@ -169,7 +169,11 @@ export function bannerGroup(e, game, now, events) {
   const sameServer=game?.id===e.gameId && e.server && e.server===game.versionServer;
   const verified=sameServer && !game.currentVersionStale && game.versionSourceUrl && normalizedVersion(game.currentVersion);
   if (update && e.version && normalizedVersion(e.version)!==normalizedVersion(update[1])) return 'unconfirmed';
-  if (state==='active' && (!update || (verified && verified===normalizedVersion(update[1]) && e.startConditionMet && e.startConditionSourceUrl))) return 'open';
+  if (state==='active' && !update) return 'open';
+  if (state==='active' && update && e.startConditionMet && e.startConditionSourceUrl && game?.id===e.gameId && e.server) {
+    const required=normalizedVersion(update[1]);
+    if ((e.startConditionServer===e.server && (!verified || verified.localeCompare(required,'en',{numeric:true})<=0)) || verified===required) return 'open';
+  }
   if (state==='upcoming' || (e.bannerAnnounced && start.trusted && calendarDate(e.startAfterDate)>beijingDay(now))) return 'announced';
   if (update && start.trusted) {
     if (verified && normalizedVersion(update[1]).localeCompare(verified,'en',{numeric:true})>0) return 'announced';
