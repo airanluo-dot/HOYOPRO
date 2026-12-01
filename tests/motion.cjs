@@ -1,11 +1,10 @@
 const assert = require('node:assert/strict');
 const {installHomeFixture}=require('./home-fixture.cjs');
 
-// Apple CN home, measured at these CSS viewports from the public 2026-11-30 response.
 const reference = [
-  {width:1291,height:858,nav:44,hero:692,headline:56,cta:44},
-  {width:820,height:900,nav:48,hero:650,headline:48,cta:44},
-  {width:390,height:844,nav:48,hero:500,headline:32,cta:36}
+  {width:1291,height:858,nav:44,radius:28,headline:56,cta:44},
+  {width:820,height:900,nav:48,radius:28,headline:48,cta:44},
+  {width:390,height:844,nav:48,radius:20,headline:32,cta:36}
 ];
 async function checkMotion(browser,base) {
   const page = await browser.newPage({viewport:{width:1291,height:858},reducedMotion:'no-preference',locale:'zh-CN'});
@@ -15,8 +14,19 @@ async function checkMotion(browser,base) {
     await page.locator('main > .hero[data-event-id="'+fixture.a.eventId+'"] .hero-img').first().waitFor();
     for(const c of reference) {
       await page.setViewportSize({width:c.width,height:c.height});
-      const measured=await page.evaluate(()=>{const hero=document.querySelector('.hero');return {nav:document.querySelector('.global').getBoundingClientRect().height,hero:hero.getBoundingClientRect().height,headline:parseFloat(getComputedStyle(document.querySelector('#hero-title')).fontSize),cta:hero.querySelector('.button').getBoundingClientRect().height};});
-      for(const prop of ['nav','hero','headline','cta']) assert.ok(Math.abs(measured[prop]-c[prop])<=1,`${c.width}px ${prop}: ${measured[prop]} vs reference ${c[prop]}`);
+      const measured=await page.evaluate(()=>{
+        const hero=document.querySelector('.hero');
+        return {
+          nav:document.querySelector('.global').getBoundingClientRect().height,
+          headline:parseFloat(getComputedStyle(hero.querySelector('h1')).fontSize),
+          cta:hero.querySelector('.button').getBoundingClientRect().height,
+          widths:[...document.querySelectorAll('.hero, #highlights .tile-grid')].map(el=>el.getBoundingClientRect().width),
+          radii:[...document.querySelectorAll('.hero, .highlight-card')].map(el=>getComputedStyle(el).borderRadius)
+        };
+      });
+      for(const prop of ['nav','headline','cta']) assert.ok(Math.abs(measured[prop]-c[prop])<=1,`${c.width}px ${prop}: ${measured[prop]} vs reference ${c[prop]}`);
+      for(const width of measured.widths) assert.ok(Math.abs(width-c.width*.875)<=1,'Home cards use detail page gutters.');
+      for(const radius of measured.radii) assert.equal(radius,c.radius+'px','Home cards use detail page corners.');
     }
     await page.locator('#menu').click();await page.waitForFunction(()=>document.documentElement.classList.contains('nav-locked'));
     const delays=await page.locator('.nav-row').evaluateAll(nodes=>nodes.map(n=>parseFloat(getComputedStyle(n).transitionDelay)));

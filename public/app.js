@@ -73,9 +73,12 @@ function sourceImg(url, alt, className, eager = false) {
   const entry = artEntry(src);
   const small = picture(className==='gallery-img' ? entry?.gallerySmall : entry?.small);
   const revision = /^[a-f0-9]{64}$/i.test(entry?.themeArtworkSha256 || '') ? '?v='+entry.themeArtworkSha256.slice(0,12) : '';
+  // Reserve the natural poster height before lazy homepage artwork arrives.
+  const homePoster = className === 'hero-img' || className === 'tile-img';
+  const dimensions = homePoster && entry?.width && entry.height ? 'width="'+esc(entry.width)+'" height="'+esc(entry.height)+'" ' : '';
   const responsive = small ? 'srcset="' + esc(small+revision) + ' 640w, ' + esc(src+revision) + ' 1600w" sizes="' + (className === 'tile-img' ? '(max-width: 734px) 100vw, 50vw' : '100vw') + '" ' : '';
   return src ? '<img class="' + className + '" data-art-key="'+esc(src)+'" src="' + esc(src+revision) + '" alt="' + esc(alt || '') + '" ' +
-    responsive + (eager ? 'fetchpriority="high"' : 'loading="lazy"') + ' decoding="async" referrerpolicy="no-referrer">' : '';
+    dimensions + responsive + (eager ? 'fetchpriority="high"' : 'loading="lazy"') + ' decoding="async" referrerpolicy="no-referrer">' : '';
 }
 function gameArt(g) { return picture(data.assets[g?.id]?.src || g?.heroImage); }
 function eventArt(e) { return (e?.assets || []).map(a => picture(data.eventImages[a.url]?.src) || picture(a.url)).find(Boolean) || ''; }

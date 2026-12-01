@@ -25,17 +25,31 @@ function validateManifests(maps) {
   return themes;
 }
 async function samplePoster(stage,themes,width) {
-  await stage.locator('.hero-img').evaluate(img=>img.decode());
-  const sample=await stage.evaluate(el=>{
-    const image=el.querySelector('.hero-img'),panel=el.getBoundingClientRect(),box=image.getBoundingClientRect();
-    const points=[[5,8],[panel.width-6,8]];
-    if(getComputedStyle(image).objectFit==='contain'){
-      const scale=Math.min(box.width/image.naturalWidth,box.height/image.naturalHeight);
-      if(box.width-image.naturalWidth*scale>16) for(const y of [.15,.5,.85]) for(const x of [3,box.width-4]) points.push([box.x-panel.x+x,box.y-panel.y+box.height*y]);
-      if(box.height-image.naturalHeight*scale>16) for(const x of [.15,.5,.85]) for(const y of [3,box.height-4]) points.push([box.x-panel.x+box.width*x,box.y-panel.y+y]);
-    }
-    return {src:'assets/'+new URL(image.currentSrc).pathname.split('/assets/').at(-1),fill:getComputedStyle(el).getPropertyValue('--art-bg').trim(),points};
+  await stage.scrollIntoViewIfNeeded();
+  await stage.locator('img').evaluate(img=>img.decode());
+  const sample=await stage.evaluate(async el=>{
+    const image=el.querySelector('img'),panel=el.getBoundingClientRect(),box=image.getBoundingClientRect();
+    // srcset density correction rounds naturalWidth and naturalHeight to whole CSS pixels.
+    const bitmap=await createImageBitmap(image);
+    const ratio=bitmap.height/bitmap.width;
+    bitmap.close();
+    const radius=parseFloat(getComputedStyle(el).borderTopLeftRadius);
+    const points=[[radius+2,8],[panel.width-radius-2,8]];
+    const scale=Math.min(box.width/image.naturalWidth,box.height/image.naturalHeight);
+    if(box.width-image.naturalWidth*scale>16) for(const y of [.15,.5,.85]) for(const x of [3,box.width-4]) points.push([box.x-panel.x+x,box.y-panel.y+box.height*y]);
+    if(box.height-image.naturalHeight*scale>16) for(const x of [.15,.5,.85]) for(const y of [3,box.height-4]) points.push([box.x-panel.x+box.width*x,box.y-panel.y+y]);
+    return {
+      src:'assets/'+new URL(image.currentSrc).pathname.split('/assets/').at(-1),
+      fill:getComputedStyle(el).getPropertyValue('--art-bg').trim(),points,
+      fit:getComputedStyle(image).objectFit, width:box.width, height:box.height,
+      cardWidth:panel.width, bottomGap:panel.bottom-box.bottom,
+      expectedHeight:Math.min(panel.width*ratio,innerWidth*.6,650)
+    };
   });
+  assert.equal(sample.fit,'contain');
+  assert.ok(Math.abs(sample.width-sample.cardWidth)<=1,'Artwork spans the card width.');
+  assert.ok(Math.abs(sample.height-sample.expectedHeight)<=1,'Artwork follows its aspect ratio and the detail page height limit.');
+  assert.ok(Math.abs(sample.bottomGap)<=1,'The card ends at the artwork.');
   const expected=themes.get(sample.src)?.background;
   assert.equal(sample.fill.toLowerCase(),expected?.toLowerCase(),'Image and palette must belong to the same asset: '+sample.src);
   const image=PNG.sync.read(await stage.screenshot({animations:'disabled'}));
@@ -63,13 +77,11 @@ module.exports=async function verifyArtworkFill(browser,base) {
     await page.goto(base);await page.locator('.hero[data-event-id="'+fixture.a.eventId+'"]').waitFor();
     for(const viewport of [{width:1291,height:858},{width:390,height:844}]){
       await page.setViewportSize(viewport);
-      for(const h of await page.locator('main > .hero').all()) await samplePoster(h,themes,viewport.width);
+      for(const card of await page.locator('main > .hero, #highlights .highlight-card:has(img)').all()) await samplePoster(card,themes,viewport.width);
     }
-    for(const selector of ['#highlights .highlight-card:has(img)','#games .gallery-item:not([data-gallery-clone]):has(img)']){
-      for(const panel of await page.locator(selector).all()){
-        const src=await panel.locator('img').getAttribute('data-art-key');
-        assert.equal(await panel.getAttribute('data-art-theme'),themes.get(src)?.background);
-      }
+    for(const panel of await page.locator('#games .gallery-item:not([data-gallery-clone]):has(img)').all()){
+      const src=await panel.locator('img').getAttribute('data-art-key');
+      assert.equal(await panel.getAttribute('data-art-theme'),themes.get(src)?.background);
     }
   } finally {await page.close();}
 };
