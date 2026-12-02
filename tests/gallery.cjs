@@ -118,15 +118,27 @@ async function playback(browser,url) {
     await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
     await playing(page,true);
 
-    const tabs=page.locator('#gallery [data-gallery-index]');
-    await tabs.nth(1).click();
-    await page.waitForFunction(()=>{
-      const tracks=[...document.querySelectorAll('#gallery [data-gallery-index] span')];
-      return tracks.slice(0,2).every(track=>{
-        const width=track.getBoundingClientRect().width;
-        return width>8.5 && width<47.5;
-      });
-    },null,{timeout:1500});
+    // Start from a known paused slide. Record positions inside the page so a slow
+    // automation round trip cannot skip over the 1s transition being tested.
+    await page.evaluate(()=>{
+      window.unmount();
+      window.remount({index:0,elapsed:0,wantsPlay:false});
+    });
+    await centered(page,0);
+    const sawHandoff=await page.locator('#gallery').evaluate(gallery=>new Promise(resolve=>{
+      const tabs=gallery.querySelectorAll('[data-gallery-index]');
+      const started=performance.now();
+      function sample() {
+        const widths=[tabs[0],tabs[1]].map(tab=>tab.firstElementChild.offsetWidth);
+        if (widths.every(w=>w>8 && w<48)) return resolve(true);
+        if (performance.now()-started>1800) return resolve(false);
+        requestAnimationFrame(sample);
+      }
+      tabs[1].focus({preventScroll:true});
+      tabs[1].click();
+      requestAnimationFrame(sample);
+    }));
+    assert.ok(sawHandoff,'Two tabs share the expanding track width while the gallery moves');
     await page.keyboard.press('ArrowRight'); // Interrupt the first transition.
     await centered(page,2);
     await playing(page,false);
