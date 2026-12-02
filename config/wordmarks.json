@@ -32,7 +32,8 @@
     "ink": "color",
     "source": "https://www.benghuai.com/index/",
     "original": "https://uploadstatic.mihoyo.com/bh2/upload/officialsites/201909/game-tion-1-logo_1568108462_4035.png",
-    "scale": 1.4
+    "scale": 1.4,
+    "galleryScale": 1.23
   },
   "nexus": {
     "file": "nexus.svg",
@@ -53,7 +54,8 @@
     "ink": "light",
     "source": "https://nodusfall.mihoyo.com/",
     "original": "https://fastcdn.mihoyo.com/mi18n/kl_cn/m20260608hy2ggc4pog/upload/23af2b86aacfcd81182263e2422bc37a_3225087756115037236.png",
-    "scale": 1.61
+    "scale": 1.61,
+    "galleryScale": 1.85
   },
   "zzz": {
     "file": "zzz.svg",
@@ -68,6 +70,7 @@
     "scale": 1,
     "source": "User-supplied black-on-white Varsapura wordmark",
     "sourceSha256": "208f2f08e0e8a02fd93446a8aadfbd6335ceb5d9bfb0200081510d5880376a4b",
-    "reference": "https://www.youtube.com/watch?v=4NccLyRQQZY"
+    "reference": "https://www.youtube.com/watch?v=4NccLyRQQZY",
+    "galleryScale": 1.95
   }
 }

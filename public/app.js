@@ -9,6 +9,7 @@ const main = $('main'), panel = $('panel');
 const page = document.documentElement;
 const building = page.dataset.build === 'prerender';
 const selected = page.dataset.game || null;
+const galleryMarks = JSON.parse($('gallery-wordmarks')?.textContent || '{}');
 const data = { overview: null, detail: null, assets: {}, eventImages: {}, status: null, workflowUrl: '', partialAgenda: false };
 const ui = { schedule: 'ending', gameFilter: '', more: new Set(), dialog: null };
 let loading = false, clockOffset = 0, boundary = Infinity, ticker = null, lastChecked = 0;
@@ -351,10 +352,17 @@ function highlights(events,games) {
 function allGames(games) {
   const slides=games.map((g,i)=>{
     const src=picture(data.assets[g.id]?.gallerySrc);
-    return '<article class="gallery-item'+(i===0 ? ' is-active':'')+(src ? '' : ' name-only')+'" data-gallery-game="'+esc(g.id)+'"'+themeAttributes(src)+'>'+
+    const theme=artTheme(src);
+    const surface=typeof theme?.dark === 'boolean' ? ' data-surface="'+(theme.dark?'dark':'light')+'"' : '';
+    const mark=galleryMarks[g.id];
+    const title=mark && !failedImages.has(mark.file)
+      ? '<span class="gallery-name">'+esc(g.name)+'</span><img class="gallery-wordmark" data-ink="'+esc(mark.ink)+
+        '" style="--mark-scale:'+esc(mark.scale)+'" src="./wordmarks/'+esc(mark.file)+'" alt="'+esc(g.name)+'" aria-hidden="true" loading="lazy" decoding="async">'
+      : esc(g.name);
+    return '<article class="gallery-item'+(i===0 ? ' is-active':'')+(src ? '' : ' name-only')+'" data-gallery-game="'+esc(g.id)+'"'+surface+themeAttributes(src)+'>'+
       '<a class="gallery-game-link" href="'+gameLink(g.id)+'" aria-label="'+esc(g.name)+'">'+
       (src ? '<div class="gallery-picture">'+sourceImg(src,'','gallery-img')+'</div>' : '')+
-      '<div class="gallery-caption"><h3 class="gallery-title">'+esc(g.name)+'</h3></div></a></article>';
+      '<div class="gallery-caption"><h3 class="gallery-title">'+title+'</h3></div></a></article>';
   }).join('');
   const dots=games.map((g,i)=>'<button type="button" role="tab" aria-selected="'+(i===0)+'" data-gallery-index="'+i+'" aria-label="'+esc(g.name)+'"><span></span></button>').join('');
   return '<section class="game-gallery" id="games" aria-labelledby="gallery-heading" aria-roledescription="轮播"><div class="wrap"><h2 id="gallery-heading">全部游戏</h2></div>'+
@@ -1017,8 +1025,8 @@ document.addEventListener('load',e => {
 },true);
 document.addEventListener('error',e => {
   const el = e.target;
-  if (el instanceof HTMLImageElement && el.matches('.game-wordmark')) {
-    failedImages.add(page.dataset.wordmark);
+  if (el instanceof HTMLImageElement && el.matches('.game-wordmark,.gallery-wordmark')) {
+    failedImages.add(el.getAttribute('src').split('/').pop());
     el.remove();
     return;
   }
@@ -1077,10 +1085,11 @@ window.addEventListener('resize',()=>{
 });
 window.addEventListener('pageshow',runTicker);
 if (!building) {
-  const mark=main.querySelector('.game-wordmark');
-  if (mark?.complete && !mark.naturalWidth) {
-    failedImages.add(page.dataset.wordmark);
-    mark.remove();
+  for (const mark of main.querySelectorAll('.game-wordmark,.gallery-wordmark')) {
+    if (mark.complete && !mark.naturalWidth) {
+      failedImages.add(mark.getAttribute('src').split('/').pop());
+      mark.remove();
+    }
   }
   attachPublishedPage();
   setInterval(() => { if (!document.hidden && Date.now()-lastChecked >= 300000) load(); }, 60000);

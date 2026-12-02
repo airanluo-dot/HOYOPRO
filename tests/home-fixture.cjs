@@ -85,8 +85,11 @@ async function assertGameGallery(page,games,art) {
     const link=slides.nth(i).locator('a');
     assert.equal(await link.count(),1);
     assert.ok(new URL(await link.evaluate(a=>a.href)).pathname.endsWith('/games/'+g.id+'/'));
+    assert.equal(await link.getAttribute('aria-label'),g.name);
+    const title=link.locator('h3 .gallery-wordmark');
+    assert.equal(await title.getAttribute('src'),'./wordmarks/'+g.id+'.svg');
     if (art) {
-      const image=link.locator('img'), expected=art[g.id]?.gallerySrc;
+      const image=link.locator('.gallery-img'), expected=art[g.id]?.gallerySrc;
       assert.equal(await image.count(),expected ? 1:0,g.name+' must only show its verified current KV.');
       if(expected) assert.equal(await image.getAttribute('data-art-key'),expected);
     }

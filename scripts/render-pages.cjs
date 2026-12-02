@@ -137,6 +137,17 @@ async function main() {
   const snapshot={overview,catalogue,status,assets,eventImages,deploy};
   const ids=overview.games.map(g=>g.id);
   assert(ids.length===10 && new Set(ids).size===10 && ids.every(id=>/^[a-z][a-z0-9_-]+$/.test(id)));
+  const galleryMarks={};
+  for (const id of ids) {
+    const mark=wordmarks[id];
+    assert(mark && mark.file === id+'.svg' && ['light','dark','color','duotone'].includes(mark.ink));
+    assert(Number.isFinite(mark.scale) && mark.scale > 0 && mark.scale <= 1.8);
+    const scale=mark.galleryScale ?? mark.scale;
+    assert(Number.isFinite(scale) && scale > 0 && scale <= 2);
+    await fs.access(path.join(PUBLIC,'wordmarks',mark.file));
+    galleryMarks[id]={file:mark.file,ink:mark.ink,scale};
+  }
+  const galleryConfig='<script type="application/json" id="gallery-wordmarks">'+safeJSON(galleryMarks)+'</script>';
   for(const shard of [overview,catalogue,status]) assert(shard.schemaVersion===1 && shard.snapshotId===overview.snapshotId);
   const details=await Promise.all(ids.map(id=>JSON_FILE('data/v1/games/'+id+'/index.json')));
   details.forEach((detail,i)=>assert(detail.snapshotId===overview.snapshotId && detail.game.id===ids[i]));
@@ -158,15 +169,9 @@ async function main() {
     const route=routeFor(id);
     const base=id?'../../':'./';
     const mark=wordmarks[id];
-    // Keep the published title sizes independent of replacement artwork and screen density.
-    if (id) {
-      assert(mark && mark.file === id+'.svg' && ['light','dark','color','duotone'].includes(mark.ink));
-      assert(Number.isFinite(mark.scale) && mark.scale > 0 && mark.scale <= 1.8);
-      await fs.access(path.join(PUBLIC,'wordmarks',mark.file));
-    }
     const markAttrs=mark ? ' data-wordmark="'+mark.file+'" data-wordmark-ink="'+mark.ink+
       '" style="--wordmark-scale: '+mark.scale.toFixed(2)+';"' : '';
-    const shell=template.replace('__WORDMARK_ATTR__',markAttrs).replaceAll('__GAME_ID__',id).replaceAll('__BASE_HREF__',base).replaceAll('__ROUTE_HREF__',route).replaceAll('__GAME_IDS_JSON__',safeJSON(ids));
+    const shell=template.replace('__GALLERY_WORDMARKS__',id ? '' : galleryConfig).replace('__WORDMARK_ATTR__',markAttrs).replaceAll('__GAME_ID__',id).replaceAll('__BASE_HREF__',base).replaceAll('__ROUTE_HREF__',route).replaceAll('__GAME_IDS_JSON__',safeJSON(ids));
     const page=await browser.newPage({viewport:{width:1440,height:900},locale:'zh-CN',timezoneId:'Asia/Shanghai',reducedMotion:'reduce',serviceWorkers:'block'});
     const problems=[];
     page.on('pageerror',e=>problems.push(e.message));

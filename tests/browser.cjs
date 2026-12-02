@@ -95,7 +95,7 @@ async function visual(page, base, reference) {
     assert.equal(await hero.locator('.hero-img').getAttribute('data-art-key'),expectedImage);
   }
   for(const e of [fixture.foreign,fixture.raw]) assert.equal(await page.locator('#highlights [data-event-id="'+e.eventId+'"] img').count(),0);
-  assert.equal(await page.locator('#games [data-gallery-game="'+fixture.games.at(-1).id+'"]:not([data-gallery-clone]) img').count(),0);
+  assert.equal(await page.locator('#games [data-gallery-game="'+fixture.games.at(-1).id+'"]:not([data-gallery-clone]) .gallery-img').count(),0);
   assert.deepEqual(await page.locator('main > section').evaluateAll(es=>es.map(e=>e.id||'hero')),['hero','hero','highlights','games','schedule']);
   for (const size of [viewport[0],viewport[2]]) {
     await page.setViewportSize(size);
@@ -103,7 +103,7 @@ async function visual(page, base, reference) {
     await checkHighlightLayout(page,fixture.expected,size.width===viewport[0].width);
     for (const [game,fit] of [['ggz','contain'],['tears','cover']]) {
       const slide=page.locator('#games [data-gallery-game="'+game+'"]:not([data-gallery-clone])');
-      const image=await slide.locator('img').evaluate(async img=>{
+      const image=await slide.locator('.gallery-img').evaluate(async img=>{
         img.loading='eager';
         if (!img.complete) await new Promise((resolve,reject)=>{
           img.addEventListener('load',resolve,{once:true});

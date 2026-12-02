@@ -79,8 +79,8 @@ module.exports=async function verifyArtworkFill(browser,base) {
       await page.setViewportSize(viewport);
       for(const card of await page.locator('main > .hero, #highlights .highlight-card:has(img)').all()) await samplePoster(card,themes,viewport.width);
     }
-    for(const panel of await page.locator('#games .gallery-item:not([data-gallery-clone]):has(img)').all()){
-      const src=await panel.locator('img').getAttribute('data-art-key');
+    for(const panel of await page.locator('#games .gallery-item:not([data-gallery-clone]):has(.gallery-img)').all()){
+      const src=await panel.locator('.gallery-img').getAttribute('data-art-key');
       assert.equal(await panel.getAttribute('data-art-theme'),themes.get(src)?.background);
     }
     await page.setViewportSize({width:1920,height:1440});
