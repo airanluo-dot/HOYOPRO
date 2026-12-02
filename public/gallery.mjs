@@ -4,6 +4,7 @@ const DWELL_MS = 6150;
 const TRANSITION_MS = 1000;
 const SCROLL_IDLE_MS = 200;
 const SNAP_TOLERANCE = 1.5;
+const GUARD_REST_MS = 700;
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 
 function bookend(slide) {
@@ -39,7 +40,7 @@ export function mountGallery(host, {dwellMs = DWELL_MS, transitionMs = TRANSITIO
     element?.addEventListener(type, fn, {...options, signal:listeners.signal});
   }
 
-  // Give a single fast swipe space to coast past either join without reaching an end stop.
+  // Identical cycles leave runway around the current card in both directions.
   const start = gutter(), end = gutter();
   const leading = slides.map(bookend), trailing = slides.map(bookend);
   const slots = [...leading, ...slides, ...trailing];
@@ -57,13 +58,32 @@ export function mountGallery(host, {dwellMs = DWELL_MS, transitionMs = TRANSITIO
   let clockStarted = null, clockFrame = 0, motionFrame = 0, settleTimer = 0;
   const nativeScrollEnd = 'onscrollend' in viewport;
   let lastHorizontalInput = -Infinity, revision = 0, touchStart = null;
-  let observer, viewThreshold;
+  let guardPending = false, guardTimer = 0;
+  let observer, viewThreshold, warmed = false;
 
   const captions = slots.map(slide => ({element:slide.querySelector('.gallery-title'), distance:NaN}));
   const indicators = dots.map(element => ({element, weight:NaN, shift:NaN}));
-  let paintedSelection = -1, paintedPosition = NaN, paintedTime = NaN;
+  let paintedSelection = -1, accessibleSlot = -1, paintedPosition = NaN, paintedTime = NaN;
 
-  function select(next) {
+  function select(next, physicalSlot = count + next) {
+    if (physicalSlot !== accessibleSlot) {
+      const old = slots[accessibleSlot];
+      if (old) {
+        old.inert = true;
+        old.setAttribute('aria-hidden', 'true');
+        if (dots[index] && slides[index].id) dots[index].setAttribute('aria-controls',slides[index].id);
+      } else {
+        for (const slide of slides) {
+          slide.inert = true;
+          slide.setAttribute('aria-hidden','true');
+        }
+      }
+      const active = slots[physicalSlot];
+      active.inert = false;
+      active.setAttribute('aria-hidden','false');
+      if (active.id && dots[next]) dots[next].setAttribute('aria-controls',active.id);
+      accessibleSlot = physicalSlot;
+    }
     if (next === paintedSelection) return;
     const previous = paintedSelection;
     index = paintedSelection = next;
@@ -71,8 +91,6 @@ export function mountGallery(host, {dwellMs = DWELL_MS, transitionMs = TRANSITIO
     slides.forEach((slide, i) => {
       if (previous !== -1 && i !== next && i !== previous) return;
       const current = i === next;
-      slide.inert = !current;
-      slide.setAttribute('aria-hidden', String(!current));
       if (dots[i]) {
         dots[i].setAttribute('aria-selected', String(current));
         dots[i].tabIndex = current ? 0 : -1;
@@ -179,17 +197,19 @@ export function mountGallery(host, {dwellMs = DWELL_MS, transitionMs = TRANSITIO
   }
   function selectSlot(slot) {
     const next = logical(slot);
-    if (next !== index) { stopClock(); elapsed = 0; select(next); }
+    if (next !== index) { stopClock(); elapsed = 0; }
+    select(next,slot);
   }
   function invalidateRest() {
     revision++;
     clearTimeout(settleTimer);
   }
   function placeOriginal(slot) {
+    clearGuard();
     invalidateRest();
     cancelMotion();
     scrolling = false;
-    selectSlot(slot);
+    selectSlot(original(slot));
     viewport.style.scrollSnapType = 'none';
     writePosition(offsets[original(slot)]);
     enableSnap();
@@ -201,6 +221,7 @@ export function mountGallery(host, {dwellMs = DWELL_MS, transitionMs = TRANSITIO
   // two visually identical positions. Check again after every asynchronous wait.
   async function rebaseAtRest(slot) {
     if (slot === original(slot) || destroyed || motion || scrolling || touchStart) return;
+    if (slots[slot].contains(document.activeElement)) return;
     if (Math.abs(viewport.scrollLeft - offsets[slot]) > SNAP_TOLERANCE) return;
     const remaining = SCROLL_IDLE_MS - (performance.now() - lastHorizontalInput);
     if (remaining > 0) {
@@ -218,7 +239,7 @@ export function mountGallery(host, {dwellMs = DWELL_MS, transitionMs = TRANSITIO
       }
     }
     await Promise.all(images);
-    if (ticket !== revision || destroyed || motion || scrolling || touchStart) return;
+    if (ticket !== revision || destroyed || motion || scrolling || touchStart || slots[slot].contains(document.activeElement)) return;
     if (performance.now() - lastHorizontalInput < SCROLL_IDLE_MS) {
       rebaseAtRest(slot);
       return;
@@ -226,6 +247,7 @@ export function mountGallery(host, {dwellMs = DWELL_MS, transitionMs = TRANSITIO
     const residual = viewport.scrollLeft - offsets[slot];
     if (Math.abs(residual) <= SNAP_TOLERANCE) {
       writePosition(offsets[destination] + residual);
+      selectSlot(destination);
       lastHorizontalInput = -Infinity;
     }
   }
@@ -238,6 +260,7 @@ export function mountGallery(host, {dwellMs = DWELL_MS, transitionMs = TRANSITIO
   }
 
   function travel(slot, manual, shift = 0) {
+    clearGuard();
     invalidateRest();
     cancelMotion();
     stopClock();
@@ -261,7 +284,7 @@ export function mountGallery(host, {dwellMs = DWELL_MS, transitionMs = TRANSITIO
       const t = clamp((now - started) / transitionMs, 0, 1);
       const eased = t < .5 ? 2 * t * t : 1 - 2 * (1 - t) ** 2;
       writePosition(from + (to - from) * eased);
-      if (t >= .5 && index !== next) { elapsed = 0; select(next); }
+      if (t >= .5 && index !== next) { elapsed = 0; select(next,slot); }
       if (t >= 1) finishTravel(slot);
       else motionFrame = requestAnimationFrame(animate);
     }
@@ -301,9 +324,54 @@ export function mountGallery(host, {dwellMs = DWELL_MS, transitionMs = TRANSITIO
       settleTimer = setTimeout(finishNative, SCROLL_IDLE_MS);
     }
   }
+  function clearGuard() {
+    guardPending = false;
+    clearTimeout(guardTimer);
+  }
+  function observeGuardRest(x = viewport.scrollLeft) {
+    if (!guardPending) return;
+    clearTimeout(guardTimer);
+    if (touchStart || document.hidden) return;
+    guardTimer = setTimeout(() => {
+      if (!guardPending || destroyed || motion) return;
+      const position = viewport.scrollLeft;
+      if (Math.abs(position - x) > .5) { observeGuardRest(position); return; }
+      clearGuard();
+      const slot = paintPosition(position);
+      if (Math.abs(position - offsets[slot]) <= SNAP_TOLERANCE) {
+        finishNative();
+      } else if (getComputedStyle(viewport).scrollSnapType !== 'none') {
+        // WebKit can deliver scrollend off-grid after its native scroll origin
+        // changed during momentum. Recover only this transfer, after input and
+        // the position are both quiet; ordinary gestures use native snap alone.
+        viewport.scrollTo({left:offsets[slot], behavior:reduced.matches ? 'instant' : 'smooth'});
+      }
+    }, GUARD_REST_MS);
+  }
+  function guardEdges() {
+    const x = viewport.scrollLeft;
+    if (!offsets.length) return x;
+    // A stream of wheel/momentum packets need never reach an aligned rest point.
+    // Replenish its runway well before the visible neighbor would be the end gutter.
+    // This transfers only a whole cycle, including the exact between-card fraction.
+    const cycle = offsets[count] - offsets[0];
+    const safe = cycle / 2;
+    const shift = x < offsets[0] + safe ? cycle : x > offsets.at(-1) - safe ? -cycle : 0;
+    if (!shift) return x;
+    invalidateRest();
+    guardPending = true;
+    const snap = viewport.style.scrollSnapType;
+    viewport.style.scrollSnapType = 'none';
+    writePosition(x + shift);
+    viewport.style.scrollSnapType = snap;
+    const shifted = viewport.scrollLeft;
+    selectSlot(paintPosition(shifted));
+    return shifted;
+  }
   function onScroll() {
     if (destroyed || !offsets.length || motion) return;
-    const x = viewport.scrollLeft;
+    const x = guardEdges();
+    if (guardPending) observeGuardRest(x);
     // Fractional card widths can round differently when WebKit restores native snapping.
     if (Math.abs(x - lastWritten) < 2 && !scrolling) return;
     if (!scrolling) {
@@ -326,6 +394,8 @@ export function mountGallery(host, {dwellMs = DWELL_MS, transitionMs = TRANSITIO
       }
       playback();
     }
+    guardEdges();
+    if (guardPending) observeGuardRest();
     if (scrolling) awaitNativeEnd();
   }
   on(viewport,'wheel',event => {
@@ -334,10 +404,12 @@ export function mountGallery(host, {dwellMs = DWELL_MS, transitionMs = TRANSITIO
   on(viewport,'touchstart',event => {
     revision++;
     touchStart = event.touches[0];
+    if (guardPending) clearTimeout(guardTimer);
   },{passive:true});
   function endTouch(event) {
     touchStart = event.touches[0];
     if (touchStart) return;
+    if (guardPending) observeGuardRest();
     if (!scrolling && !motion && offsets.length) rebaseAtRest(paintPosition(viewport.scrollLeft));
   }
   on(viewport,'touchend',endTouch,{passive:true});
@@ -358,6 +430,12 @@ export function mountGallery(host, {dwellMs = DWELL_MS, transitionMs = TRANSITIO
     viewThreshold = threshold;
     observer?.disconnect();
     observer = new IntersectionObserver(([entry]) => {
+      // Lazy copies can otherwise remain blank for a frame during a very fast sweep.
+      // Start the shared responsive requests once on entry, as the gallery is reached.
+      if (entry.isIntersecting && !warmed && !navigator.connection?.saveData) {
+        warmed = true;
+        for (const image of track.querySelectorAll('img[loading="lazy"]')) image.loading = 'eager';
+      }
       visible = entry.isIntersecting && entry.intersectionRatio >= threshold;
       host.dataset.galleryVisible = String(visible);
       playback();
@@ -426,7 +504,7 @@ export function mountGallery(host, {dwellMs = DWELL_MS, transitionMs = TRANSITIO
       playback();
     }
   });
-  on(document,'visibilitychange',playback);
+  on(document,'visibilitychange',() => { playback(); if (guardPending) observeGuardRest(); });
   on(window,'blur',() => { foreground = false; playback(); });
   on(window,'focus',() => { foreground = true; playback(); });
   on(window,'resize',measure);
@@ -443,6 +521,11 @@ export function mountGallery(host, {dwellMs = DWELL_MS, transitionMs = TRANSITIO
     slide.setAttribute('role','tabpanel');
     slide.setAttribute('aria-labelledby',dot.id);
     dot.setAttribute('aria-controls',slide.id);
+    for (const [cycle, copy] of [leading[i], trailing[i]].entries()) {
+      copy.id = host.id + '-runway-' + cycle + '-' + (i + 1);
+      copy.setAttribute('role','tabpanel');
+      copy.setAttribute('aria-labelledby',dot.id);
+    }
   });
 
   select(index);
@@ -453,6 +536,7 @@ export function mountGallery(host, {dwellMs = DWELL_MS, transitionMs = TRANSITIO
   return () => {
     const saved = {index:motion ? logical(motion.slot) : index, elapsed:motion ? 0 : elapsedNow(), wantsPlay};
     destroyed = true;
+    clearGuard();
     stopClock();
     cancelMotion();
     clearTimeout(settleTimer);
@@ -469,6 +553,8 @@ export function mountGallery(host, {dwellMs = DWELL_MS, transitionMs = TRANSITIO
       title?.style.removeProperty('--gallery-weight');
     }
     for (const dot of dots) {
+      const slide = slides[Number(dot.dataset.galleryIndex)];
+      if (slide?.id) dot.setAttribute('aria-controls',slide.id);
       dot.style.removeProperty('--gallery-progress');
       dot.style.removeProperty('--gallery-weight');
       dot.style.removeProperty('--gallery-shift');

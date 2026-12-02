@@ -45,7 +45,7 @@ async function centered(page, index, timeout=4500) {
     const inset=padding.endsWith('%')?frame.clientWidth*parseFloat(padding)/100:parseFloat(padding)||0;
     const offset=getComputedStyle(slide).scrollSnapAlign.endsWith('start') ? box.x-viewport.x-inset
       : box.x+box.width/2-viewport.x-viewport.width/2;
-    return gallery.dataset.galleryActive===String(index) && Math.abs(offset)<1.5;
+    return gallery.dataset.galleryActive===String(index) && frame.style.scrollSnapType!=='none' && Math.abs(offset)<1.5;
   },{index,host},{timeout}).catch(async error=>{
     console.error('Gallery did not snap to slide',index,await page.locator(host).evaluate(el=>({
       active:el.dataset.galleryActive,playing:el.dataset.playing,visible:el.dataset.galleryVisible,
@@ -271,7 +271,9 @@ async function wheel(browser,url) {
     assert.equal(await page.evaluate(()=>scrollY),originalScroll);
 
     // Move by a measured native scroll stride at each edge to isolate the wrap from wheel acceleration.
-    await page.locator(activeTab).press('Home');
+    // Fresh scrolling node: a wheel stream without a platform end phase can remain latched.
+    await page.reload();
+    await page.evaluate(()=>{window.unmount();window.remount({index:0,elapsed:0,wantsPlay:false});});
     await centered(page,0);
     async function stride(direction) {
       await frame.evaluate((el,direction)=>{
@@ -280,9 +282,9 @@ async function wheel(browser,url) {
         el.scrollBy({left:direction*distance,behavior:'instant'});
       },direction);
     }
-    await stride(-1.8);
+    await stride(-2);
     await centered(page,count-2);
-    await stride(2.8);
+    await stride(3);
     await centered(page,1);
     await stride(-1);
     await centered(page,0);
@@ -346,6 +348,82 @@ async function holdBetweenSnaps(browser,url) {
   } finally {await page.close();}
 }
 
+async function verifyEndIndicators(browser,url) {
+  const page=await browser.newPage({reducedMotion:'reduce'});
+  try {
+    for(const width of [1307,390,320]) {
+      await page.setViewportSize({width,height:806});
+      await page.goto(url);
+      await centered(page,0);
+      for(const index of [8,9,0]) {
+        const tab=page.locator('#gallery [data-gallery-index]').nth(index);
+        await tab.evaluate(el=>el.click());
+        await centered(page,index);
+        const state=await tab.evaluate(button=>{
+          const list=button.parentElement;
+          const bounds=list.getBoundingClientRect();
+          const marks=[...list.querySelectorAll('button > span')].map(el=>el.getBoundingClientRect());
+          const selected=button.firstElementChild.getBoundingClientRect();
+          return {visible:marks.every(r=>r.left>=bounds.left+4 && r.right<=bounds.right-4),
+            width:selected.width,overflow:list.scrollWidth-list.clientWidth,
+            rightCapHit:button.contains(document.elementFromPoint(selected.right-1,selected.y+selected.height/2))};
+        });
+        assert.ok(state.visible && state.overflow<=1 && state.rightCapHit,'Clipped pager at '+width+', tab '+index+': '+JSON.stringify(state));
+        assert.ok(Math.abs(state.width-(width<735?32:48))<1);
+      }
+    }
+  } finally {await page.close();}
+}
+
+async function continuousRunway(browser,url) {
+  const page=await browser.newPage({viewport:{width:1307,height:806}});
+  try {
+    await page.goto(url);
+    await centered(page,0);
+    await page.evaluate(()=>{window.unmount();window.remount({index:9,elapsed:0,wantsPlay:false});});
+    await centered(page,9);
+    const result=await page.locator('#gallery [data-gallery-viewport]').evaluate(async rail=>{
+      const cards=[...rail.querySelectorAll('.gallery-item')];
+      const real=cards.filter(card=>!card.hasAttribute('data-gallery-clone'));
+      const stride=real[1].getBoundingClientRect().x-real[0].getBoundingClientRect().x;
+      const count=real.length;
+      const frame=()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+      const box=rail.getBoundingClientRect(),middle=box.left+rail.clientWidth/2;
+      function phase() {
+        let nearest, offset=Infinity;
+        for(const card of cards) {
+          const r=card.getBoundingClientRect();
+          const distance=r.left+r.width/2-middle;
+          if(Math.abs(distance)<Math.abs(offset)) {nearest=card;offset=distance;}
+        }
+        return real.findIndex(card=>card.textContent===nearest.textContent)-offset/stride;
+      }
+      rail.style.scrollSnapType='none'; // Sample the trajectory while contact is still active.
+      let maxError=0;
+      for(const direction of [1,-1]) {
+        for(let i=0;i<count*4;i++) {
+          const before=phase(), step=direction*.69;
+          rail.scrollBy({left:stride*step,behavior:'instant'});
+          await frame();
+          const delta=(phase()-before+count*1.5)%count-count/2;
+          maxError=Math.max(maxError,Math.abs(delta-step));
+        }
+      }
+      // A packet large enough to reach either physical limit must leave room for the next one.
+      const headroom=[];
+      for(const end of [true,false]) {
+        rail.scrollTo({left:end?rail.scrollWidth:0,behavior:'instant'});
+        await frame();
+        headroom.push(Math.min(rail.scrollLeft,rail.scrollWidth-rail.clientWidth-rail.scrollLeft)/stride);
+      }
+      rail.style.removeProperty('scroll-snap-type');
+      return {maxError,headroom};
+    });
+    assert.ok(result.maxError<.006,'Continuous fast travel lost part of an input: '+JSON.stringify(result));
+    assert.ok(result.headroom.every(value=>value>=1),'A physical end stop remained visible: '+JSON.stringify(result));
+  } finally {await page.close();}
+}
+
 async function touch(browser,url) {
   const phone=await browser.newPage({viewport:{width:390,height:844},hasTouch:true,isMobile:true,reducedMotion:'reduce'});
   try {
@@ -382,6 +460,8 @@ async function touch(browser,url) {
         await playback(browser,url);
         await wheel(browser,url);
         await holdBetweenSnaps(browser,url);
+        await verifyEndIndicators(browser,url);
+        await continuousRunway(browser,url);
         if (engine===chromium) await touch(browser,url);
         console.log(engine.name()+': gallery playback, live progress, looping, native wheel and lifecycle passed.');
       } finally {await browser.close();}
