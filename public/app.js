@@ -1,4 +1,4 @@
-import {mountGallery} from './gallery.mjs';
+import {galleryControls, mountGallery} from './gallery.mjs';
 import {mountOfficialMedia,unmountOfficialMedia} from './inline-media.mjs';
 import {renderNavigation} from './navigation.mjs';
 import { TYPES, STATES, DAY, epoch, formatStamp, beijingDay, endpoint, timeLabel, timeState, stateLabel,
@@ -364,12 +364,10 @@ function allGames(games) {
       (src ? '<div class="gallery-picture">'+sourceImg(src,'','gallery-img')+'</div>' : '')+
       '<div class="gallery-caption"><h3 class="gallery-title">'+title+'</h3></div></a></article>';
   }).join('');
-  const dots=games.map((g,i)=>'<button type="button" role="tab" aria-selected="'+(i===0)+'" data-gallery-index="'+i+'" aria-label="'+esc(g.name)+'"><span></span></button>').join('');
   return '<section class="game-gallery" id="games" aria-labelledby="gallery-heading" aria-roledescription="轮播"><div class="wrap"><h2 id="gallery-heading">全部游戏</h2></div>'+
+    '<div class="gallery-stage">'+
     '<div data-gallery-viewport tabindex="0" aria-label="使用左右方向键浏览游戏"><div data-gallery-track>'+slides+'</div></div>'+
-    '<div class="gallery-controls"><div role="tablist" aria-label="选择游戏" class="gallery-dots">'+dots+'</div><div class="gallery-buttons">'+
-    '<button type="button" data-gallery-prev aria-label="上一款游戏">'+icon('right')+'</button><button type="button" data-gallery-next aria-label="下一款游戏">'+icon('right')+'</button>'+
-    '<button type="button" data-gallery-play aria-label="播放游戏轮播"><svg viewBox="0 0 20 20" aria-hidden="true"><path class="play-glyph" d="M5 3.5 16 10 5 16.5Z"/><path class="pause-glyph" d="M5 4h3.4v12H5zm6.6 0H15v12h-3.4z"/></svg></button></div></div></section>';
+    galleryControls(games.map(game => game.name), '选择游戏')+'</div></section>';
 }
 function scheduleRow(e,section,group) {
   const g = gameById.get(e.gameId);
@@ -735,12 +733,12 @@ function mountHighlights() {
   highlightObserver = new ResizeObserver(packColumns);
   for (const card of grid.children) highlightObserver.observe(card,{box:'border-box'});
 }
-function mountPage() {
+function mountPage(galleryState) {
   activateTimers(main);
   mountSectionHeadings();
   for (const image of main.querySelectorAll('.poster-hero .hero-img:not([data-landscape])')) syncHeroSize(image);
   mountHighlights();
-  releaseGallery = mountGallery($('games'));
+  releaseGallery = mountGallery($('games'), {state:galleryState});
   // Older artwork records may omit image dimensions.
   for (const img of main.querySelectorAll('.gallery-img:not([data-fit])')) {
     const applyFit = () => { img.dataset.fit = galleryFit(img.naturalWidth,img.naturalHeight); };
@@ -757,7 +755,7 @@ function render() {
   const scroll = window.scrollY;
   const anchor = document.elementFromPoint(innerWidth * .5,Math.min(innerHeight - 5,135))?.closest('section[id]');
   const anchorY = anchor?.getBoundingClientRect().top;
-  releaseGallery();
+  const galleryState = releaseGallery();
   unmountOfficialMedia();
   const chapterShown = Boolean(main.querySelector('.chapter-nav'));
   main.innerHTML = selected ? detailsPage() : home();
@@ -767,7 +765,7 @@ function render() {
     return;
   }
   if (chapterShown) main.querySelector('.chapter-nav')?.classList.add('already-entered');
-  mountPage();
+  mountPage(galleryState);
   boundary = nextBoundary();
   if (scroll > 0 && anchor && $(anchor.id) && Number.isFinite(anchorY)) scrollDocumentTo(window.scrollY+$(anchor.id).getBoundingClientRect().top-anchorY);
   restoreFocus(focus);

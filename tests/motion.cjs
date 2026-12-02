@@ -39,11 +39,30 @@ async function checkMotion(browser,base) {
     assert.ok(timing.duration.includes('0.32s')&&timing.delay.includes('0.08s'));
     await page.keyboard.press('Escape');
     const gallery=page.locator('#games');await gallery.waitFor();await gallery.scrollIntoViewIfNeeded();
-    await page.locator('[data-gallery-next]').click();await page.waitForFunction(()=>document.querySelector('#games').dataset.galleryActive==='1');
-    const transition=await page.locator('[data-gallery-track]').evaluate(e=>getComputedStyle(e).transitionDuration);
-    assert.ok(transition.includes('1s'),'Gallery uses the measured one-second move.');
-    await page.emulateMedia({reducedMotion:'reduce'});await page.locator('[data-gallery-next]').click();
-    assert.equal(await page.locator('[data-gallery-track]').evaluate(e=>getComputedStyle(e).transitionDuration),'0s');
+    const pager=gallery.locator('[data-gallery-index]');
+    const viewport=gallery.locator('[data-gallery-viewport]');
+    const start=await viewport.evaluate(el=>el.scrollLeft);
+    await pager.nth(1).click();
+    await viewport.evaluate((el,start)=>new Promise((resolve,reject)=>{
+      const began=performance.now();
+      function sample() {
+        const target=el.querySelectorAll('.gallery-item:not([data-gallery-clone])')[1].getBoundingClientRect();
+        const bounds=el.getBoundingClientRect();
+        const remaining=Math.abs(target.x+target.width/2-bounds.x-bounds.width/2);
+        if (Math.abs(el.scrollLeft-start)>1 && remaining>2) return resolve();
+        if (performance.now()-began>2000) return reject(Error('Expected an intermediate gallery animation frame'));
+        requestAnimationFrame(sample);
+      }
+      sample();
+    }),start);
+    await page.emulateMedia({reducedMotion:'reduce'});
+    await pager.nth(2).click();
+    const reducedDistance=await viewport.evaluate(el=>{
+      const card=el.querySelectorAll('.gallery-item:not([data-gallery-clone])')[2].getBoundingClientRect();
+      const bounds=el.getBoundingClientRect();
+      return Math.abs(card.x+card.width/2-bounds.x-bounds.width/2);
+    });
+    assert.ok(reducedDistance<2,'Reduced motion centers the requested slide immediately.');
     await page.setViewportSize({width:390,height:844});await page.locator('#menu').click();
     assert.equal(await page.locator('.nav-row').first().evaluate(e=>getComputedStyle(e).transitionDuration),'0s');
     await page.keyboard.press('Escape');

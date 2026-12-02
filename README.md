@@ -9,6 +9,22 @@
 
 [访问 HOYOPRO](https://airanluo-dot.github.io/HOYOPRO/) · [开发看板](https://github.com/users/airanluo-dot/projects/1) · [采集和发布时间记录](https://github.com/airanluo-dot/HOYOPRO/actions/workflows/collect.yml)
 
+### 复用循环图库
+
+页面模板已加载 `gallery.css`。新图库用一个有唯一 ID 和可访问名称的容器，内部放置 `.gallery-stage` → `[data-gallery-viewport]` → `[data-gallery-track]`。轨道中的每个 `.gallery-item` 是一张卡片，调用方用 CSS 设置卡宽。图片、标题和链接沿用各页面自己的内容。
+
+```js
+import {galleryControls, mountGallery} from './gallery.mjs';
+
+const stage = section.querySelector('.gallery-stage');
+stage.insertAdjacentHTML('beforeend', galleryControls(itemNames, '选择项目'));
+const release = mountGallery(section);
+```
+
+控件和卡片按相同顺序排列。静态页面可以在预渲染时输出控件，浏览器接管页面后再调用 `mountGallery`。销毁时调用 `release()`，它会解除监听并返回播放位置和暂停状态。整块重绘后可用 `mountGallery(newSection, {state})` 接续，也可通过 `dwellMs` 和 `transitionMs` 为其他图库设置时长。
+
+首页参考 Apple「先刷重点」的原生横向滚动、吸附和计时分页。静态主视觉停留 6.15 秒，翻页用 1 秒，末项连续回到首项。系统开启减少动态效果时，默认手动浏览。[Apple 参考图库](https://www.apple.com.cn/iphone-18-pro/#highlights)
+
 ## 本地查看
 
 需要 Python 3.9 或更高版本。从仓库根目录启动静态服务器后打开 `http://127.0.0.1:8732/`。

@@ -1,69 +1,222 @@
-// Interaction coverage uses a local gallery with no requests to Apple or game services.
+// Exercise the shared controller with native browser input and the production gallery styles.
 const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const http = require('node:http');
 const path = require('node:path');
-const { chromium } = require('playwright');
-const modulePath = path.join(__dirname, '../public/gallery.mjs');
-const games=Array.from({length:10},(_,i)=>'游戏 '+(i+1));
-const slides = games.map((n,i) => '<article class="gallery-item" id="slide-'+i+'"><a href="#item-'+i+'">'+n+'</a></article>').join('');
-const buttons = games.map((_,i) => '<button role="tab" data-gallery-index="'+i+'">项目 '+(i+1)+'</button>').join('');
-const fixture = '<!doctype html><meta name="viewport" content="width=device-width"><title>Gallery test</title><style>' +
-  '*{box-sizing:border-box}body{margin:0}.frame{overflow:hidden;width:100%}.rail{position:relative;display:flex;gap:12px;width:100%}' +
-  '.gallery-item{flex:0 0 72%;height:240px;background:#dedede}.after{height:150vh}button{min-width:44px;min-height:44px}</style>' +
-  '<section id="gallery"><div class="frame" data-gallery-viewport><div class="rail" data-gallery-track>'+slides+'</div></div>' +
-  '<div role="tablist">'+buttons+'</div><button data-gallery-prev>上一项</button><button data-gallery-play>播放</button><button data-gallery-next>下一项</button>' +
-  '</section><div class="after"></div><script type="module">import {mountGallery} from "/gallery.mjs";window.unmount=mountGallery(document.querySelector("section"));</script>';
+const { chromium, webkit } = require('playwright');
+
+const publicDir = path.join(__dirname, '../public');
+const count = 10;
+function fixtureGallery(id) {
+  const slides = Array.from({length:count}, (_, i) =>
+    '<article class="gallery-item" id="'+id+'-slide-'+i+'"><a href="#item-'+i+'">游戏 '+i+'</a></article>').join('');
+  return '<section id="'+id+'" class="game-gallery"><div class="gallery-stage"><div data-gallery-viewport tabindex="0"><div data-gallery-track>'+slides+'</div></div>'+
+    '</div></section>';
+}
+const fixture = '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Gallery test</title>'+
+  '<link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/gallery.css">'+
+  '<style>body{margin:0}.game-gallery{padding:0}.gallery-item{flex:0 0 72%;height:240px;background:#ddd}.after{height:160vh}</style>'+
+  fixtureGallery('gallery')+'<div class="after"></div>'+fixtureGallery('second')+
+  '<script type="module">import {mountGallery,galleryControls} from "/gallery.mjs";'+
+  'for (const el of document.querySelectorAll(".gallery-stage")) {'+
+    'el.insertAdjacentHTML("beforeend",galleryControls(Array.from(el.querySelectorAll("article"),card=>card.textContent)));}'+
+  'window.remount=state=>{window.unmount=mountGallery(document.querySelector("#gallery"),{dwellMs:2500,state});};window.remount();'+
+  'window.unmountSecond=mountGallery(document.querySelector("#second"),{dwellMs:2500});</script>';
+
 const server = http.createServer(async (req,res) => {
-  res.setHeader('content-type',req.url==='/gallery.mjs'?'text/javascript':'text/html; charset=utf-8');
-  res.end(req.url==='/gallery.mjs'?await fs.readFile(modulePath):fixture);
+  const pathname = new URL(req.url, 'http://localhost').pathname;
+  if (pathname==='/') return res.writeHead(200, {'content-type':'text/html;charset=utf-8'}).end(fixture);
+  if (!/^\/[\w-]+\.(mjs|css)$/.test(pathname)) return res.writeHead(404).end();
+  try {
+    const bytes = await fs.readFile(path.join(publicDir,pathname.slice(1)));
+    res.writeHead(200, {'content-type':pathname.endsWith('.css')?'text/css':'text/javascript'}).end(bytes);
+  } catch {res.writeHead(404).end();}
 });
+
+async function centered(page, index, host='#gallery') {
+  await page.waitForFunction(({index,host})=>{
+    const gallery=document.querySelector(host);
+    const slide=gallery.querySelectorAll('.gallery-item:not([data-gallery-clone])')[index];
+    const frame=gallery.querySelector('[data-gallery-viewport]');
+    const viewport=frame.getBoundingClientRect();
+    const box=slide.getBoundingClientRect();
+    const padding=getComputedStyle(frame).scrollPaddingLeft;
+    const inset=padding.endsWith('%')?frame.clientWidth*parseFloat(padding)/100:parseFloat(padding)||0;
+    const offset=getComputedStyle(slide).scrollSnapAlign.endsWith('start') ? box.x-viewport.x-inset
+      : box.x+box.width/2-viewport.x-viewport.width/2;
+    return gallery.dataset.galleryActive===String(index) && Math.abs(offset)<1.5;
+  },{index,host},{timeout:4500});
+  assert.equal(await page.locator(host+' [role=tab][aria-selected=true]').getAttribute('data-gallery-index'),String(index));
+}
+
+const activeTab='#gallery [data-gallery-index][aria-selected="true"]';
+async function progress(page) {
+  return page.locator(activeTab).evaluate(el=>Number.parseFloat(getComputedStyle(el).getPropertyValue('--gallery-progress')));
+}
+async function progressing(page, lowerBound) {
+  await page.waitForFunction(({selector,lowerBound})=>{
+    const fill=Number.parseFloat(getComputedStyle(document.querySelector(selector)).getPropertyValue('--gallery-progress'));
+    return Number.isFinite(fill) && fill>lowerBound && fill<=1;
+  },{selector:activeTab,lowerBound});
+}
+async function playing(page, expected) {
+  await page.waitForFunction(expected=>document.querySelector('#gallery').dataset.playing===String(expected),expected);
+}
+
+async function playback(browser,url) {
+  const page=await browser.newPage({viewport:{width:1120,height:720}, reducedMotion:'no-preference'});
+  try {
+    await page.goto(url);
+    await centered(page,0);
+    await progressing(page,.1);
+    const toggle=page.locator('#gallery [data-gallery-play]');
+    // Click where the sticky control is painted. Auto-scrolling an animated button into view
+    // can move this short fixture out of its playback window before pointerup.
+    async function pressPlayPause() {
+      const box=await toggle.boundingBox();
+      await page.mouse.click(box.x+box.width/2,box.y+box.height/2);
+    }
+    await pressPlayPause();
+    await playing(page,false);
+    const paused=await progress(page);
+    const painted=await page.locator(activeTab+' span').evaluate(el=>{
+      const fill=getComputedStyle(el,'::after');
+      return (parseFloat(fill.width)+parseFloat(fill.left))/el.getBoundingClientRect().width;
+    });
+    assert.ok(Math.abs(painted-paused)<.035,'The visible fill represents the same playhead as slide advancement');
+    await page.waitForTimeout(140);
+    assert.equal(await progress(page),paused,'A paused slide keeps its visible progress');
+    await pressPlayPause();
+    await progressing(page,paused+.04);
+    await page.evaluate(()=>scrollTo(0,innerHeight));
+    await playing(page,false);
+    const offscreen=await progress(page);
+    await page.waitForTimeout(110);
+    assert.equal(await progress(page),offscreen,'Scrolling out of view freezes the timeline');
+    await page.evaluate(()=>scrollTo(0,0));
+    await progressing(page,offscreen+.03);
+    await page.evaluate(()=>window.dispatchEvent(new Event('blur')));
+    await playing(page,false);
+    await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
+    await playing(page,true);
+
+    const tabs=page.locator('#gallery [data-gallery-index]');
+    await tabs.nth(1).click();
+    await page.waitForFunction(()=>{
+      const tracks=[...document.querySelectorAll('#gallery [data-gallery-index] span')];
+      return tracks.slice(0,2).every(track=>{
+        const width=track.getBoundingClientRect().width;
+        return width>8.5 && width<47.5;
+      });
+    },null,{timeout:1500});
+    await page.keyboard.press('ArrowRight'); // Interrupt the first transition.
+    await centered(page,2);
+    await playing(page,false);
+    await page.keyboard.press('Home');
+    await centered(page,0);
+    await page.keyboard.press('ArrowLeft');
+    await centered(page,count-1);
+    await pressPlayPause(); // Completing the last slide loops automatically.
+    await centered(page,0);
+    await playing(page,true);
+    await progressing(page,.025);
+    assert.equal(await page.locator('#gallery .gallery-item:not([inert])').count(),1);
+    assert.equal(await page.locator('#gallery [data-gallery-track] > [data-gallery-clone]').count(),2);
+    const peeks=await page.locator('#gallery [data-gallery-track] > div > [data-gallery-clone]').evaluateAll(items=>
+      items.map(el=>({name:el.textContent,width:el.getBoundingClientRect().width,inert:el.inert})));
+    const originalWidth=await page.locator('#gallery .gallery-item:not([data-gallery-clone])').first().evaluate(el=>el.getBoundingClientRect().width);
+    assert.deepEqual(peeks.map(p=>p.name),['游戏 8','游戏 1']);
+    assert.ok(peeks.every(p=>p.inert && Math.abs(p.width-originalWidth)<1.5),'Seams retain the full-scale adjacent card inside the clipped gutter');
+    assert.equal(await page.locator('#second').getAttribute('data-gallery-active'),'0');
+    await page.setViewportSize({width:390,height:844});
+    await centered(page,0);
+    const saved=await page.evaluate(()=>window.unmount());
+    assert.equal(await page.locator('#gallery [data-gallery-clone]').count(),0);
+    assert.equal(await page.locator('#second [data-gallery-track] > [data-gallery-clone]').count(),2);
+    assert.equal(await page.locator('#gallery').getAttribute('data-playing'),null);
+    await page.evaluate(saved=>window.remount(saved),saved);
+    await centered(page,0);
+    assert.ok(await progress(page)>=saved.elapsed/2500-.02,'Rebuilding the gallery must keep its elapsed playback time');
+    await playing(page,true);
+  } finally {await page.close();}
+}
+
+async function wheel(browser,url) {
+  const page=await browser.newPage({viewport:{width:1120,height:740}, reducedMotion:'no-preference'});
+  try {
+    await page.goto(url);
+    await centered(page,0);
+    const frame=page.locator('#gallery [data-gallery-viewport]');
+    const bounds=await frame.boundingBox();
+    await page.mouse.move(bounds.x+bounds.width/2,bounds.y+bounds.height/2);
+    const originalScroll=await page.evaluate(()=>scrollY);
+    // A two-finger sweep has a burst of sideways deltas followed by a shrinking inertia tail.
+    const forward=[55,110,180,175,115,75,40,22,11,6,3,1];
+    async function sweep(direction) {
+      for(const dx of forward) {
+        await page.mouse.wheel(direction*dx,0);
+        await page.waitForTimeout(14);
+      }
+    }
+    await sweep(1);
+    await centered(page,1);
+    await playing(page,false);
+    assert.equal(await page.evaluate(()=>scrollY),originalScroll);
+    await sweep(-1);
+    await centered(page,0);
+    await sweep(-1);
+    await centered(page,count-1);
+    await sweep(1);
+    await centered(page,0);
+    const zoomReserved=await frame.evaluate(el=>{
+      const event=new WheelEvent('wheel',{deltaY:-10,ctrlKey:true,bubbles:true,cancelable:true});
+      return el.dispatchEvent(event);
+    });
+    assert.ok(zoomReserved,'Pinch-to-zoom must remain a browser gesture');
+    await page.mouse.wheel(0,370);
+    await page.waitForFunction(y=>scrollY>y+60,originalScroll);
+    assert.equal(await page.locator('#gallery').getAttribute('data-gallery-active'),'0');
+  } finally {await page.close();}
+}
+
+async function touch(browser,url) {
+  const phone=await browser.newPage({viewport:{width:390,height:844},hasTouch:true,isMobile:true,reducedMotion:'reduce'});
+  try {
+    await phone.goto(url);
+    await centered(phone,0);
+    await playing(phone,false);
+    const toggle=phone.locator('#gallery [data-gallery-play]');
+    assert.equal(await toggle.isEnabled(),true);
+    await toggle.tap();await playing(phone,true);
+    await toggle.tap();await playing(phone,false);
+    const cdp=await phone.context().newCDPSession(phone);
+    const finger=(type,x)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:x==null?[]:[{x,y:100}]});
+    await finger('touchStart',285);
+    for(const x of [269,245,208,173,136,111,93,85]) {
+      await finger('touchMove',x);
+      await phone.waitForTimeout(23);
+    }
+    await finger('touchEnd');
+    await centered(phone,1);
+    await playing(phone,false);
+    assert.equal(await phone.evaluate(()=>location.hash),'','A swipe must not open a slide link');
+    await phone.locator('#gallery .gallery-item:not([data-gallery-clone]) a').nth(1).tap();
+    assert.equal(await phone.evaluate(()=>location.hash),'#item-1','Tapping the settled active card follows its link');
+  } finally {await phone.close();}
+}
+
 (async()=>{
   await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
-  const b=await chromium.launch();
   const url='http://127.0.0.1:'+server.address().port+'/';
-  async function centered(page,index) {
-    await page.waitForFunction(i=>{
-      const viewport=document.querySelector('[data-gallery-viewport]').getBoundingClientRect();
-      const el=document.querySelectorAll('.gallery-item:not([data-gallery-clone])')[i].getBoundingClientRect();
-      return Math.abs((el.x+el.width/2)-(viewport.x+viewport.width/2)) < 1.5;
-    },index,{timeout:2500});
-    assert.equal(await page.locator('[role=tab][aria-selected=true]').getAttribute('data-gallery-index'),String(index));
-  }
-  try{
-    const page=await b.newPage({viewport:{width:1120,height:720}});
-    await page.goto(url);await centered(page,0);
-    await page.locator('[data-gallery-prev]').click();await centered(page,9);
-    await page.locator('[data-gallery-next]').click();await centered(page,0);
-    await page.locator('[data-gallery-index="1"]').click();
-    await page.waitForTimeout(90);await page.keyboard.press('ArrowRight');await centered(page,2);
-    await page.keyboard.press('Home');await centered(page,0);
-    assert.equal(await page.locator('[data-gallery-clone]').count(),2);
-    assert.equal(await page.locator('.gallery-item:not([inert])').count(),1);
-    await page.setViewportSize({width:390,height:844});await centered(page,0);
-    // Explicit play runs after a user action, while out-of-view content pauses.
-    await page.locator('[data-gallery-play]').click();
-    await page.waitForFunction(()=>document.querySelector('#gallery').dataset.playing==='true');
-    await page.waitForFunction(()=>document.querySelector('#gallery').dataset.galleryActive==='1', null, {timeout:7000});
-    await centered(page,1);
-    await page.evaluate(()=>window.scrollTo(0,document.body.scrollHeight));
-    await page.waitForFunction(()=>document.querySelector('#gallery').dataset.playing==='false');
-    await page.evaluate(()=>window.unmount());
-    assert.equal(await page.locator('[data-gallery-clone]').count(),0);
-    await page.close();
-
-    const phone=await b.newPage({viewport:{width:390,height:844},hasTouch:true,isMobile:true,reducedMotion:'reduce'});
-    await phone.goto(url);await centered(phone,0);
-    assert.equal(await phone.locator('[data-gallery-play]').isDisabled(),true);
-    assert.equal(await phone.locator('#gallery').getAttribute('data-playing'),'false');
-    const cdp=await phone.context().newCDPSession(phone);
-    const touch=(type,x)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:x==null?[]:[{x,y:100}]});
-    await touch('touchStart',290);
-    for(const x of [278,247,198,153,112,75]) {await touch('touchMove',x);await phone.waitForTimeout(16);}
-    await touch('touchEnd');
-    await centered(phone,1);
-    assert.equal(await phone.locator('[data-gallery-track]').evaluate(el=>getComputedStyle(el).transitionDuration),'0s');
-    await phone.close();
-    console.log('Gallery centering, wrapping, interruption, keyboard, autoplay, visibility, touch and reduced motion passed.');
-  }finally{await b.close();server.close()}
-})().catch(e=>{console.error(e);process.exitCode=1});
+  try {
+    for (const engine of [chromium,webkit]) {
+      const browser=await engine.launch();
+      try {
+        await playback(browser,url);
+        await wheel(browser,url);
+        if (engine===chromium) await touch(browser,url);
+        console.log(engine.name()+': gallery playback, live progress, looping, native wheel and lifecycle passed.');
+      } finally {await browser.close();}
+    }
+  } finally {server.close();}
+})().catch(error=>{console.error(error);process.exitCode=1;});
