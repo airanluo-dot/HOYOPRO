@@ -33,7 +33,8 @@ const server = http.createServer(async (req,res) => {
   } catch {res.writeHead(404).end();}
 });
 
-async function centered(page, index, host='#gallery') {
+async function centered(page, index, timeout=4500) {
+  const host='#gallery';
   await page.waitForFunction(({index,host})=>{
     const gallery=document.querySelector(host);
     const slide=gallery.querySelectorAll('.gallery-item:not([data-gallery-clone])')[index];
@@ -45,7 +46,7 @@ async function centered(page, index, host='#gallery') {
     const offset=getComputedStyle(slide).scrollSnapAlign.endsWith('start') ? box.x-viewport.x-inset
       : box.x+box.width/2-viewport.x-viewport.width/2;
     return gallery.dataset.galleryActive===String(index) && Math.abs(offset)<1.5;
-  },{index,host},{timeout:4500});
+  },{index,host},{timeout});
   assert.equal(await page.locator(host+' [role=tab][aria-selected=true]').getAttribute('data-gallery-index'),String(index));
 }
 
@@ -69,12 +70,22 @@ async function playback(browser,url) {
     await page.goto(url);
     await centered(page,0);
     await progressing(page,.1);
-    const toggle=page.locator('#gallery [data-gallery-play]');
     // Click where the sticky control is painted. Auto-scrolling an animated button into view
     // can move this short fixture out of its playback window before pointerup.
     async function pressPlayPause() {
-      const box=await toggle.boundingBox();
-      await page.mouse.click(box.x+box.width/2,box.y+box.height/2);
+      await page.locator('#gallery [data-gallery-viewport]').evaluate(el=>
+        el.scrollIntoView({block:'center',behavior:'instant'}));
+      const hit=await page.waitForFunction(()=>{
+        const gallery=document.querySelector('#gallery');
+        const button=gallery.querySelector('[data-gallery-play]');
+        const box=button.getBoundingClientRect();
+        const x=box.left+box.width/2, y=box.top+box.height/2;
+        if (gallery.dataset.galleryVisible==='true' && button.contains(document.elementFromPoint(x,y))) return {x,y};
+        return false;
+      },null,{timeout:5000});
+      const {x,y}=await hit.jsonValue();
+      await hit.dispose();
+      await page.mouse.click(x,y);
     }
     await pressPlayPause();
     await playing(page,false);
@@ -117,7 +128,8 @@ async function playback(browser,url) {
     await page.keyboard.press('ArrowLeft');
     await centered(page,count-1);
     await pressPlayPause(); // Completing the last slide loops automatically.
-    await centered(page,0);
+    assert.equal(await page.locator('#gallery').getAttribute('data-playing'),'true','Last slide must actually begin playback after the trusted click');
+    await centered(page,0,10000); // Includes the entire last slide's dwell and animated wrap.
     await playing(page,true);
     await progressing(page,.025);
     assert.equal(await page.locator('#gallery .gallery-item:not([inert])').count(),1);
