@@ -61,3 +61,16 @@ test('each static document declares HOYOPRO and the transparent tab artwork', as
     if(page!=='404.html')assert.ok(touch.some(link=>link.sizes==='180x180'),page);
   }
 });
+
+test('each game detail page displays a local path-based SVG title before hydration', async () => {
+  const games = JSON.parse(await readFile(new URL('../config/games.json',root),'utf8'));
+  for (const {id} of games) {
+    const file = id + '.svg';
+    const svg = await readFile(new URL('wordmarks/'+file,root),'utf8');
+    assert.match(svg,/<svg\b[^>]*\bviewBox="/,file);
+    assert.match(svg,/<path\b/,file);
+    assert.doesNotMatch(svg,/<(?:image|foreignObject)\b|data:image\//i,file);
+    const page = await readFile(new URL('games/'+id+'/index.html',root),'utf8');
+    assert.ok(page.includes('class="game-wordmark" src="./wordmarks/'+file+'"'),id);
+  }
+});

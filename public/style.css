@@ -187,6 +187,7 @@ dialog::backdrop { background:rgba(14,17,24,.48); }
 }
 @media (prefers-color-scheme: light) {
   [data-wordmark-ink="light"] .game-wordmark {filter:brightness(0.16);}
+  [data-wordmark-ink="duotone"] .game-wordmark {filter:invert(1) contrast(.82);}
 }
 @media (prefers-color-scheme: dark) {
   [data-wordmark-ink="dark"] .game-wordmark {filter:brightness(0) invert(0.96);}
