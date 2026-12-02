@@ -46,7 +46,14 @@ async function centered(page, index, timeout=4500) {
     const offset=getComputedStyle(slide).scrollSnapAlign.endsWith('start') ? box.x-viewport.x-inset
       : box.x+box.width/2-viewport.x-viewport.width/2;
     return gallery.dataset.galleryActive===String(index) && Math.abs(offset)<1.5;
-  },{index,host},{timeout});
+  },{index,host},{timeout}).catch(async error=>{
+    console.error('Gallery did not snap to slide',index,await page.locator(host).evaluate(el=>({
+      active:el.dataset.galleryActive,playing:el.dataset.playing,visible:el.dataset.galleryVisible,
+      selected:el.querySelector('[aria-selected="true"]')?.dataset.galleryIndex,
+      scrollLeft:el.querySelector('[data-gallery-viewport]').scrollLeft
+    })));
+    throw error;
+  });
   assert.equal(await page.locator(host+' [role=tab][aria-selected=true]').getAttribute('data-gallery-index'),String(index));
 }
 
@@ -158,27 +165,75 @@ async function wheel(browser,url) {
   try {
     await page.goto(url);
     await centered(page,0);
+    await playing(page,true);
     const frame=page.locator('#gallery [data-gallery-viewport]');
     const bounds=await frame.boundingBox();
     await page.mouse.move(bounds.x+bounds.width/2,bounds.y+bounds.height/2);
     const originalScroll=await page.evaluate(()=>scrollY);
+    await frame.evaluate(el=>{
+      el.addEventListener('wheel',event=>{
+        const trace=window.wheelTrace;
+        if (!trace) return;
+        trace.lastWheel=performance.now();
+        trace.input+=event.deltaX;
+      },{passive:true});
+      el.addEventListener('scroll',()=>{
+        const trace=window.wheelTrace;
+        if (!trace) return;
+        const offset=el.scrollLeft-trace.origin;
+        trace.minimum=Math.min(trace.minimum,offset);
+        trace.maximum=Math.max(trace.maximum,offset);
+        trace.lastScroll=performance.now();
+      },{passive:true});
+    });
     // A two-finger sweep has a burst of sideways deltas followed by a shrinking inertia tail.
     const forward=[55,110,180,175,115,75,40,22,11,6,3,1];
     async function sweep(direction) {
+      const start=await frame.evaluate(el=>{
+        window.wheelTrace={origin:el.scrollLeft,minimum:0,maximum:0,input:0,lastScroll:0,lastWheel:0};
+        return Number(el.closest('section').dataset.galleryActive);
+      });
       for(const dx of forward) {
         await page.mouse.wheel(direction*dx,0);
         await page.waitForTimeout(14);
       }
+      // Native wheel acceleration and inertia vary across macOS, GTK and Chromium.
+      // Verify movement, an idle scrollport and a real selected slide, allowing different distances.
+      await page.waitForFunction(({start,direction})=>{
+        const trace=window.wheelTrace;
+        const gallery=document.getElementById('gallery');
+        const moved=direction>0 ? trace.maximum>8 : trace.minimum< -8;
+        return trace.input*direction>0 && moved && performance.now()-Math.max(trace.lastWheel,trace.lastScroll)>300
+          && Number(gallery.dataset.galleryActive)!==start && gallery.dataset.playing==='false';
+      },{start,direction},{timeout:8000}).catch(async error=>{
+        console.error('Native wheel did not settle',await frame.evaluate(el=>({
+          ...window.wheelTrace,scrollLeft:el.scrollLeft,active:el.closest('section').dataset.galleryActive,
+          playing:el.closest('section').dataset.playing,pageY:scrollY
+        })));
+        throw error;
+      });
+      const selected=Number(await page.locator('#gallery').getAttribute('data-gallery-active'));
+      await centered(page,selected);
     }
     await sweep(1);
-    await centered(page,1);
     await playing(page,false);
     assert.equal(await page.evaluate(()=>scrollY),originalScroll);
     await sweep(-1);
+    assert.equal(await page.evaluate(()=>scrollY),originalScroll);
+
+    // Move by a measured native scroll stride at each edge to isolate the wrap from wheel acceleration.
+    await page.locator(activeTab).press('Home');
     await centered(page,0);
-    await sweep(-1);
+    async function stride(direction) {
+      await frame.evaluate((el,direction)=>{
+        const [first,second]=el.querySelectorAll('.gallery-item:not([data-gallery-clone])');
+        const distance=second.getBoundingClientRect().x-first.getBoundingClientRect().x;
+        el.scrollBy({left:direction*distance,behavior:'instant'});
+      },direction);
+    }
+    await stride(-1);
     await centered(page,count-1);
-    await sweep(1);
+    await stride(1);
     await centered(page,0);
     const zoomReserved=await frame.evaluate(el=>{
       const event=new WheelEvent('wheel',{deltaY:-10,ctrlKey:true,bubbles:true,cancelable:true});
