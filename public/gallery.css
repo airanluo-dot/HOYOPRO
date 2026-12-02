@@ -22,6 +22,8 @@
   flex: 0 0 max(0px,calc(var(--gallery-inset,0px) - 20px));
 }
 [data-gallery-track] > .gallery-item {scroll-snap-align:center; border-radius:28px; overflow:clip}
+[data-gallery-active] [data-gallery-track] {cursor:pointer}
+[data-gallery-track] > .gallery-item:not([inert]) {cursor:auto}
 
 .gallery-stage {
   position: relative;

@@ -5,6 +5,13 @@ const TRANSITION_MS = 1000;
 const SCROLL_IDLE_MS = 200;
 const SNAP_TOLERANCE = 1.5;
 const GUARD_REST_MS = 700;
+const WHEEL_IDLE_MS = 220;
+function gestureAxis(x, y) {
+  const across = Math.abs(x), down = Math.abs(y);
+  if (down >= 6 && down >= across) return 'vertical';
+  if (across >= 14 && across >= down * 1.5) return 'horizontal';
+  return '';
+}
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 
 function bookend(slide) {
@@ -58,6 +65,8 @@ export function mountGallery(host, {dwellMs = DWELL_MS, transitionMs = TRANSITIO
   let clockStarted = null, clockFrame = 0, motionFrame = 0, settleTimer = 0;
   const nativeScrollEnd = 'onscrollend' in viewport;
   let lastHorizontalInput = -Infinity, revision = 0, touchStart = null;
+  let wheelAxis = '', wheelX = 0, wheelY = 0, wheelAt = -Infinity, wheelTimer = 0;
+  let touchAxis = '', savedOverflow, savedOverscroll;
   let guardPending = false, guardTimer = 0;
   let observer, viewThreshold, warmed = false;
 
@@ -322,6 +331,13 @@ export function mountGallery(host, {dwellMs = DWELL_MS, transitionMs = TRANSITIO
     if (!nativeScrollEnd) {
       clearTimeout(settleTimer);
       settleTimer = setTimeout(finishNative, SCROLL_IDLE_MS);
+    } else if (wantsPlay) {
+      // An unclaimed native adjustment can produce a scroll without scrollend.
+      // Release the transient clock hold, leaving the browser's position alone.
+      clearTimeout(settleTimer);
+      settleTimer = setTimeout(() => {
+        if (scrolling && wantsPlay && !motion) { scrolling = false; playback(); }
+      }, SCROLL_IDLE_MS);
     }
   }
   function clearGuard() {
@@ -374,6 +390,10 @@ export function mountGallery(host, {dwellMs = DWELL_MS, transitionMs = TRANSITIO
     if (guardPending) observeGuardRest(x);
     // Fractional card widths can round differently when WebKit restores native snapping.
     if (Math.abs(x - lastWritten) < 2 && !scrolling) return;
+    if (wantsPlay && (savedOverflow !== undefined || touchAxis === 'vertical' || touchAxis === 'zoom')) {
+      selectSlot(paintPosition(x));
+      return;
+    }
     if (!scrolling) {
       invalidateRest();
       scrolling = true;
@@ -398,17 +418,62 @@ export function mountGallery(host, {dwellMs = DWELL_MS, transitionMs = TRANSITIO
     if (guardPending) observeGuardRest();
     if (scrolling) awaitNativeEnd();
   }
-  on(viewport,'wheel',event => {
-    if (!event.ctrlKey && (Math.abs(event.deltaX) > Math.abs(event.deltaY) || event.shiftKey)) interrupt();
-  },{passive:true});
+  function gateHorizontalWheel(gated) {
+    if (gated && savedOverflow === undefined) {
+      savedOverflow = viewport.style.overflowX;
+      savedOverscroll = viewport.style.overscrollBehaviorX;
+      viewport.style.overflowX = 'hidden';
+      viewport.style.overscrollBehaviorX = 'auto';
+    } else if (!gated && savedOverflow !== undefined) {
+      viewport.style.overflowX = savedOverflow;
+      viewport.style.overscrollBehaviorX = savedOverscroll;
+      savedOverflow = undefined;
+    }
+  }
+  function resetWheel() {
+    clearTimeout(wheelTimer);
+    wheelTimer = 0;
+    wheelAxis = '';
+    wheelX = wheelY = 0;
+    gateHorizontalWheel(false);
+  }
+  function expireWheel() {
+    const remaining = WHEEL_IDLE_MS - (performance.now() - wheelAt);
+    if (remaining > 0) wheelTimer = setTimeout(expireWheel,remaining);
+    else resetWheel();
+  }
+  // Observe above the rail: the same vertical gesture can start on the page
+  // and carry the gallery underneath a stationary pointer.
+  on(document,'wheel',event => {
+    if (event.ctrlKey || event.metaKey) { resetWheel(); return; }
+    if (!event.deltaX && !event.deltaY) return;
+    const now = performance.now();
+    if (now - wheelAt >= WHEEL_IDLE_MS) resetWheel();
+    wheelAt = now;
+    if (!wheelTimer) wheelTimer = setTimeout(expireWheel,WHEEL_IDLE_MS);
+    let dx = event.deltaX, dy = event.deltaY;
+    if (event.shiftKey && !dx) { dx = dy; dy = 0; }
+    const unit = event.deltaMode === 1 ? 16 : 1;
+    wheelX += dx * (event.deltaMode === 2 ? innerWidth : unit);
+    wheelY += Math.abs(dy) * (event.deltaMode === 2 ? innerHeight : unit);
+    wheelAxis ||= gestureAxis(wheelX,wheelY);
+    const onRail = viewport.contains(event.target);
+    // Keep the rail native while direction is undecided: hiding it on the first
+    // tiny horizontal packet can latch a complete macOS gesture to its ancestor.
+    gateHorizontalWheel(wheelAxis === 'vertical' && (onRail || visible));
+    if (wheelAxis === 'horizontal' && onRail && dx) interrupt();
+  },{capture:true,passive:true});
   on(viewport,'touchstart',event => {
     revision++;
+    resetWheel();
+    touchAxis = event.touches.length === 1 ? '' : 'zoom';
     touchStart = event.touches[0];
     if (guardPending) clearTimeout(guardTimer);
   },{passive:true});
   function endTouch(event) {
     touchStart = event.touches[0];
     if (touchStart) return;
+    touchAxis = '';
     if (guardPending) observeGuardRest();
     if (!scrolling && !motion && offsets.length) rebaseAtRest(paintPosition(viewport.scrollLeft));
   }
@@ -418,10 +483,46 @@ export function mountGallery(host, {dwellMs = DWELL_MS, transitionMs = TRANSITIO
     if (!touchStart || event.touches.length !== 1) return;
     const dx = event.touches[0].clientX - touchStart.clientX;
     const dy = event.touches[0].clientY - touchStart.clientY;
-    if (Math.abs(dx) > Math.abs(dy)) interrupt();
+    touchAxis ||= gestureAxis(dx,dy);
+    if (touchAxis === 'horizontal') interrupt();
   },{passive:true});
   on(viewport,'scroll',onScroll,{passive:true});
   on(viewport,'scrollend',finishNative);
+
+  // Inactive cards are inert. A click on a visible peek (or its gap) therefore
+  // hits the rail. Resolve it against the current physical card so a click can
+  // also pick the displayed copy across either end of the logical sequence.
+  function previewSlot(event) {
+    if (accessibleSlot < 0 || slots[accessibleSlot].contains(event.target)) return -1;
+    const bounds = slots[accessibleSlot].getBoundingClientRect();
+    if (event.clientY < bounds.top || event.clientY > bounds.bottom) return -1;
+    if (event.clientX < bounds.left) return Math.max(0,accessibleSlot - 1);
+    if (event.clientX > bounds.right) return Math.min(slots.length - 1,accessibleSlot + 1);
+    return -1;
+  }
+  let previewPress = null;
+  on(viewport,'pointerdown',event => {
+    previewPress = null;
+    if (!event.isPrimary || event.button !== 0 || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+    const slot = previewSlot(event);
+    if (slot !== -1) previewPress = {slot, x:event.clientX, y:event.clientY, moved:false};
+  },{passive:true});
+  on(viewport,'pointermove',event => {
+    if (previewPress && Math.hypot(event.clientX-previewPress.x,event.clientY-previewPress.y)>8) previewPress.moved=true;
+  },{passive:true});
+  on(viewport,'pointercancel',() => { if (previewPress) previewPress.moved=true; });
+  on(viewport,'click',event => {
+    const press = previewPress;
+    previewPress = null;
+    if (!press || event.detail === 0 || event.button !== 0 || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (!press.moved && Math.hypot(event.clientX-press.x,event.clientY-press.y)<=8) {
+      const slot = previewSlot(event);
+      if (slot !== -1 && logical(slot) === logical(press.slot)) travel(slot,true);
+      else goTo(logical(press.slot));
+    }
+  },{capture:true});
 
   function observeVisibility() {
     // A tall card can still play in a short landscape window.
@@ -436,7 +537,9 @@ export function mountGallery(host, {dwellMs = DWELL_MS, transitionMs = TRANSITIO
         warmed = true;
         for (const image of track.querySelectorAll('img[loading="lazy"]')) image.loading = 'eager';
       }
-      visible = entry.isIntersecting && entry.intersectionRatio >= threshold;
+      // Enter once enough of the gallery can be seen. A small vertical adjustment
+      // around that threshold shouldn't toggle a playing gallery on and off.
+      visible = entry.isIntersecting && entry.intersectionRatio > 0 && (visible || entry.intersectionRatio >= threshold);
       host.dataset.galleryVisible = String(visible);
       playback();
     }, {threshold:[0,threshold]});
@@ -536,6 +639,7 @@ export function mountGallery(host, {dwellMs = DWELL_MS, transitionMs = TRANSITIO
   return () => {
     const saved = {index:motion ? logical(motion.slot) : index, elapsed:motion ? 0 : elapsedNow(), wantsPlay};
     destroyed = true;
+    resetWheel();
     clearGuard();
     stopClock();
     cancelMotion();

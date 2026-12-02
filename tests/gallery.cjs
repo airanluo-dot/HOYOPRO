@@ -20,7 +20,7 @@ const fixture = '<!doctype html><meta charset="utf-8"><meta name="viewport" cont
   '<script type="module">import {mountGallery,galleryControls} from "/gallery.mjs";'+
   'for (const el of document.querySelectorAll(".gallery-stage")) {'+
     'el.insertAdjacentHTML("beforeend",galleryControls(Array.from(el.querySelectorAll("article"),card=>card.textContent)));}'+
-  'window.remount=state=>{window.unmount=mountGallery(document.querySelector("#gallery"),{dwellMs:2500,state});};window.remount();'+
+  'window.remount=(state,dwellMs=2500)=>{window.unmount=mountGallery(document.querySelector("#gallery"),{dwellMs,state});};window.remount();'+
   'window.unmountSecond=mountGallery(document.querySelector("#second"),{dwellMs:2500});</script>';
 
 const server = http.createServer(async (req,res) => {
@@ -450,6 +450,83 @@ async function touch(browser,url) {
   } finally {await phone.close();}
 }
 
+async function scrollIntent(browser,url) {
+  const page=await browser.newPage({viewport:{width:1120,height:740},reducedMotion:'no-preference'});
+  try {
+    await page.goto(url);
+    await centered(page,0);
+    await page.evaluate(()=>{window.unmount();window.remount({index:0,wantsPlay:true},30000);});
+    await playing(page,true);
+    const rail=page.locator('#gallery [data-gallery-viewport]');
+    const x=await rail.evaluate(el=>el.scrollLeft);
+    const box=await rail.boundingBox();
+    await page.mouse.move(box.x+box.width*.5,box.y+box.height*.5);
+    // An upward/downward swipe can begin with a tiny sideways twitch and end
+    // with several horizontal-only momentum packets.
+    for (const [dx,dy] of [[2,0],[0,10],[2,34],[-1,41],[1,15],[1,4],[3,1],[2,0]]) {
+      await page.mouse.wheel(dx,dy);
+    }
+    await page.waitForFunction(()=>scrollY>5);
+    await rail.evaluate(el=>{const r=el.getBoundingClientRect();scrollBy(0,r.top+r.height*.7);});
+    await page.waitForTimeout(100);
+    assert.equal(await page.locator('#gallery').getAttribute('data-playing'),'true','Partial visibility preserves ongoing playback');
+    await page.evaluate(()=>scrollTo(0,0));
+    await playing(page,true);
+    assert.equal(await page.locator('#gallery').getAttribute('data-gallery-active'),'0');
+    assert.ok(Math.abs(await rail.evaluate(el=>el.scrollLeft)-x)<1.5);
+    await progressing(page,0);
+    await page.waitForTimeout(350);
+    await page.mouse.wheel(48,1);
+    await playing(page,false);
+    await page.evaluate(()=>scrollTo(0,innerHeight));await page.waitForTimeout(80);
+    await page.evaluate(()=>scrollTo(0,0));await page.waitForTimeout(80);
+    assert.equal(await page.locator('#gallery').getAttribute('data-playing'),'false','Returning must preserve an intentional pause');
+  } finally {await page.close();}
+}
+
+async function previewClicks(browser,url,mobile=false) {
+  const page=await browser.newPage({viewport:{width:mobile?390:1307,height:806},
+    hasTouch:mobile,isMobile:mobile,reducedMotion:'reduce'});
+  try {
+    await page.goto(url);
+    await centered(page,0);
+    const rail=page.locator('#gallery [data-gallery-viewport]');
+    async function point(direction, viewport=rail) {
+      return viewport.evaluate((el,d)=>{
+        const current=el.querySelector('.gallery-item:not([inert])');
+        const neighbor=d<0?current.previousElementSibling:current.nextElementSibling;
+        const r=neighbor.getBoundingClientRect(),v=el.getBoundingClientRect();
+        const left=Math.max(v.left,r.left),right=Math.min(v.right,r.right);
+        if(right-left<1) throw Error('Missing exposed side card');
+        return {x:(left+right)/2,y:r.top+r.height*.5};
+      },direction);
+    }
+    if (!mobile) {
+      const {x,y}=await point(1);
+      await page.mouse.move(x,y);await page.mouse.down();
+      await page.mouse.move(x-14,y);await page.mouse.move(x,y);await page.mouse.up();
+      assert.equal(await page.locator('#gallery').getAttribute('data-gallery-active'),'0','Dragging is not a preview click');
+    }
+    for (const [direction,index] of [[-1,9],[1,0],[1,1]]) {
+      const {x,y}=await point(direction);
+      if(mobile) await page.touchscreen.tap(x,y); else await page.mouse.click(x,y);
+      await centered(page,index);
+      assert.equal(await page.evaluate(()=>location.hash),'','Clicking a peek must not open its link');
+    }
+    await playing(page,false);
+    const current=rail.locator('.gallery-item:not([inert]) a');
+    if (mobile) await current.tap(); else await current.click();
+    assert.equal(await page.evaluate(()=>location.hash),'#item-1','The current card retains its normal link');
+    assert.equal(await page.locator('#second').getAttribute('data-gallery-active'),'0');
+    const other=page.locator('#second [data-gallery-viewport]');
+    await other.evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
+    const {x,y}=await point(-1,other);
+    if(mobile) await page.touchscreen.tap(x,y); else await page.mouse.click(x,y);
+    await page.waitForFunction(()=>document.getElementById('second').dataset.galleryActive==='9');
+    assert.equal(await page.locator('#gallery').getAttribute('data-gallery-active'),'1','Galleries handle preview input independently');
+  } finally {await page.close();}
+}
+
 (async()=>{
   await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
   const url='http://127.0.0.1:'+server.address().port+'/';
@@ -462,6 +539,9 @@ async function touch(browser,url) {
         await holdBetweenSnaps(browser,url);
         await verifyEndIndicators(browser,url);
         await continuousRunway(browser,url);
+        await scrollIntent(browser,url);
+        await previewClicks(browser,url);
+        await previewClicks(browser,url,true);
         if (engine===chromium) await touch(browser,url);
         console.log(engine.name()+': gallery playback, live progress, looping, native wheel and lifecycle passed.');
       } finally {await browser.close();}
