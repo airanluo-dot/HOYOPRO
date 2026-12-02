@@ -180,6 +180,42 @@ async function wheel(browser,url) {
     const bounds=await frame.boundingBox();
     await page.mouse.move(bounds.x+bounds.width/2,bounds.y+bounds.height/2);
     const originalScroll=await page.evaluate(()=>scrollY);
+    const forward=[55,110,180,175,115,75,40,22,11,6,3,1];
+    async function sendWheel(direction) {
+      for(const dx of forward) {
+        await page.mouse.wheel(direction*dx,0);
+        await page.waitForTimeout(14);
+      }
+    }
+    // Some automation ports dispatch delta-only wheel packets without a release phase.
+    // Measure what the same snap rail does without any JS controller for this input.
+    await frame.evaluate(el=>{
+      const bare=el.cloneNode(true), x=el.scrollLeft;
+      window.unmount();
+      window.originalRail=el;
+      el.replaceWith(bare);
+      bare.scrollLeft=x;
+    });
+    const nativeSnapped={};
+    for (const direction of [1,-1]) {
+      await sendWheel(direction);
+      await frame.evaluate(el=>new Promise(resolve=>{
+        let previous=el.scrollLeft, idle=performance.now();
+        function sample(now) {
+          if(el.scrollLeft!==previous) {previous=el.scrollLeft;idle=now;}
+          if(now-idle>=350) resolve(); else requestAnimationFrame(sample);
+        }
+        requestAnimationFrame(sample);
+      }));
+      nativeSnapped[direction]=await frame.evaluate(el=>{
+        const r=el.getBoundingClientRect(),middle=r.left+el.clientWidth/2;
+        return [...el.querySelectorAll('.gallery-item')].some(slide=>{
+          const b=slide.getBoundingClientRect();return Math.abs(b.left+b.width/2-middle)<1.5;
+        });
+      });
+    }
+    await frame.evaluate(el=>{el.replaceWith(window.originalRail);window.remount({index:0,elapsed:0,wantsPlay:true});});
+    await centered(page,0);
     await frame.evaluate(el=>{
       el.addEventListener('wheel',event=>{
         const trace=window.wheelTrace;
@@ -197,16 +233,12 @@ async function wheel(browser,url) {
       },{passive:true});
     });
     // A two-finger sweep has a burst of sideways deltas followed by a shrinking inertia tail.
-    const forward=[55,110,180,175,115,75,40,22,11,6,3,1];
     async function sweep(direction) {
       const start=await frame.evaluate(el=>{
         window.wheelTrace={origin:el.scrollLeft,minimum:0,maximum:0,input:0,lastScroll:0,lastWheel:0};
         return Number(el.closest('section').dataset.galleryActive);
       });
-      for(const dx of forward) {
-        await page.mouse.wheel(direction*dx,0);
-        await page.waitForTimeout(14);
-      }
+      await sendWheel(direction);
       // Native wheel acceleration and inertia vary across macOS, GTK and Chromium.
       // Verify movement, an idle scrollport and a real selected slide, allowing different distances.
       await page.waitForFunction(({start,direction})=>{
@@ -223,7 +255,14 @@ async function wheel(browser,url) {
         throw error;
       });
       const selected=Number(await page.locator('#gallery').getAttribute('data-gallery-active'));
-      await centered(page,selected);
+      const nearest=await frame.evaluate(el=>{
+        const r=el.getBoundingClientRect(),middle=r.left+el.clientWidth/2;
+        const items=[...el.querySelectorAll('.gallery-item')];
+        const distance=item=>{const b=item.getBoundingClientRect();return Math.abs(b.left+b.width/2-middle);};
+        return items.reduce((a,b)=>distance(a)<distance(b)?a:b).textContent;
+      });
+      assert.equal(nearest,'游戏 '+selected,'Even between snap points the pager follows the physically nearest card');
+      if (nativeSnapped[direction]) await centered(page,selected);
     }
     await sweep(1);
     await playing(page,false);
@@ -241,9 +280,9 @@ async function wheel(browser,url) {
         el.scrollBy({left:direction*distance,behavior:'instant'});
       },direction);
     }
-    await stride(-2);
+    await stride(-1.8);
     await centered(page,count-2);
-    await stride(3);
+    await stride(2.8);
     await centered(page,1);
     await stride(-1);
     await centered(page,0);
