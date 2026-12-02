@@ -214,6 +214,7 @@ dialog::backdrop { background:rgba(14,17,24,.48); }
 .category-story:hover {color:var(--blue);}
 .category-media {position:relative;margin:0;}
 .hero-img, .tile-img, .category-img {display:block;width:100%;height:auto;max-height:min(60vw,650px);object-fit:contain;}
+.category-feature .category-img {max-height:none;}
 .poster-hero .hero-img[data-landscape] {max-height:none;}
 .game-gallery {--gallery-w:930px;--gallery-image-height:calc(var(--gallery-w) * 9 / 16);margin-block:var(--unit-gap);padding:68px 0 30px;overflow:hidden;}
 .game-gallery h2 {margin:0 0 25px;}
