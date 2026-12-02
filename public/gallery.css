@@ -27,7 +27,9 @@
   position: relative;
   --gallery-control-size: 56px;
   --gallery-dock-bottom: 32px;
-  --gallery-active-width: 48px;
+  --gallery-dot-size: 8px;
+  --gallery-max-scale: 6;
+  --gallery-extra: calc(var(--gallery-dot-size) * (var(--gallery-max-scale) - 1));
   --gallery-dot-gap: 8px;
   --gallery-glass: rgb(232 232 237 / .78);
   --gallery-dot: #a1a1a2;
@@ -69,34 +71,64 @@
   scrollbar-width: none;
 }
 .gallery-dots::-webkit-scrollbar {display:none}
+.gallery-dots::after {
+  content: "";
+  flex: 0 0 var(--gallery-extra);
+}
 .gallery-dots button {
   --gallery-weight: 0;
+  --gallery-shift: 0;
+  --dot-scale: calc(1 + (var(--gallery-max-scale) - 1) * var(--gallery-weight));
+  position: relative;
   flex: none;
   padding-inline: var(--gallery-dot-gap);
   height: 100%;
   display: grid;
   place-items: center;
+  transform: translateX(calc(var(--gallery-extra) * var(--gallery-shift)));
 }
 .gallery-dots [aria-selected="true"] {--gallery-weight:1}
+.gallery-dots [aria-selected="true"] ~ button {--gallery-shift:1}
+/* Include the expanded track in its button's hit area without resizing the flex item. */
+.gallery-dots button::before {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  left: 100%;
+  width: var(--gallery-extra);
+  transform: scaleX(var(--gallery-weight));
+  transform-origin: left;
+}
 .gallery-dots button > span {
   position: relative;
-  width: calc(8px + (var(--gallery-active-width) - 8px) * var(--gallery-weight));
-  height: 8px;
+  width: var(--gallery-dot-size);
+  height: var(--gallery-dot-size);
   background: var(--gallery-dot);
-  border-radius: 9px;
+  border-radius: calc(4px / var(--dot-scale)) / 4px;
   overflow: hidden;
+  transform: scaleX(var(--dot-scale));
+  transform-origin: left;
 }
 .gallery-dots [aria-selected="true"] > span::after {
   content: "";
   position: absolute;
-  inset-block: 0;
-  inset-inline-start: -15%;
-  width: calc(15% + 100% * var(--gallery-progress,0));
+  inset: 0;
+  transform: translateX(calc((var(--gallery-progress,0) - 1) * 100%));
   border-radius: inherit;
   background: var(--gallery-fill);
 }
 .gallery-dots button:focus-visible {outline:none}
-.gallery-dots button:focus-visible > span {outline:2px solid var(--blue); outline-offset:4px}
+.gallery-dots button:focus-visible::after {
+  content: "";
+  position: absolute;
+  top: calc(50% - 10px);
+  left: calc(var(--gallery-dot-gap) - 6px);
+  width: calc(20px + var(--gallery-extra) * var(--gallery-weight));
+  height: 20px;
+  border: 2px solid var(--blue);
+  border-radius: 12px;
+  pointer-events: none;
+}
 [data-gallery-play] {width:var(--gallery-control-size); flex:none; justify-content:center}
 [data-gallery-play] svg {width:23px; height:23px; fill:currentColor}
 [data-gallery-play] .pause-glyph, [data-playing="true"] .play-glyph {display:none}
@@ -110,7 +142,7 @@
 }
 @media (max-width:734px) {
   .gallery-stage {
-    --gallery-active-width: 32px;
+    --gallery-max-scale: 4;
     --gallery-dock-bottom: 20px;
     --gallery-dot-gap: clamp(4px,calc((100vw - 232px) / 20),8px);
   }
@@ -129,8 +161,9 @@
     animation: gallery-controls-enter .2s .12s ease-out both;
   }
   [data-gallery-active] .gallery-title {
-    --caption-weight: var(--gallery-weight,1);
-    transform: translateX(calc(-162px * var(--gallery-distance,0)));
+    --distance: var(--gallery-distance,0);
+    --caption-weight: calc(1 - max(var(--distance), -1 * var(--distance)));
+    transform: translateX(calc(-162px * var(--distance)));
     opacity: calc(var(--caption-weight) * var(--caption-weight) * var(--caption-weight));
   }
 }

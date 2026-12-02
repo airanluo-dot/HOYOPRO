@@ -3,6 +3,7 @@ export { galleryControls } from './gallery-controls.mjs';
 const DWELL_MS = 6150;
 const TRANSITION_MS = 1000;
 const SCROLL_IDLE_MS = 200;
+const SNAP_TOLERANCE = 1.5;
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 
 function bookend(slide) {
@@ -15,19 +16,10 @@ function bookend(slide) {
   return copy;
 }
 
-function gutter(neighbor, side) {
-  // The narrow space beside a seam target shows the same neighbor that will appear
-  // after we rebase to its real card. Clipping keeps it outside the native snap range.
+function gutter() {
   const element = document.createElement('div');
   element.setAttribute('aria-hidden', 'true');
-  element.inert = true;
-  Object.assign(element.style,{flex:'0 0 0px', position:'relative', overflow:'clip'});
-  const preview = bookend(neighbor);
-  preview.classList.remove('is-active');
-  Object.assign(preview.style,{position:'absolute', insetBlock:'0', overflow:'clip'});
-  preview.style[side] = '0';
-  preview.style.setProperty('--gallery-weight','0');
-  element.append(preview);
+  element.style.flex = '0 0 0px';
   return element;
 }
 
@@ -47,12 +39,14 @@ export function mountGallery(host, {dwellMs = DWELL_MS, transitionMs = TRANSITIO
     element?.addEventListener(type, fn, {...options, signal:listeners.signal});
   }
 
-  const start = gutter(slides[count - 2], 'right'), end = gutter(slides[1], 'left');
-  const left = bookend(slides[count - 1]), right = bookend(slides[0]);
-  const slots = [left, ...slides, right];
-  const logical = slot => (slot + count - 1) % count;
-  track.prepend(start, left);
-  track.append(right, end);
+  // Give a single fast swipe space to coast past either join without reaching an end stop.
+  const start = gutter(), end = gutter();
+  const leading = slides.map(bookend), trailing = slides.map(bookend);
+  const slots = [...leading, ...slides, ...trailing];
+  const logical = slot => slot % count;
+  const original = slot => count + logical(slot);
+  track.prepend(start, ...leading);
+  track.append(...trailing, end);
 
   const selected = dots.findIndex(el => el.getAttribute('aria-selected') === 'true');
   let index = clamp(state?.index ?? Math.max(0, selected), 0, count - 1);
@@ -61,25 +55,35 @@ export function mountGallery(host, {dwellMs = DWELL_MS, transitionMs = TRANSITIO
   let visible = false, foreground = true, destroyed = false, scrolling = false;
   let offsets = [], lastWritten = NaN, motion = null;
   let clockStarted = null, clockFrame = 0, motionFrame = 0, settleTimer = 0;
-  let inputUntil = 0;
+  const nativeScrollEnd = 'onscrollend' in viewport;
+  let lastHorizontalInput = -Infinity, revision = 0, touchStart = null;
   let observer, viewThreshold;
 
+  const captions = slots.map(slide => ({element:slide.querySelector('.gallery-title'), distance:NaN}));
+  const indicators = dots.map(element => ({element, weight:NaN, shift:NaN}));
+  let paintedSelection = -1, paintedPosition = NaN, paintedTime = NaN;
+
   function select(next) {
-    index = next;
+    if (next === paintedSelection) return;
+    const previous = paintedSelection;
+    index = paintedSelection = next;
     host.dataset.galleryActive = String(next);
     slides.forEach((slide, i) => {
+      if (previous !== -1 && i !== next && i !== previous) return;
       const current = i === next;
-      slide.classList.toggle('is-active', current);
       slide.inert = !current;
       slide.setAttribute('aria-hidden', String(!current));
+      if (dots[i]) {
+        dots[i].setAttribute('aria-selected', String(current));
+        dots[i].tabIndex = current ? 0 : -1;
+        if (!current) dots[i].style.removeProperty('--gallery-progress');
+      }
     });
-    left.classList.toggle('is-active', next === count - 1);
-    right.classList.toggle('is-active', next === 0);
-    dots.forEach((dot, i) => {
-      dot.setAttribute('aria-selected', String(i === next));
-      dot.tabIndex = i === next ? 0 : -1;
-      if (i !== next) dot.style.removeProperty('--gallery-progress');
+    slots.forEach((slide, slot) => {
+      const i = logical(slot);
+      if (previous === -1 || i === next || i === previous) slide.classList.toggle('is-active', i === next);
     });
+    paintedTime = NaN;
     paintClock();
   }
 
@@ -89,16 +93,32 @@ export function mountGallery(host, {dwellMs = DWELL_MS, transitionMs = TRANSITIO
     let low = offsets.findIndex(v => v > x);
     if (low === -1) low = offsets.length - 1;
     low = Math.max(0, low - 1);
-    const position = low + clamp((x - offsets[low]) / (offsets[low + 1] - offsets[low] || 1), 0, 1);
-    slots.forEach((slide, slot) => {
+    const fraction = clamp((x - offsets[low]) / (offsets[low + 1] - offsets[low] || 1), 0, 1);
+    const position = low + fraction;
+    if (position === paintedPosition) return Math.round(position);
+    paintedPosition = position;
+    captions.forEach((caption, slot) => {
       const distance = clamp(slot - position, -1, 1);
-      slide.style.setProperty('--gallery-distance', String(distance));
-      slide.style.setProperty('--gallery-weight', String(1 - Math.abs(distance)));
+      if (caption.element && distance !== caption.distance) {
+        caption.element.style.setProperty('--gallery-distance', String(distance));
+        caption.distance = distance;
+      }
     });
-    dots.forEach((dot, i) => {
-      const difference = Math.abs(position - (i + 1));
-      const weight = 1 - clamp(Math.min(difference, Math.abs(count - difference)), 0, 1);
-      dot.style.setProperty('--gallery-weight', String(weight));
+    // The extra pill width is shared by the two adjacent tabs, including last → first.
+    // Move later targets by the cumulative share without changing the control bar's layout.
+    const from = logical(low), to = logical(low + 1);
+    let shift = 0;
+    indicators.forEach((indicator, i) => {
+      const weight = i === from ? 1 - fraction : i === to ? fraction : 0;
+      if (weight !== indicator.weight) {
+        indicator.element.style.setProperty('--gallery-weight', String(weight));
+        indicator.weight = weight;
+      }
+      if (shift !== indicator.shift) {
+        indicator.element.style.setProperty('--gallery-shift', String(shift));
+        indicator.shift = shift;
+      }
+      shift += weight;
     });
     return Math.round(position);
   }
@@ -112,7 +132,11 @@ export function mountGallery(host, {dwellMs = DWELL_MS, transitionMs = TRANSITIO
     return clamp(elapsed + (clockStarted === null ? 0 : Math.max(0, now - clockStarted)), 0, dwellMs);
   }
   function paintClock() {
-    dots[index]?.style.setProperty('--gallery-progress', String(elapsedNow() / dwellMs));
+    const progress = elapsedNow() / dwellMs;
+    if (progress !== paintedTime) {
+      dots[index]?.style.setProperty('--gallery-progress', String(progress));
+      paintedTime = progress;
+    }
   }
   function stopClock() {
     elapsed = elapsedNow();
@@ -130,11 +154,13 @@ export function mountGallery(host, {dwellMs = DWELL_MS, transitionMs = TRANSITIO
   }
   function playback() {
     const playing = wantsPlay && visible && foreground && !document.hidden;
-    host.dataset.playing = String(playing);
-    track.setAttribute('aria-live', playing ? 'off' : 'polite');
-    if (play) {
-      play.setAttribute('aria-pressed', String(playing));
-      play.setAttribute('aria-label', playing ? '暂停轮播' : '播放轮播');
+    if (host.dataset.playing !== String(playing)) {
+      host.dataset.playing = String(playing);
+      track.setAttribute('aria-live', playing ? 'off' : 'polite');
+      if (play) {
+        play.setAttribute('aria-pressed', String(playing));
+        play.setAttribute('aria-label', playing ? '暂停轮播' : '播放轮播');
+      }
     }
     if (!playing || motion || scrolling) stopClock();
     else if (clockStarted === null) {
@@ -151,21 +177,68 @@ export function mountGallery(host, {dwellMs = DWELL_MS, transitionMs = TRANSITIO
     motionFrame = 0;
     motion = null;
   }
-  function settle(slot) {
-    clearTimeout(settleTimer);
-    cancelMotion();
-    scrolling = false;
+  function selectSlot(slot) {
     const next = logical(slot);
     if (next !== index) { stopClock(); elapsed = 0; select(next); }
-    // Return a seam copy to its identical real card before accepting another gesture.
+  }
+  function invalidateRest() {
+    revision++;
+    clearTimeout(settleTimer);
+  }
+  function placeOriginal(slot) {
+    invalidateRest();
+    cancelMotion();
+    scrolling = false;
+    selectSlot(slot);
     viewport.style.scrollSnapType = 'none';
-    writePosition(offsets[next + 1]);
+    writePosition(offsets[original(slot)]);
     enableSnap();
     playback();
   }
 
+  // Keep the scrollport parked on its duplicate while a gesture or its inertia is
+  // active. Decode the matching originals (including both peeks) before exchanging
+  // two visually identical positions. Check again after every asynchronous wait.
+  async function rebaseAtRest(slot) {
+    if (slot === original(slot) || destroyed || motion || scrolling || touchStart) return;
+    if (Math.abs(viewport.scrollLeft - offsets[slot]) > SNAP_TOLERANCE) return;
+    const remaining = SCROLL_IDLE_MS - (performance.now() - lastHorizontalInput);
+    if (remaining > 0) {
+      clearTimeout(settleTimer);
+      settleTimer = setTimeout(() => rebaseAtRest(slot), remaining);
+      return;
+    }
+    const ticket = ++revision;
+    const destination = original(slot);
+    const images = [];
+    for (const card of slots.slice(destination - 1, destination + 2)) {
+      for (const image of card.querySelectorAll('img')) {
+        if (image.loading === 'lazy') image.loading = 'eager';
+        images.push(image.decode().catch(() => {}));
+      }
+    }
+    await Promise.all(images);
+    if (ticket !== revision || destroyed || motion || scrolling || touchStart) return;
+    if (performance.now() - lastHorizontalInput < SCROLL_IDLE_MS) {
+      rebaseAtRest(slot);
+      return;
+    }
+    const residual = viewport.scrollLeft - offsets[slot];
+    if (Math.abs(residual) <= SNAP_TOLERANCE) {
+      writePosition(offsets[destination] + residual);
+      lastHorizontalInput = -Infinity;
+    }
+  }
+  function finishTravel(slot) {
+    cancelMotion();
+    selectSlot(slot);
+    enableSnap();
+    playback();
+    rebaseAtRest(slot);
+  }
+
   function travel(slot, manual, shift = 0) {
-    clearTimeout(settleTimer);
+    invalidateRest();
     cancelMotion();
     stopClock();
     if (manual) wantsPlay = false;
@@ -177,7 +250,7 @@ export function mountGallery(host, {dwellMs = DWELL_MS, transitionMs = TRANSITIO
     const next = logical(slot);
     if (reduced.matches || transitionMs <= 0 || Math.abs(from - to) < 1) {
       if (index !== next || !manual) elapsed = 0;
-      settle(slot);
+      placeOriginal(slot);
       return;
     }
     const started = performance.now();
@@ -189,72 +262,86 @@ export function mountGallery(host, {dwellMs = DWELL_MS, transitionMs = TRANSITIO
       const eased = t < .5 ? 2 * t * t : 1 - 2 * (1 - t) ** 2;
       writePosition(from + (to - from) * eased);
       if (t >= .5 && index !== next) { elapsed = 0; select(next); }
-      if (t >= 1) settle(slot);
+      if (t >= 1) finishTravel(slot);
       else motionFrame = requestAnimationFrame(animate);
     }
     motionFrame = requestAnimationFrame(animate);
   }
 
   function changeBy(step, manual) {
-    const origin = motion?.slot ?? index + 1;
+    const origin = motion?.slot ?? paintPosition(viewport.scrollLeft);
     let target = origin + step;
     let shift = 0;
-    if (target < 0) {
-      shift = offsets[count] - offsets[0];
-      target += count;
-    } else if (target >= slots.length) {
-      shift = offsets[1] - offsets[count + 1];
-      target -= count;
+    if (target < 0 || target >= slots.length) {
+      shift = offsets[original(origin)] - offsets[origin];
+      target = original(origin) + step;
     }
     travel(target, manual, shift);
   }
   function goTo(next) {
-    let target = next + 1;
-    for (const edge of [0, slots.length - 1]) {
-      if (logical(edge) === next && Math.abs(offsets[edge] - viewport.scrollLeft) < Math.abs(offsets[target] - viewport.scrollLeft)) target = edge;
+    let target = count + next;
+    const x = viewport.scrollLeft;
+    for (const copy of [next, next + 2 * count]) {
+      if (Math.abs(offsets[copy] - x) < Math.abs(offsets[target] - x)) target = copy;
     }
     travel(target, true);
   }
 
   function finishNative() {
     if (!scrolling || destroyed || motion) return;
-    settle(paintPosition(viewport.scrollLeft));
+    scrolling = false;
+    const slot = paintPosition(viewport.scrollLeft);
+    selectSlot(slot);
+    playback();
+    rebaseAtRest(slot);
+  }
+  function awaitNativeEnd() {
+    if (!nativeScrollEnd) {
+      clearTimeout(settleTimer);
+      settleTimer = setTimeout(finishNative, SCROLL_IDLE_MS);
+    }
   }
   function onScroll() {
     if (destroyed || !offsets.length || motion) return;
     const x = viewport.scrollLeft;
     // Fractional card widths can round differently when WebKit restores native snapping.
     if (Math.abs(x - lastWritten) < 2 && !scrolling) return;
-    const userInput = performance.now() < inputUntil;
-    if (userInput) wantsPlay = false;
     if (!scrolling) {
+      invalidateRest();
       scrolling = true;
       playback();
     }
-    paintPosition(x);
-    clearTimeout(settleTimer);
-    settleTimer = setTimeout(finishNative, SCROLL_IDLE_MS);
+    selectSlot(paintPosition(x));
+    awaitNativeEnd();
   }
   // Do not cancel wheel/touch defaults: macOS supplies horizontal inertia and vertical
   // input continues to the page. A native gesture may interrupt an automatic transition.
   function interrupt() {
-    inputUntil = performance.now() + 500;
-    if (!motion) return;
-    cancelMotion();
-    wantsPlay = false;
-    scrolling = true;
-    enableSnap();
-    playback();
-    settleTimer = setTimeout(finishNative, SCROLL_IDLE_MS);
+    lastHorizontalInput = performance.now();
+    if (wantsPlay || motion) {
+      wantsPlay = false;
+      if (motion) {
+        cancelMotion();
+        enableSnap();
+      }
+      playback();
+    }
+    if (scrolling) awaitNativeEnd();
   }
   on(viewport,'wheel',event => {
     if (!event.ctrlKey && (Math.abs(event.deltaX) > Math.abs(event.deltaY) || event.shiftKey)) interrupt();
   },{passive:true});
-  let touchStart = null;
   on(viewport,'touchstart',event => {
-    touchStart = event.touches.length === 1 ? event.touches[0] : null;
-    if (touchStart) inputUntil = performance.now() + 500;
+    revision++;
+    touchStart = event.touches[0];
   },{passive:true});
+  function endTouch(event) {
+    touchStart = event.touches[0];
+    if (touchStart) return;
+    if (!scrolling && !motion && offsets.length) rebaseAtRest(paintPosition(viewport.scrollLeft));
+  }
+  on(viewport,'touchend',endTouch,{passive:true});
+  on(viewport,'touchcancel',endTouch,{passive:true});
   on(viewport,'touchmove',event => {
     if (!touchStart || event.touches.length !== 1) return;
     const dx = event.touches[0].clientX - touchStart.clientX;
@@ -277,6 +364,19 @@ export function mountGallery(host, {dwellMs = DWELL_MS, transitionMs = TRANSITIO
     }, {threshold:[0,threshold]});
     observer.observe(viewport);
   }
+  function alignCyclePixels() {
+    // WebKit can round scrollLeft to a CSS pixel even for fractional-width cards.
+    // Absorb at most half a pixel in the join gap so the same artwork lands on
+    // the same pixel grid after a complete cycle. Only decorative copies change.
+    const first = slides[0], tailCopy = leading.at(-1);
+    const tailMargin = parseFloat(getComputedStyle(slides.at(-1)).marginInlineEnd) || 0;
+    const applied = (parseFloat(getComputedStyle(tailCopy).marginInlineEnd) || 0) - tailMargin;
+    const cycle = first.getBoundingClientRect().left - leading[0].getBoundingClientRect().left - applied;
+    const correction = Math.round(cycle) - cycle;
+    tailCopy.style.marginInlineEnd = tailMargin + correction + 'px';
+    const headMargin = parseFloat(getComputedStyle(first).marginInlineStart) || 0;
+    trailing[0].style.marginInlineStart = headMargin + correction + 'px';
+  }
   function measure() {
     if (destroyed) return;
     observeVisibility();
@@ -286,18 +386,18 @@ export function mountGallery(host, {dwellMs = DWELL_MS, transitionMs = TRANSITIO
     const padding = getComputedStyle(viewport).scrollPaddingLeft;
     const startInset = (parseFloat(padding) || 0) * (padding.endsWith('%') ? width / 100 : 1);
     const inset = item => alignStart ? startInset : (width - item.getBoundingClientRect().width) / 2;
-    start.style.flexBasis = Math.max(0, inset(left) - gap) + 'px';
-    end.style.flexBasis = Math.max(0, width - inset(right) - right.getBoundingClientRect().width - gap) + 'px';
-    for (const [edge, neighbor] of [[start,slides[count-2]],[end,slides[1]]]) {
-      const preview = edge.firstElementChild;
-      preview.style.width = neighbor.getBoundingClientRect().width + 'px';
-      preview.style.borderRadius = getComputedStyle(neighbor).borderRadius;
-    }
+    const first = slots[0], last = slots.at(-1);
+    start.style.flexBasis = Math.max(0, inset(first) - gap) + 'px';
+    end.style.flexBasis = Math.max(0, width - inset(last) - last.getBoundingClientRect().width - gap) + 'px';
+    alignCyclePixels();
     const viewportLeft = viewport.getBoundingClientRect().left + viewport.clientLeft;
     const x = viewport.scrollLeft;
     const previous = offsets;
     offsets = slots.map(item => item.getBoundingClientRect().left - viewportLeft + x - inset(item));
-    if (previous.length !== offsets.length || offsets.some((v,i) => Math.abs(v - previous[i]) > .25)) settle(motion?.slot ?? index + 1);
+    if (previous.length !== offsets.length || offsets.some((v,i) => Math.abs(v - previous[i]) > .25)) {
+      if (scrolling || touchStart) selectSlot(paintPosition(x));
+      else placeOriginal(motion?.slot ?? count + index);
+    }
   }
 
   dots.forEach((dot,i) => on(dot,'click',() => goTo(i)));
@@ -332,7 +432,7 @@ export function mountGallery(host, {dwellMs = DWELL_MS, transitionMs = TRANSITIO
   on(window,'resize',measure);
   on(reduced,'change',() => {
     if (reduced.matches) wantsPlay = false;
-    settle(motion?.slot ?? index + 1);
+    placeOriginal(motion?.slot ?? count + index);
   });
 
   slides.forEach((slide, i) => {
@@ -360,16 +460,18 @@ export function mountGallery(host, {dwellMs = DWELL_MS, transitionMs = TRANSITIO
     resize.disconnect();
     observer.disconnect();
     enableSnap();
-    start.remove(); left.remove(); right.remove(); end.remove();
+    for (const element of [start, ...leading, ...trailing, end]) element.remove();
     for (const slide of slides) {
       slide.inert = false;
       slide.removeAttribute('aria-hidden');
-      slide.style.removeProperty('--gallery-distance');
-      slide.style.removeProperty('--gallery-weight');
+      const title = slide.querySelector('.gallery-title');
+      title?.style.removeProperty('--gallery-distance');
+      title?.style.removeProperty('--gallery-weight');
     }
     for (const dot of dots) {
       dot.style.removeProperty('--gallery-progress');
       dot.style.removeProperty('--gallery-weight');
+      dot.style.removeProperty('--gallery-shift');
     }
     track.removeAttribute('aria-live');
     delete host.dataset.playing;

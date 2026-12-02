@@ -99,7 +99,7 @@ async function playback(browser,url) {
     const paused=await progress(page);
     const painted=await page.locator(activeTab+' span').evaluate(el=>{
       const fill=getComputedStyle(el,'::after');
-      return (parseFloat(fill.width)+parseFloat(fill.left))/el.getBoundingClientRect().width;
+      return 1 + new DOMMatrixReadOnly(fill.transform).m41 / parseFloat(fill.width);
     });
     assert.ok(Math.abs(painted-paused)<.035,'The visible fill represents the same playhead as slide advancement');
     await page.waitForTimeout(140);
@@ -129,7 +129,7 @@ async function playback(browser,url) {
       const tabs=gallery.querySelectorAll('[data-gallery-index]');
       const started=performance.now();
       function sample() {
-        const widths=[tabs[0],tabs[1]].map(tab=>tab.firstElementChild.offsetWidth);
+        const widths=[tabs[0],tabs[1]].map(tab=>tab.firstElementChild.getBoundingClientRect().width);
         if (widths.every(w=>w>8 && w<48)) return resolve(true);
         if (performance.now()-started>1800) return resolve(false);
         requestAnimationFrame(sample);
@@ -152,18 +152,16 @@ async function playback(browser,url) {
     await playing(page,true);
     await progressing(page,.025);
     assert.equal(await page.locator('#gallery .gallery-item:not([inert])').count(),1);
-    assert.equal(await page.locator('#gallery [data-gallery-track] > [data-gallery-clone]').count(),2);
-    const peeks=await page.locator('#gallery [data-gallery-track] > div > [data-gallery-clone]').evaluateAll(items=>
-      items.map(el=>({name:el.textContent,width:el.getBoundingClientRect().width,inert:el.inert})));
-    const originalWidth=await page.locator('#gallery .gallery-item:not([data-gallery-clone])').first().evaluate(el=>el.getBoundingClientRect().width);
-    assert.deepEqual(peeks.map(p=>p.name),['游戏 8','游戏 1']);
-    assert.ok(peeks.every(p=>p.inert && Math.abs(p.width-originalWidth)<1.5),'Seams retain the full-scale adjacent card inside the clipped gutter');
+    const copies=page.locator('#gallery [data-gallery-track] > [data-gallery-clone]');
+    const names=Array.from({length:count},(_,i)=>'游戏 '+i);
+    assert.deepEqual(await copies.allTextContents(),[...names,...names]);
+    assert.ok(await copies.evaluateAll(items=>items.every(el=>el.inert && el.getAttribute('aria-hidden')==='true')));
     assert.equal(await page.locator('#second').getAttribute('data-gallery-active'),'0');
     await page.setViewportSize({width:390,height:844});
     await centered(page,0);
     const saved=await page.evaluate(()=>window.unmount());
     assert.equal(await page.locator('#gallery [data-gallery-clone]').count(),0);
-    assert.equal(await page.locator('#second [data-gallery-track] > [data-gallery-clone]').count(),2);
+    assert.equal(await page.locator('#second [data-gallery-track] > [data-gallery-clone]').count(),count*2);
     assert.equal(await page.locator('#gallery').getAttribute('data-playing'),null);
     await page.evaluate(saved=>window.remount(saved),saved);
     await centered(page,0);
@@ -243,9 +241,11 @@ async function wheel(browser,url) {
         el.scrollBy({left:direction*distance,behavior:'instant'});
       },direction);
     }
+    await stride(-2);
+    await centered(page,count-2);
+    await stride(3);
+    await centered(page,1);
     await stride(-1);
-    await centered(page,count-1);
-    await stride(1);
     await centered(page,0);
     const zoomReserved=await frame.evaluate(el=>{
       const event=new WheelEvent('wheel',{deltaY:-10,ctrlKey:true,bubbles:true,cancelable:true});
@@ -255,6 +255,55 @@ async function wheel(browser,url) {
     await page.mouse.wheel(0,370);
     await page.waitForFunction(y=>scrollY>y+60,originalScroll);
     assert.equal(await page.locator('#gallery').getAttribute('data-gallery-active'),'0');
+  } finally {await page.close();}
+}
+
+async function holdBetweenSnaps(browser,url) {
+  const page=await browser.newPage({viewport:{width:1307,height:806}});
+  try {
+    await page.goto(url);
+    await centered(page,0);
+    await page.evaluate(()=>{window.unmount();window.remount({index:0,elapsed:0,wantsPlay:false});});
+    await centered(page,0);
+    // Park the native scrollport between snap targets to model a finger holding still.
+    // A scroll notification or a 200ms gap must not hand control back to script.
+    const frame=page.locator('#gallery [data-gallery-viewport]');
+    const cycles=await frame.evaluate(el=>{
+      const lefts=[...el.querySelectorAll('[data-gallery-track] > .gallery-item')].map(card=>card.getBoundingClientRect().left);
+      const count=el.querySelectorAll('.gallery-item:not([data-gallery-clone])').length;
+      return [lefts[count]-lefts[0],lefts[count*2]-lefts[count]];
+    });
+    for (const length of cycles) assert.ok(Math.abs(length-Math.round(length))<.04,
+      'Equivalent artwork must land on the same pixel grid at both joins');
+    const start=await frame.evaluate(el=>{
+      const items=el.querySelectorAll('.gallery-item:not([data-gallery-clone])');
+      const stride=items[1].getBoundingClientRect().left-items[0].getBoundingClientRect().left;
+      const nativeScrollTo=el.scrollTo.bind(el);
+      window.corrections=[];
+      el.scrollTo=(...args)=>{window.corrections.push(args);return nativeScrollTo(...args);};
+      el.style.scrollSnapType='none';
+      nativeScrollTo({left:el.scrollLeft+stride*.65,behavior:'instant'});
+      return el.scrollLeft;
+    });
+    await page.waitForFunction(()=>document.querySelector('#gallery')?.dataset.galleryActive==='1');
+    await page.waitForTimeout(300);
+    const held=await frame.evaluate(el=>{
+      const tabs=el.closest('section').querySelectorAll('[data-gallery-index] span');
+      return {position:el.scrollLeft,corrections:window.corrections.length,
+        widths:[tabs[0],tabs[1]].map(dot=>dot.getBoundingClientRect().width)};
+    });
+    assert.equal(held.corrections,0,'The controller must not force a snap during a short hold');
+    assert.ok(Math.abs(held.position-start)<1);
+    assert.ok(Math.abs(held.widths[0]-(8+40*.35))<1 && Math.abs(held.widths[1]-(8+40*.65))<1,
+      'Pagination follows the actual position between the two cards');
+    await frame.evaluate(el=>{el.style.removeProperty('scroll-snap-type');});
+    await page.waitForFunction(()=>{
+      const host=document.getElementById('gallery'), rail=host.querySelector('[data-gallery-viewport]');
+      const box=rail.getBoundingClientRect(), middle=box.left+rail.clientWidth/2;
+      const item=host.querySelector('.gallery-item:not([inert])').getBoundingClientRect();
+      return Math.abs(item.left+item.width/2-middle)<1.5;
+    });
+    assert.equal(await page.evaluate(()=>window.corrections.length),0,'Ordinary native snapping needs no scripted scroll');
   } finally {await page.close();}
 }
 
@@ -293,6 +342,7 @@ async function touch(browser,url) {
       try {
         await playback(browser,url);
         await wheel(browser,url);
+        await holdBetweenSnaps(browser,url);
         if (engine===chromium) await touch(browser,url);
         console.log(engine.name()+': gallery playback, live progress, looping, native wheel and lifecycle passed.');
       } finally {await browser.close();}
