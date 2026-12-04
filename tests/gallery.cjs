@@ -13,11 +13,18 @@ function fixtureGallery(id) {
   return '<section id="'+id+'" class="game-gallery"><div class="gallery-stage"><div data-gallery-viewport tabindex="0"><div data-gallery-track>'+slides+'</div></div>'+
     '</div></section>';
 }
+function markBounds(button) {
+  const mask=button.firstElementChild, rect=mask.getBoundingClientRect();
+  const clip=getComputedStyle(mask,'::before').transform;
+  const inset=clip==='none' ? 0 : new DOMMatrixReadOnly(clip).m41;
+  return {left:rect.left+inset,right:rect.right,width:rect.width-inset,y:rect.y,height:rect.height};
+}
 const fixture = '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Gallery test</title>'+
   '<link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/gallery.css">'+
   '<style>body{margin:0}.game-gallery{padding:0}.gallery-item{flex:0 0 72%;height:240px;background:#ddd}.after{height:160vh}</style>'+
   fixtureGallery('gallery')+'<div class="after"></div>'+fixtureGallery('second')+
   '<script type="module">import {mountGallery,galleryControls} from "/gallery.mjs";'+
+  'window.markBounds='+markBounds.toString()+';'+
   'for (const el of document.querySelectorAll(".gallery-stage")) {'+
     'el.insertAdjacentHTML("beforeend",galleryControls(Array.from(el.querySelectorAll("article"),card=>card.textContent)));}'+
   'window.remount=(state,dwellMs=2500)=>{window.unmount=mountGallery(document.querySelector("#gallery"),{dwellMs,state});};window.remount();'+
@@ -58,13 +65,17 @@ async function centered(page, index, timeout=4500) {
 }
 
 const activeTab='#gallery [data-gallery-index][aria-selected="true"]';
+function fillProgress(tab) {
+  const clock = tab.querySelector('.gallery-progress').getAnimations()[0];
+  return clock.currentTime / clock.effect.getTiming().duration;
+}
 async function progress(page) {
-  return page.locator(activeTab).evaluate(el=>Number.parseFloat(getComputedStyle(el).getPropertyValue('--gallery-progress')));
+  return page.locator(activeTab).evaluate(fillProgress);
 }
 async function progressing(page, lowerBound) {
   await page.waitForFunction(({selector,lowerBound})=>{
-    const fill=Number.parseFloat(getComputedStyle(document.querySelector(selector)).getPropertyValue('--gallery-progress'));
-    return Number.isFinite(fill) && fill>lowerBound && fill<=1;
+    const fill=getComputedStyle(document.querySelector(selector+' .gallery-progress'));
+    return 1 + new DOMMatrixReadOnly(fill.transform).m41 / parseFloat(fill.width) > lowerBound;
   },{selector:activeTab,lowerBound});
 }
 async function playing(page, expected) {
@@ -77,6 +88,9 @@ async function playback(browser,url) {
     await page.goto(url);
     await centered(page,0);
     await progressing(page,.1);
+    const fillScale=await page.locator(activeTab+' .gallery-progress').evaluate(fill=>
+      fill.getBoundingClientRect().width / fill.offsetWidth);
+    assert.ok(Math.abs(fillScale-1)<.01,'The running fill must be painted at its displayed width');
     // Click where the sticky control is painted. Auto-scrolling an animated button into view
     // can move this short fixture out of its playback window before pointerup.
     async function pressPlayPause() {
@@ -97,8 +111,8 @@ async function playback(browser,url) {
     await pressPlayPause();
     await playing(page,false);
     const paused=await progress(page);
-    const painted=await page.locator(activeTab+' span').evaluate(el=>{
-      const fill=getComputedStyle(el,'::after');
+    const painted=await page.locator(activeTab+' .gallery-progress').evaluate(el=>{
+      const fill=getComputedStyle(el);
       return 1 + new DOMMatrixReadOnly(fill.transform).m41 / parseFloat(fill.width);
     });
     assert.ok(Math.abs(painted-paused)<.035,'The visible fill represents the same playhead as slide advancement');
@@ -127,10 +141,14 @@ async function playback(browser,url) {
     await centered(page,0);
     const sawHandoff=await page.locator('#gallery').evaluate(gallery=>new Promise(resolve=>{
       const tabs=gallery.querySelectorAll('[data-gallery-index]');
+      const rail=gallery.querySelector('[data-gallery-viewport]');
+      const card=rail.querySelector('.gallery-item:not([inert])');
+      const startX=card.getBoundingClientRect().left, parked=rail.scrollLeft;
       const started=performance.now();
       function sample() {
-        const widths=[tabs[0],tabs[1]].map(tab=>tab.firstElementChild.getBoundingClientRect().width);
-        if (widths.every(w=>w>8 && w<48)) return resolve(true);
+        const widths=[tabs[0],tabs[1]].map(tab=>window.markBounds(tab).width);
+        const moved=startX-card.getBoundingClientRect().left;
+        if (moved>20 && widths.every(w=>w>8 && w<48)) return resolve(rail.scrollLeft===parked);
         if (performance.now()-started>1800) return resolve(false);
         requestAnimationFrame(sample);
       }
@@ -138,10 +156,34 @@ async function playback(browser,url) {
       tabs[1].click();
       requestAnimationFrame(sample);
     }));
-    assert.ok(sawHandoff,'Two tabs share the expanding track width while the gallery moves');
+    assert.ok(sawHandoff,'The artwork moves and the tabs share the pill while native scroll stays parked');
     await page.keyboard.press('ArrowRight'); // Interrupt the first transition.
     await centered(page,2);
     await playing(page,false);
+    const handoffError=await page.locator('#gallery').evaluate(gallery=>new Promise((resolve,reject)=>{
+      const rail=gallery.querySelector('[data-gallery-viewport]');
+      const card=rail.querySelector('.gallery-item:not([inert])');
+      const startX=card.getBoundingClientRect().left, origin=rail.scrollLeft;
+      const scrollTo=rail.scrollTo.bind(rail), started=performance.now();
+      gallery.querySelector('[data-gallery-index="3"]').click();
+      function sample() {
+        if(startX-card.getBoundingClientRect().left<20) {
+          if(performance.now()-started>2000) return reject(Error('The slide did not start moving'));
+          return requestAnimationFrame(sample);
+        }
+        // The compositor can apply the first wheel delta before our passive listener runs.
+        scrollTo({left:rail.scrollLeft+32,behavior:'instant'});
+        const before=card.getBoundingClientRect().left;
+        const expected=origin+startX-before;
+        let committed;
+        rail.scrollTo=options=>{committed=options.left;scrollTo(options);};
+        rail.dispatchEvent(new WheelEvent('wheel',{deltaX:32,bubbles:true}));
+        delete rail.scrollTo;
+        resolve(Math.max(Math.abs(committed-expected),Math.abs(card.getBoundingClientRect().left-before)));
+      }
+      requestAnimationFrame(sample);
+    }));
+    assert.ok(handoffError<1.5,'Taking over a moving slide preserves the first native wheel delta');
     await page.keyboard.press('Home');
     await centered(page,0);
     await page.keyboard.press('ArrowLeft');
@@ -329,9 +371,9 @@ async function holdBetweenSnaps(browser,url) {
     await page.waitForFunction(()=>document.querySelector('#gallery')?.dataset.galleryActive==='1');
     await page.waitForTimeout(300);
     const held=await frame.evaluate(el=>{
-      const tabs=el.closest('section').querySelectorAll('[data-gallery-index] span');
+      const tabs=el.closest('section').querySelectorAll('[data-gallery-index]');
       return {position:el.scrollLeft,corrections:window.corrections.length,
-        widths:[tabs[0],tabs[1]].map(dot=>dot.getBoundingClientRect().width)};
+        widths:[tabs[0],tabs[1]].map(dot=>window.markBounds(dot).width)};
     });
     assert.equal(held.corrections,0,'The controller must not force a snap during a short hold');
     assert.ok(Math.abs(held.position-start)<1);
@@ -362,14 +404,15 @@ async function verifyEndIndicators(browser,url) {
         const state=await tab.evaluate(button=>{
           const list=button.parentElement;
           const bounds=list.getBoundingClientRect();
-          const marks=[...list.querySelectorAll('button > span')].map(el=>el.getBoundingClientRect());
-          const selected=button.firstElementChild.getBoundingClientRect();
+          const marks=[...list.querySelectorAll('button')].map(window.markBounds);
+          const selected=window.markBounds(button);
           return {visible:marks.every(r=>r.left>=bounds.left+4 && r.right<=bounds.right-4),
-            width:selected.width,overflow:list.scrollWidth-list.clientWidth,
+            width:selected.width,fillWidth:button.querySelector('.gallery-progress').offsetWidth,overflow:list.scrollWidth-list.clientWidth,
             rightCapHit:button.contains(document.elementFromPoint(selected.right-1,selected.y+selected.height/2))};
         });
         assert.ok(state.visible && state.overflow<=1 && state.rightCapHit,'Clipped pager at '+width+', tab '+index+': '+JSON.stringify(state));
         assert.ok(Math.abs(state.width-(width<735?32:48))<1);
+        assert.ok(Math.abs(state.width-state.fillWidth)<1,'The active pill must retain native resolution at every viewport width');
       }
     }
   } finally {await page.close();}

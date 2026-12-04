@@ -41,7 +41,7 @@ async function checkMotion(browser,base) {
     const gallery=page.locator('#games');await gallery.waitFor();await gallery.scrollIntoViewIfNeeded();
     const pager=gallery.locator('[data-gallery-index]');
     const viewport=gallery.locator('[data-gallery-viewport]');
-    const start=await viewport.evaluate(el=>el.scrollLeft);
+    const start=await viewport.locator('.gallery-item:not([data-gallery-clone])').nth(1).evaluate(el=>el.getBoundingClientRect().x);
     await pager.nth(1).click();
     await viewport.evaluate((el,start)=>new Promise((resolve,reject)=>{
       const began=performance.now();
@@ -49,7 +49,7 @@ async function checkMotion(browser,base) {
         const target=el.querySelectorAll('.gallery-item:not([data-gallery-clone])')[1].getBoundingClientRect();
         const bounds=el.getBoundingClientRect();
         const remaining=Math.abs(target.x+target.width/2-bounds.x-bounds.width/2);
-        if (Math.abs(el.scrollLeft-start)>1 && remaining>2) return resolve();
+        if (Math.abs(target.x-start)>1 && remaining>2) return resolve();
         if (performance.now()-began>2000) return reject(Error('Expected an intermediate gallery animation frame'));
         requestAnimationFrame(sample);
       }

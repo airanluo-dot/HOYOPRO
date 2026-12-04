@@ -24,6 +24,13 @@
 [data-gallery-track] > .gallery-item {scroll-snap-align:center; border-radius:28px; overflow:clip}
 [data-gallery-active] [data-gallery-track] {cursor:pointer}
 [data-gallery-track] > .gallery-item:not([inert]) {cursor:auto}
+/* Wheel scrolling already has a composited scrollport. Promoting full cards on
+   its first packet would interrupt the native scroll to allocate new textures. */
+[data-gallery-moving="cards"] {--gallery-card-layer:transform}
+[data-gallery-moving] .gallery-item:is([aria-hidden="false"], [aria-hidden="false"] + .gallery-item, :has(+ .gallery-item[aria-hidden="false"])) {
+  will-change: var(--gallery-card-layer,auto);
+  --gallery-title-layer: transform, opacity;
+}
 
 .gallery-stage {
   position: relative;
@@ -78,13 +85,16 @@
 .gallery-dots button {
   --gallery-weight: 0;
   --gallery-shift: 0;
-  --dot-scale: calc(1 + (var(--gallery-max-scale) - 1) * var(--gallery-weight));
+  --gallery-mark-color: var(--gallery-dot);
+  --gallery-mark-width: calc(var(--gallery-dot-size) + var(--gallery-extra) * var(--gallery-weight));
   position: relative;
   flex: none;
   padding-inline: var(--gallery-dot-gap);
   height: 100%;
   display: grid;
-  place-items: center;
+  /* Keep the tab footprint fixed and paint the pill at its actual display width. */
+  grid-template-columns: var(--gallery-dot-size);
+  place-items: center start;
   transform: translateX(calc(var(--gallery-extra) * var(--gallery-shift)));
 }
 .gallery-dots [aria-selected="true"] {--gallery-weight:1}
@@ -101,22 +111,44 @@
 }
 .gallery-dots button > span {
   position: relative;
-  width: var(--gallery-dot-size);
+  width: var(--gallery-mark-width);
   height: var(--gallery-dot-size);
-  background: var(--gallery-dot);
-  border-radius: calc(4px / var(--dot-scale)) / 4px;
+  background: var(--gallery-mark-color);
+  border-radius: 4px;
   overflow: hidden;
-  transform: scaleX(var(--dot-scale));
-  transform-origin: left;
 }
-.gallery-dots [aria-selected="true"] > span::after {
+.gallery-fill-window, .gallery-progress {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+.gallery-progress {
+  transform: translateX(-100%);
+  background: var(--gallery-fill);
+}
+/* While the mark morphs, translate fixed round ends instead of repainting a
+   changing radius. Its grid footprint stays identical, even at fractional gaps. */
+[data-gallery-moving] .gallery-dots [data-gallery-morph] > span {
+  left: calc(-1 * var(--gallery-extra));
+  width: calc(var(--gallery-dot-size) + var(--gallery-extra));
+  background: transparent;
+  border-radius: 0 4px 4px 0;
+  transform: translateX(calc(var(--gallery-extra) * var(--gallery-weight)));
+  pointer-events: none;
+}
+[data-gallery-moving] [data-gallery-morph] > span::before, [data-gallery-moving] [data-gallery-morph] .gallery-fill-window {
+  border-radius: 4px 0 0 4px;
+  transform: translateX(calc(100% - var(--gallery-mark-width)));
+  will-change: transform;
+}
+[data-gallery-moving] [data-gallery-morph] > span::before {
   content: "";
   position: absolute;
   inset: 0;
-  transform: translateX(calc((var(--gallery-progress,0) - 1) * 100%));
-  border-radius: inherit;
-  background: var(--gallery-fill);
+  background: var(--gallery-mark-color);
 }
+[data-gallery-moving] [data-gallery-morph] .gallery-fill-window {overflow:hidden}
+[data-gallery-moving] [data-gallery-morph] .gallery-progress {border-radius:4px}
 .gallery-dots button:focus-visible {outline:none}
 .gallery-dots button:focus-visible::after {
   content: "";
@@ -134,7 +166,7 @@
 [data-gallery-play] .pause-glyph, [data-playing="true"] .play-glyph {display:none}
 [data-playing="true"] .pause-glyph {display:block}
 @media (hover:hover) {
-  .gallery-dots button:hover > span {background:color-mix(in srgb,var(--gallery-dot) 70%,var(--gallery-fill))}
+  .gallery-dots button:hover {--gallery-mark-color:color-mix(in srgb,var(--gallery-dot) 70%,var(--gallery-fill))}
   [data-gallery-play]:hover {background:color-mix(in srgb,var(--gallery-glass) 90%,var(--gallery-fill))}
 }
 @media (prefers-color-scheme:dark) {
@@ -161,6 +193,7 @@
     animation: gallery-controls-enter .2s .12s ease-out both;
   }
   [data-gallery-active] .gallery-title {
+    will-change: var(--gallery-title-layer,auto);
     --distance: var(--gallery-distance,0);
     --caption-weight: calc(1 - max(var(--distance), -1 * var(--distance)));
     transform: translateX(calc(-162px * var(--distance)));
