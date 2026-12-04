@@ -4,7 +4,7 @@ from datetime import timedelta
 import unicodedata
 from os.path import commonprefix
 
-from .parser import instant
+from .parser import instant, safe_url
 
 
 REPOST_WINDOW = timedelta(minutes=15)
@@ -47,9 +47,13 @@ def compare_bodies(left, right, title):
 def merge_announcements(rows):
     by_id = {}
     by_title = defaultdict(list)
+    covers = {}
     for notice, raw in rows:
         key = notice["id"]
         by_id[key] = notice
+        cover = safe_url((raw.get("metadata") or {}).get("articleCover"), media=True)
+        if cover:
+            covers[key] = cover
         stamp = instant(notice.get("publishedAt"))
         if stamp:
             # Use the full title and body, never the shortened presentation fields.
@@ -99,9 +103,17 @@ def merge_announcements(rows):
             instant(n["publishedAt"]), n.get("sourceTier") or "", n["id"]))
         first, *others = copies
         source_fields = ("id", "adapterId", "sourceId", "sourceUrl", "publishedAt", "lastVerifiedAt", "isStale")
+        images = {}
+        for copy in copies:
+            cover = covers.get(copy["id"])
+            if cover:
+                images.setdefault(cover, {"url": cover, "alt": copy["title"], "sourceUrl": copy["sourceUrl"]})
+        for copy in copies:
+            for asset in copy.get("assets", []):
+                images.setdefault(asset["url"], dict(asset, sourceUrl=copy["sourceUrl"]))
         by_id[first["id"]] = dict(
             first, additionalSources=[{field: copy[field] for field in source_fields} for copy in others],
-            isStale=all(copy["isStale"] for copy in copies),
+            assets=list(images.values()), isStale=all(copy["isStale"] for copy in copies),
             lastVerifiedAt=max((copy["lastVerifiedAt"] for copy in copies), key=instant))
         for copy in others:
             del by_id[copy["id"]]

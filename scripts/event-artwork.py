@@ -26,10 +26,12 @@ def run():
             url = asset['url']
             if not valid_image_url(url) or not asset.get('sourceUrl') or not asset.get('evidence'):
                 continue
-            urls = for_event.setdefault(eid, [])
+            urls = for_event.setdefault(eid, {})
+            rank = int(asset.get('method') == 'version_preview_cover')
             if url in urls:
+                urls[url] = min(rank, urls[url])
                 continue
-            urls.append(url)
+            urls[url] = rank
             group = candidates.setdefault(url, {'source':asset['sourceUrl'],'eventIds':[]})
             group['eventIds'].append(eid)
 
@@ -63,13 +65,13 @@ def run():
 
     with ThreadPoolExecutor(max_workers=3) as pool:
         entries={url:entry for url,entry in pool.map(convert,candidates.items()) if entry}
-    def suitability(url):
+    def suitability(url, ranks):
         width,height=entries[url]['width'],entries[url]['height']
-        return (min(width,height)<200, abs(math.log((width/height)/(16/9))), -width)
+        return (min(width,height)<200, ranks[url], abs(math.log((width/height)/(16/9))), -width)
     for eid,urls in for_event.items():
         available=[u for u in urls if u in entries]
         if available:
-            entries[min(available,key=suitability)]['preferredFor'].append(eid)
+            entries[min(available,key=lambda url: suitability(url, urls))]['preferredFor'].append(eid)
     tmp=path.with_suffix('.json.tmp')
     tmp.write_text(json.dumps(entries,ensure_ascii=False,indent=2,sort_keys=True)+'\n')
     tmp.replace(path)

@@ -933,6 +933,7 @@ function openEvent(id,refresh=false) {
     ['参与条件',e.conditions],['核实时间',e.lastVerifiedAt ? formatStamp(e.lastVerifiedAt) : null]
   ].filter(([,v]) => v && typeof v !== 'object');
   const art = verifiedEventArt(e) || eventArt(e);
+  const artSource = art && items(e.editorialAssets).find(a => data.eventImages[a.url]?.src === art)?.sourceUrl;
   const evidence = e.sourceText && e.sourceText !== e.description;
   let code = '';
   const codes = [...new Set([e.code,...items(e.codes)].filter(Boolean))];
@@ -943,6 +944,7 @@ function openEvent(id,refresh=false) {
     (e.isStale ? '<p class="warning">此记录可能已过期。</p>' : '') +
     (evidence ? '<details class="evidence"><summary>查看原文依据</summary><blockquote>' + esc(e.sourceText) + '</blockquote></details>' : '') +
     external(e.sourceUrl,'查看官方原文') +
+    (artSource && artSource !== e.sourceUrl ? '<p>'+external(artSource,'查看配图原文')+'</p>' : '') +
     (e.supplyTableImageUrl ? '<p>'+external(e.supplyTableImageUrl,'查看官方补给时间表')+'</p>' : '') +
     (e.startConditionMet && e.startConditionSourceUrl!==e.sourceUrl && e.startConditionSourceUrl ? '<p>'+external(e.startConditionSourceUrl,e.startCondition==='公测开服后'?'查看公测开服依据':'查看版本开放依据')+'</p>' : '') +
     (e.actualOpenSourceUrl && e.actualOpenSourceUrl!==e.sourceUrl ? '<p>'+external(e.actualOpenSourceUrl,'查看官方开服确认')+'</p>' : '') +

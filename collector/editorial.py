@@ -9,7 +9,7 @@ def normalized(title):
     return re.sub(r'\s+','',unicodedata.normalize('NFKC',title or '')).casefold()
 
 
-def bind_event_art(document, events):
+def bind_event_art(document, events, *, supplement=False):
     meta = document.get('metadata') or {}
     title = normalized(document['title'])
     sections = defaultdict(set)
@@ -31,6 +31,8 @@ def bind_event_art(document, events):
         for e in events)
     overview = re.search(r'生日活动预告|版本(?:内容一览|总览|更新说明|更新公告)|合集|汇总|一览|总览',title)
     for event in events:
+        if not supplement:
+            event['editorialAssets'] = []
         label = normalized(event.get('title')); urls = sections.get(label, set())
         if len(urls)==1 and len(image_subjects[next(iter(urls))])==1:
             url,method = next(iter(urls)),'named_section'
@@ -46,5 +48,45 @@ def bind_event_art(document, events):
             url,method = lead,'body_lead'
             evidence = document['title']
         else:
-            event['editorialAssets']=[];continue
-        event['editorialAssets']=[{'url':url,'sourceUrl':document['url'],'method':method,'evidence':evidence}]
+            continue
+        proof = {'url':url,'sourceUrl':document['url'],'method':method,'evidence':evidence}
+        if proof not in event['editorialAssets']:
+            event['editorialAssets'].append(proof)
+
+
+def bind_version_art(game, events, documents):
+    """An official poster can describe a version without announcing its launch date."""
+    for event in events:
+        if event.get('milestoneKind') != 'version_launch' or event.get('conflict') or not event.get('versionName'):
+            continue
+        reports = [event, *(s for s in event.get('additionalSources', []) if not s.get('change'))]
+        names = {normalized(s['versionName']) for s in reports if s.get('versionName')}
+        if len(names) != 1:
+            continue
+        launch_sources = {s['sourceUrl'] for s in reports}
+        name = re.escape(normalized(event['versionName']))
+        label = f'(?:「{name}」|“{name}”|【{name}】|{name})'
+        version = re.escape(normalized(event['version'])) + '版本'
+        media = r'(?:pv|宣传片|预告片|主视觉(?:海报)?)'
+        sep = r'[:|丨·-]?'
+        poster = re.compile(version + f'(?:{media}{sep}{label}|{label}{sep}{media})')
+        preview = re.compile(version + label + sep + r'前瞻(?:特别)?节目')
+        prefix = '《' + normalized(game['name']) + '》'
+        for doc in documents:
+            meta = doc.get('metadata') or {}
+            if (doc['gameId'] != event['gameId'] or doc.get('sourceTier') not in ('P0', 'P1', 'P2')
+                    or meta.get('server', 'CN') != event['server'] or meta.get('derivedSection')
+                    or meta.get('timezone', 'Asia/Shanghai') != event.get('timezone', 'Asia/Shanghai')):
+                continue
+            title = normalized(doc['title']).removeprefix(prefix)
+            if poster.fullmatch(title):
+                method = 'version_poster'
+            elif preview.fullmatch(title) and doc['url'] in launch_sources:
+                method = 'version_preview_cover'
+            else:
+                continue
+            url = safe_url(meta.get('articleCover'), media=True)
+            if url:
+                proof = {'url':url, 'sourceUrl':doc['url'], 'method':method, 'evidence':doc['title']}
+                if proof not in event['editorialAssets']:
+                    event['editorialAssets'].append(proof)

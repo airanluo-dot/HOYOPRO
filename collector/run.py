@@ -12,11 +12,12 @@ import sys
 import tempfile
 from collections import defaultdict
 from datetime import datetime, timedelta, timezone
+from itertools import permutations
 from pathlib import Path
 from urllib.parse import urlsplit
 
 from .polling import NORMAL_REFRESH_MINUTES, plan, retry_deadlines
-from .editorial import bind_event_art
+from .editorial import bind_event_art, bind_version_art
 from .banner_windows import SHORT_WISH, WARP_TITLE, WISH_TITLE, normalized, reconcile_banners, same_endpoint
 from .banner_evidence import reconcile_channel_reports, subjects
 from .cn_banner_details import reconcile_shadow_banners
@@ -33,6 +34,7 @@ STALE_HOURS = 3
 RETAIN_DAYS = 180
 MAX_ARCHIVE = 4
 VERSION = 1
+ACTIVITY_DETAILS = ("conditions", "rewards", "reward")
 
 
 def canonical(obj):
@@ -215,6 +217,9 @@ def linked(a, b, reprints=None):
 
 def source_evidence(event):
     fields = ("sourceUrl", "sourceId", "sourceText", "publishedAt", "lastVerifiedAt", "startTime", "endTime", "startDate", "endDate")
+    if event.get("milestoneKind") == "version_launch" and event.get("versionName"):
+        fields += ("versionName",)
+    fields += tuple(k for k in ACTIVITY_DETAILS if event.get(k))
     return {key: event[key] for key in (*fields, "supplyTableImageUrl", "windowEvidenceUrl", "windowEvidenceText") if key in event}
 
 
@@ -243,6 +248,10 @@ def merge_version_launch(reports):
     primary = min(current, key=lambda e: (not bool(e["startTime"]), not bool(e["startDate"]), not bool(e.get("launchRescheduled"))))
     merged = copy.deepcopy(primary)
     version = ".".join(map(str, release_number(primary["version"])))
+    names = {e["versionName"] for e in current if e.get("versionName")}
+    if not merged.get("versionName") and len(names) == 1:
+        merged["versionName"] = next(iter(names))
+        merged["title"] = f'{version}版本「{merged["versionName"]}」上线'
     merged["eventId"] = stable(primary["gameId"], primary["server"], "version_launch", version)
     dates = {e["startDate"] or instant(e["startTime"]).astimezone(TZ).date().isoformat()
              for e in current if e["startDate"] or e["startTime"]}
@@ -303,10 +312,11 @@ def merge_events(items, raw_documents=()):
         for side in ("start", "end"):
             old = match[side + "Time"] or match[side + "Date"]
             new = e[side + "Time"] or e[side + "Date"]
-            if old and new and (old[:10] != new[:10] or (instant(old) and instant(new) and instant(old) != instant(new))):
+            if old and new and not same_endpoint(match, e, side):
                 match["conflict"] = True
                 match[side + "TimeConfidence"] = "unverified"
-            elif not old and new:
+            elif new and (not old or (match[side + "Date"] and e[side + "Time"] and not match.get("conflict")
+                                       and e[side + "TimeConfidence"] in ("official", "official_rule"))):
                 for suffix in ("Time", "Date", "TimeConfidence", "TimePrecision"):
                     match[side + suffix] = e[side + suffix]
     return [e for candidates in groups.values() for e in candidates] + [merge_version_launch(reports) for reports in launches.values()]
@@ -434,7 +444,8 @@ def materialize(registry, state, now):
         gid = game["id"]
         reports = [s for s in sources if s["gameId"] == gid]
         events, notice_rows, versions, lifecycle_updates, fresh, resources, raw_documents = [], [], [], [], [], [], []
-        for row in state["records"].values():
+        document_events, cover_documents = {}, []
+        for uid, row in state["records"].items():
             raw = row["raw"]
             if raw["gameId"] != gid:
                 continue
@@ -454,19 +465,32 @@ def materialize(registry, state, now):
                 notice_rows.append((notice, raw))
             if generated_ms > display_until:
                 continue
+            if meta.get("articleCover") and (instant(raw.get("publishedAt")) or generated) <= generated:
+                cover_documents.append(raw)
             if raw.get("metadata", {}).get("kind") == "resource":
                 resources.append(dict(raw["metadata"], displayUntil=display_until, title=raw["title"], sourceUrl=raw["url"], lastVerifiedAt=verified, isStale=stale))
             as_of = min(generated, instant(verified))
             from_document = [dict(copy.deepcopy(e), displayUntil=display_until, lastVerifiedAt=verified, isStale=stale) for e in row["events"]
                              if opening_evidence_available(e, as_of)]
             bind_event_art(raw, from_document)
+            document_events[uid] = from_document
             events.extend(from_document)
         notices = [n for n in merge_announcements(notice_rows) if generated_ms <= n["displayUntil"]]
+        for notice in notices:
+            copies = [notice, *notice.get("additionalSources", ())]
+            for target, other in permutations(copies, 2):
+                bind_event_art(state["records"][other["id"]]["raw"], document_events[target["id"]], supplement=True)
         notices.sort(key=lambda n: (n.get("publishedAt") or "", n["id"]), reverse=True)
         events = reconcile_banners(events, raw_documents)
         events = merge_events(reconcile_shadow_banners(events), raw_documents)
         events = apply_corrections(reconcile_channel_reports(events))
+        bind_version_art(game, events, cover_documents)
         for event in events:
+            if event["eventType"] in ACTIVITY_TYPES and not (event.get("conflict") or event.get("reviewRequired")):
+                for field in ACTIVITY_DETAILS:
+                    values = [s[field] for s in event["additionalSources"] if s.get(field)]
+                    if not event.get(field) and values and all(v == values[0] for v in values):
+                        event[field] = values[0]
             event["status"] = status(event, generated)
         # Only sources with an explicit availability assertion or verified package+patch may promote a version.
         versions = [v for v in versions if instant(v[0]) and instant(v[0]) <= generated]
