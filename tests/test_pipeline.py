@@ -154,6 +154,24 @@ class Storage(unittest.TestCase):
     def setUp(self):
         self.state = {"format":1,"records":{},"sources":{}}
 
+    def test_news_expires_after_nine_weeks_even_when_reverified_and_still_active(self):
+        first = "2026-09-28T08:00:00Z"
+        after = "2026-11-30T08:00:00.001Z"
+        for published in (first, None):
+            with self.subTest(published=published):
+                state = {"format":1, "records":{}, "sources":{}}
+                doc = raw(publishedAt=published)
+                ingest(state, GAME, [doc], [REPORT], first)
+                ingest(state, GAME, [doc], [REPORT], NOW)
+                current = materialize([GAME], state, NOW)["games/fixture/index.json"]
+                for key in ("announcements", "events"):
+                    item, = current[key]
+                    self.assertEqual(item["displayUntil"], int(instant(NOW).timestamp() * 1000))
+                expired = materialize([GAME], state, after)
+                self.assertEqual(expired["events.json"]["events"], [])
+                self.assertEqual(expired["games/fixture/announcements.json"]["announcements"], [])
+                self.assertIsNone(expired["overview.json"]["games"][0]["latestAnnouncement"])
+
     def test_conditional_banner_requires_current_version_evidence_from_its_server(self):
         game = dict(GAME, id="zzz", name="绝区零", sources=GAME["sources"] + [{"id": "version"}])
         report = dict(REPORT, gameId="zzz")

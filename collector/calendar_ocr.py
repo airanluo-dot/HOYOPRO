@@ -11,6 +11,8 @@ from pathlib import Path
 from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
+from .parser import instant, news_display_until
+
 CANDIDATE = re.compile(r'活动日历|活动一览|活动速递|活动日程|版本日历|活动速览|日程表|活动时刻表|版本日程')
 DATE = re.compile(r'(?:20\d{2}[./年-])?\d{1,2}\s*[月./-]\s*\d{1,2}(?:日)?(?:\s+\d{1,2}[:：]\d{2})?')
 MEDIA = {'upload-bbs.miyoushe.com','fastcdn.mihoyo.com','sdk-webstatic.mihoyo.com','webstatic.mihoyo.com','uploadstatic.mihoyo.com','launcher-webstatic.mihoyo.com','i1.ytimg.com','i2.ytimg.com','i3.ytimg.com','i4.ytimg.com','i.ytimg.com','act-webstatic.mihoyo.com','fastcdn.hoyoverse.com'}
@@ -85,7 +87,9 @@ def run(state_dir=Path('state'), api=Path('public/data/v1'), budget=4):
     cached = json.loads(previous.read_text()) if previous.exists() else {}
     name = engine()
     records = []
-    docs = [r['raw'] for r in state['records'].values() if CANDIDATE.search(r['raw']['title'])]
+    head = json.loads((api/'status.json').read_bytes())
+    generated = instant(head['generatedAt']).timestamp() * 1000
+    docs = [r['raw'] for r in state['records'].values() if CANDIDATE.search(r['raw']['title']) and generated <= news_display_until(r)]
     docs.sort(key=lambda r:r.get('publishedAt') or '', reverse=True)
     for doc in docs[:30]:
         for url in doc.get('images', [])[:8]:
@@ -114,7 +118,6 @@ def run(state_dir=Path('state'), api=Path('public/data/v1'), budget=4):
     keep = {hashlib.sha256(('v1:'+r['imageUrl']).encode()).hexdigest() for r in records}
     saved = {k:v for k,v in cached.items() if k in keep}
     previous.write_text(json.dumps(saved,ensure_ascii=False))
-    head = json.loads((api/'status.json').read_bytes())
     report = {k:head[k] for k in ('schemaVersion','snapshotId','generatedAt','lastVerifiedAt')}
     report.update(engine=name,images=records)
     (api/'calendar-images.json').write_text(json.dumps(report,ensure_ascii=False))

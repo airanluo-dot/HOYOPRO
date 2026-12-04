@@ -58,6 +58,16 @@ def valid_day(value):
         return None
 
 
+def news_display_until(row):
+    """Inclusive display deadline based on publication, or first discovery for undated sources."""
+    published = row["raw"].get("publishedAt")
+    start = instant(published)
+    if not start and valid_day(published):
+        start = datetime.fromisoformat(published).replace(tzinfo=TZ)
+    start = start or instant(row["firstDiscoveredAt"])
+    return int((start + timedelta(weeks=9)).timestamp() * 1000)
+
+
 def stable(*parts):
     return hashlib.sha256("\x1f".join(str(x) for x in parts).encode()).hexdigest()[:24]
 

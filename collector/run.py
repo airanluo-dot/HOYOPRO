@@ -24,7 +24,7 @@ from .compound_notice import same_preload_confirmation
 from .activity_identity import ACTIVITY_TYPES, activity_title, same_activity_window
 from .version_launch import opening_evidence_available
 from .templates import observed_version
-from .parser import (PARSER_VERSION, PRIORITY, TZ, instant, parse_document,
+from .parser import (PARSER_VERSION, PRIORITY, TZ, instant, news_display_until, parse_document,
                      safe_url, short, stable, status, valid_day)
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -424,6 +424,7 @@ def track_changes(state, now):
 
 def materialize(registry, state, now):
     generated = instant(now)
+    generated_ms = generated.timestamp() * 1000
     cutoff = generated - timedelta(hours=STALE_HOURS)
     sources = [dict(report, refreshIntervalMinutes=NORMAL_REFRESH_MINUTES) for report in state["sources"].values()]
     source_map = {(s["gameId"], s["sourceId"]): s for s in sources}
@@ -441,20 +442,23 @@ def materialize(registry, state, now):
             raw_documents.append(dict(raw, lastVerifiedAt=verified, isStale=stale))
             if not stale:
                 fresh.append(raw)
-            if raw.get("metadata", {}).get("kind") == "resource":
-                resources.append(dict(raw["metadata"], title=raw["title"], sourceUrl=raw["url"], lastVerifiedAt=verified, isStale=stale))
-            if row["announcement"]:
-                notices.append(dict(row["announcement"], lastVerifiedAt=verified, isStale=stale))
-            as_of = min(generated, instant(verified))
-            from_document = [dict(copy.deepcopy(e), lastVerifiedAt=verified, isStale=stale) for e in row["events"]
-                             if opening_evidence_available(e, as_of)]
-            bind_event_art(raw, from_document)
-            events.extend(from_document)
             meta = raw.get("metadata") or {}
             if meta.get("currentVersion"):
                 versions.append((meta.get("versionEffectiveAt") or raw.get("publishedAt") or verified, meta, raw["url"], stale, verified))
             if meta.get("lifecycle") and meta.get("lifecycleEvidence"):
                 lifecycle_updates.append((meta.get("lifecycleEffectiveAt") or raw.get("publishedAt") or verified, meta, raw["url"], stale))
+            display_until = news_display_until(row)
+            if generated_ms > display_until:
+                continue
+            if raw.get("metadata", {}).get("kind") == "resource":
+                resources.append(dict(raw["metadata"], displayUntil=display_until, title=raw["title"], sourceUrl=raw["url"], lastVerifiedAt=verified, isStale=stale))
+            if row["announcement"]:
+                notices.append(dict(row["announcement"], displayUntil=display_until, lastVerifiedAt=verified, isStale=stale))
+            as_of = min(generated, instant(verified))
+            from_document = [dict(copy.deepcopy(e), displayUntil=display_until, lastVerifiedAt=verified, isStale=stale) for e in row["events"]
+                             if opening_evidence_available(e, as_of)]
+            bind_event_art(raw, from_document)
+            events.extend(from_document)
         notices.sort(key=lambda n: (n.get("publishedAt") or "", n["id"]), reverse=True)
         events = reconcile_banners(events, raw_documents)
         events = merge_events(reconcile_shadow_banners(events), raw_documents)

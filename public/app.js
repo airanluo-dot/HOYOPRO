@@ -166,6 +166,15 @@ function indexRecords(overview,detail,catalogue) {
   const records = [...overview.games.flatMap(gameEvents), ...items(overview.featured), ...items(catalogue?.events), ...items(detail?.events)];
   eventById = new Map(records.filter(e => e?.eventId).map(e => [e.eventId,e]));
 }
+function discardExpiredNews(detail,t) {
+  const visible = record => !(record.displayUntil < t);
+  for (const [id,event] of eventById) if (!visible(event)) eventById.delete(id);
+  if (detail) {
+    detail.events = items(detail.events).filter(visible);
+    detail.announcements = items(detail.announcements).filter(visible);
+  }
+  if (ui.dialog?.type === 'event' && !eventById.has(ui.dialog.id)) panel.close();
+}
 function attachPublishedPage() {
   const seedEl = $('page-data');
   if (!seedEl || !page.dataset.prerendered) return;
@@ -231,11 +240,12 @@ async function load(refresh = false) {
     if (!sameSnapshot(overview,publishedStatus)) publishedStatus = null;
     partialSeed = false; publishedEndsChanged = false; pendingList = false;
     indexRecords(overview,detail,catalogue);
+    discardExpiredNews(detail,now());
     const snapshotTime = epoch(overview.generatedAt);
     const clockChanged = hadSeed && Number.isFinite(snapshotTime) &&
       (beijingDay(now()) !== beijingDay(snapshotTime) || isStale(overview.lastVerifiedAt,now()) !== isStale(overview.lastVerifiedAt,snapshotTime) ||
        [...eventById.values()].some(event => timeState(event,now()) !== timeState(event,snapshotTime)));
-    if (changed || clockChanged) render();
+    if (changed || clockChanged || now() >= boundary) render();
     else if (requestedFilter) updateSchedule();
     else if (hadSeed) boundary = nextBoundary();
     if (first && location.hash) requestAnimationFrame(() => {
@@ -275,13 +285,17 @@ function renderNav() {
   if (!building) page.classList.add('nav-ready');
 }
 // A collapsed row can be present in HTML without its full record in the inline JSON.
+function displayDeadline(e) {
+  return Number.isFinite(e?.displayUntil) ? ' data-display-until="'+e.displayUntil+'"' : '';
+}
 function publishedEnd(e) {
+  const age = displayDeadline(e);
   if (!building || !e || e.availabilityScope==='permanent' || e.cancelled || e.conflict || e.reviewRequired ||
-      ['cancelled','postponed','conflict','unverified'].includes(e.status)) return '';
+      ['cancelled','postponed','conflict','unverified'].includes(e.status)) return age;
   const end=endpoint(e,'end'), maintenance=e.eventType==='maintenance' && !e.actualOpenConfirmed;
-  if (!end.trusted && !(maintenance && end.confidence==='estimated')) return '';
+  if (!end.trusted && !(maintenance && end.confidence==='estimated')) return age;
   const value=Number.isFinite(end.exact) ? end.exact : end.day;
-  return value ? ' data-published-end="'+esc(value)+'"'+(maintenance?' data-open-unconfirmed':'') : '';
+  return value ? age+' data-published-end="'+esc(value)+'"'+(maintenance?' data-open-unconfirmed':'') : age;
 }
 function hero(g,feature,secondary=false) {
   const art = verifiedEventArt(feature);
@@ -480,7 +494,7 @@ function announcementRow(a) {
     const scope=e.availabilityScope==='limited_rewards' ? '限时奖励' : e.availabilityScope==='permanent' ? '开放规则' : '版本时限';
     return '<p class="archive-timing">'+itemButton(e,scope+' · '+stateLabel(e,now()),'text-link')+'</p>';
   }).join('');
-  return '<li class="entry"><div class="entry-main"><div class="meta">' + esc(TYPES[a.eventType] || '官方公告') + ' · ' + esc(a.publishedAt ? formatStamp(a.publishedAt) : '发布时间待核实') + (a.isStale ? ' · 数据可能过期' : '') + '</div>' +
+  return '<li class="entry"'+displayDeadline(a)+'><div class="entry-main"><div class="meta">' + esc(TYPES[a.eventType] || '官方公告') + ' · ' + esc(a.publishedAt ? formatStamp(a.publishedAt) : '发布时间待核实') + (a.isStale ? ' · 数据可能过期' : '') + '</div>' +
     external(a.sourceUrl,a.title,'news-link') + (a.description && a.description !== a.title ? '<p class="excerpt">' + esc(a.description) + '</p>' : '') + notes + '</div></li>';
 }
 function detailsPage() {
@@ -537,7 +551,9 @@ function nextBoundary() {
   const midnight = Date.parse(beijingDay(t) + 'T00:00:00+08:00') + DAY;
   let next = partialSeed ? Math.min(midnight,nextPublishedEnd) : midnight;
   function visit(v) { if (v > t && v < next) next = v; }
+  for (const a of items(data.detail?.announcements)) visit(a.displayUntil + 1);
   for (const e of eventById.values()) {
+    visit(e.displayUntil + 1);
     for (const side of ['start','end']) {
       const point = endpoint(e,side);
       if (point.trusted && Number.isFinite(point.exact)) {
@@ -591,13 +607,17 @@ function reconcilePublishedBanners(t) {
 }
 function reconcilePublishedEnds(t,mountReplacement=true) {
   const today=beijingDay(t), expired=[],groups=new Set(),plainLists=new Set(),changedIds=new Set();
+  discardExpiredNews(data.detail,t);
   nextPublishedEnd=Infinity;
   function inspect(root,tailGroup=null) {
-    for (const node of root.querySelectorAll('[data-published-end],[data-version-launch-day]')) {
+    for (const node of root.querySelectorAll('[data-display-until],[data-published-end],[data-version-launch-day]')) {
+      const displayUntil=Number(node.dataset.displayUntil), tooOld=displayUntil<t;
+      if (displayUntil>=t) nextPublishedEnd=Math.min(nextPublishedEnd,displayUntil+1);
       const launchDay=node.dataset.versionLaunchDay;
       const value=launchDay || node.dataset.publishedEnd, stamp=Number(value);
-      if (Number.isFinite(stamp) && stamp>t) { nextPublishedEnd=Math.min(nextPublishedEnd,stamp); continue; }
-      if (!Number.isFinite(stamp) && value>=today) {
+      if (!tooOld && !value) continue;
+      if (!tooOld && Number.isFinite(stamp) && stamp>t) { nextPublishedEnd=Math.min(nextPublishedEnd,stamp); continue; }
+      if (!tooOld && !Number.isFinite(stamp) && value>=today) {
         if (value===today) {
           const time=node.querySelector('.timing');
           const record=eventById.get(node.dataset.eventId || node.querySelector('[data-event]')?.dataset.event);
@@ -611,7 +631,7 @@ function reconcilePublishedEnds(t,mountReplacement=true) {
       }
       const scope=tailGroup || node;
       changedIds.add(node.dataset.eventId || node.querySelector('[data-event]')?.dataset.event);
-      if (node.hasAttribute('data-open-unconfirmed') && node.matches('li') &&
+      if (!tooOld && node.hasAttribute('data-open-unconfirmed') && node.matches('li') &&
           (scope.closest('#other') || (scope.closest('#schedule') && ui.schedule==='unknown'))) {
         node.querySelector('.entry-time')?.replaceChildren('预计维护时段已过，实际开服待官方确认。');
         publishedEndsChanged=true;
@@ -625,7 +645,7 @@ function reconcilePublishedEnds(t,mountReplacement=true) {
     }
   }
   inspect(main);
-  for (const template of main.querySelectorAll('[data-page-list]:not([data-page-list="notices"]) template[data-page-tail]')) {
+  for (const template of main.querySelectorAll('[data-page-list] template[data-page-tail]')) {
     inspect(template.content,template.closest('[data-page-list]'));
   }
   // A published launch or livestream might have only a start. Reaching the announced
@@ -808,7 +828,7 @@ function tick() {
   if (!data.overview || document.hidden) return;
   const t = now();
   if (t >= boundary) {
-    if (!partialSeed) { render(); return; }
+    if (!partialSeed) { discardExpiredNews(data.detail,t); render(); return; }
     reconcilePublishedEnds(t);
     boundary = nextBoundary();
   }
