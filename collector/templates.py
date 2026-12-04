@@ -123,7 +123,40 @@ def split_warps(e, body):
             item["bannerFamilyNote"] = family_note[0]
         item["sourceText"] = short(match[0] + " " + (item["originalTimeText"] or ""), 400)
         out.append(item)
+    if e["gameId"] == "starrail":
+        return group_warps(e, body, out)
     return out
+
+
+def group_warps(parent, body, warps):
+    """Keep the role and light cone under their official joint heading and schedule."""
+    quoted = r"「[^」\n]{1,70}」"
+    headings = re.findall(r"(?m)^[ \t▌●•]*(" + quoted + r")[ \t]*(" + quoted + r")[ \t]*((?:活动|联动)跃迁)[ \t]*$", body)
+    by_title = {event["title"]: event for event in warps}
+    if len(by_title) != len(warps):
+        return warps
+    if not headings and len(warps) == 2:
+        roles = [title.removesuffix("角色跃迁") for title in by_title if title.endswith("角色跃迁")]
+        cones = [title.removesuffix("光锥跃迁") for title in by_title if title.endswith("光锥跃迁")]
+        if roles and cones:
+            headings = [(roles[0], cones[0], "联动跃迁" if "联动跃迁" in parent["title"] else "活动跃迁")]
+    replacements = {}
+    window = ("startTime", "startDate", "startCondition", "endTime", "endDate", "endCondition")
+    for first, second, suffix in headings:
+        character = by_title.get(first + "角色跃迁")
+        equipment = by_title.get(second + "光锥跃迁")
+        if not character:
+            character = by_title.get(second + "角色跃迁")
+            equipment = by_title.get(first + "光锥跃迁")
+        if not character or not equipment or any(character.get(k) != equipment.get(k) for k in window):
+            continue
+        if character["title"] in replacements or equipment["title"] in replacements:
+            return warps
+        title = first + second + suffix
+        replacements[character["title"]] = dict(character, title=title, eventId=parent["eventId"] + "-" + stable(title)[:10],
+            upEquipment=equipment["upEquipment"], sourceText=short(character["sourceText"] + " " + equipment["sourceText"], 400))
+        replacements[equipment["title"]] = None
+    return [row for event in warps if (row := replacements.get(event["title"], event)) is not None]
 
 
 def observed_version(records, now):

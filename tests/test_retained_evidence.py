@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 from collector.editorial import bind_event_art
 from collector.parser import PARSER_VERSION, instant, status
 from collector.run import ingest, migrate_records, resolve_version_window
-from collector.sources import parse_html, rich_image_sections
+from collector.sources import art_evidence, parse_html, rich_image_markup, rich_image_sections
 
 
 class EvidenceTests(unittest.TestCase):
@@ -58,3 +58,24 @@ class EvidenceTests(unittest.TestCase):
     def test_bonus_cover_is_not_a_release_poster(self):
         raw={'title':'公测定档：启程礼遇抢先看','url':'https://planet.mihoyo.com','metadata':{'articleCover':'https://fastcdn.mihoyo.com/example.webp'}}
         event={'title':raw['title'],'publicLaunch':True};bind_event_art(raw,[event]);self.assertEqual(event['editorialAssets'],[])
+
+    def test_body_header_for_a_dedicated_activity_and_section_only_for_children(self):
+        url = "https://upload-bbs.miyoushe.com/header.jpg"
+        other = "https://upload-bbs.miyoushe.com/section.jpg"
+        markup = rich_image_markup([{"insert":"\n"}, {"insert":{"image":url}}, {"insert":"活动说明。\n"}])
+        meta = art_evidence([], markup)
+        self.assertEqual(meta, {"bodyLeadImage":url})
+        doc = {"title":"轮替女神之影更新", "url":"https://www.miyoushe.com/wd/article/1", "metadata":meta}
+        event = {"title":doc["title"], "eventType":"banner"}
+        bind_event_art(doc,[event])
+        self.assertEqual(event["editorialAssets"][0]["method"], "body_lead")
+        self.assertNotIn("bodyLeadImage", art_evidence([], parse_html('规则<p><img src="'+url+'"></p>')))
+        section = {"title":"「生日礼物」活动", "eventType":"activity"}
+        for title in ("生日活动预告", "3.4版本内容一览"):
+            doc["title"]=title
+            bind_event_art(doc,[section])
+            self.assertEqual(section["editorialAssets"], [])
+            doc["metadata"]=art_evidence([], parse_html('<img src="'+url+'"><p>✨「生日礼物」活动</p><img src="'+other+'">'))
+            bind_event_art(doc,[section])
+            self.assertEqual(section["editorialAssets"][0]["url"], other)
+            doc["metadata"]=meta

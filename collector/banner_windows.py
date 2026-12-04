@@ -13,7 +13,7 @@ SUMMARY_TITLE = re.compile(r"^(?:《[^》\n]{1,50}》)?\s*(\d+(?:\.\d+)+)版本�
 SHORT_WISH = re.compile(r"(?:「([^」\n]{1,50})」|([^「」：:\n]{1,50}))[：:]\s*"
                         r"((?:「[^」\n]{1,80}」[、\s]*)+)概率\s*UP[！!。]?", re.I)
 WISH_TITLE = re.compile(r"^(?:《[^》\n]{1,50}》\s*)?「([^」]+)」(?:活动|集录)?祈愿")
-WARP_TITLE = re.compile(r"「[^」]+」(?:角色|光锥)跃迁")
+WARP_TITLE = re.compile(r"「[^」]+」(?:角色|光锥|「[^」]+」(?:活动|联动))跃迁")
 BOUNDARIES = ("startTime", "startDate", "endTime", "endDate", "startCondition", "version", "phase")
 EVIDENCE = ("sourceUrl", "sourceId", "sourceTier", "sourceText", "publishedAt", "lastVerifiedAt",
             "startTimeConfidence", "endTimeConfidence", "startTimePrecision", "endTimePrecision", *BOUNDARIES)

@@ -244,7 +244,7 @@ class _PlainHTML(HTMLParser):
             if not approved:
                 continue
             lines = "".join(self.parts[max(0,position-64):position]).rstrip().splitlines()
-            heading = lines[-1].strip() if lines else ""
+            heading = lines[-1].strip().lstrip("▌●•✨＊* ").strip() if lines else ""
             for label in (alt.strip(),heading):
                 if 3 <= len(label) <= 90 and re.fullmatch(r"[「【][^」】\n]+[」】].{0,36}",label):
                     sections.append({"heading":label,"url":approved[0]})
@@ -285,14 +285,22 @@ def doc(game, src, key, title, body, url, date=None, images=(), **meta):
             "url": url, "publishedAt": date, "images": public_images(images), "metadata": meta}
 
 
-def art_evidence(covers=(), sections=()):
-    """Keep publisher-selected covers separate from images attached to a named subsection."""
+def art_evidence(covers, markup):
+    """Keep publisher covers, body headers and named-section illustrations distinct."""
     evidence = {}
     approved = public_images(covers)
     if len(approved) == 1:
         evidence["articleCover"] = approved[0]
+    if markup.image_positions:
+        position, url, _ = markup.image_positions[0]
+        next_position = markup.image_positions[1][0] if len(markup.image_positions) > 1 else len(markup.parts)
+        if not "".join(markup.parts[:position]).strip() and "".join(markup.parts[position:next_position]).strip():
+            lead = public_images([url])
+            if lead:
+                evidence["bodyLeadImage"] = lead[0]
+    sections = markup.image_sections()
     if sections:
-        evidence["imageSections"] = list(sections)
+        evidence["imageSections"] = sections
     return evidence
 
 
@@ -358,7 +366,7 @@ def notices(game, src):
         canonical = content_url + "#:~:text=" + urllib.parse.quote(title)
         output.append(doc(game, src, key, title, body.text, canonical,
                           images=[item.get("banner")] + body.images,
-                          **art_evidence([item.get("banner")], body.image_sections()),
+                          **art_evidence([item.get("banner")], body),
                           announcementId=key, category=info.get("type_label"),
                           visibilityStart=info.get("start_time"), visibilityEnd=info.get("end_time"),
                           officialLinks=body.links[:12]))
@@ -395,7 +403,7 @@ def cms(game, src):
         output.append(doc(game, src, key, title, body.text, canonical, published,
                           images + body.images, category=item.get("sCategoryName"),
                           **art_evidence([pic.get("url") for name in src.get("coverFields", ("news-poster","news-banner"))
-                                          for pic in (ext.get(name) or []) if isinstance(pic,dict)],body.image_sections()),
+                                          for pic in (ext.get(name) or []) if isinstance(pic,dict)],body),
                           **supply_table_metadata(title,body.parts,body.image_positions),
                           officialLinks=body.links[:12]))
     return output
@@ -448,7 +456,7 @@ def miyoushe(game, src):
                 markup = rich_image_markup(inserts)
                 output.append(doc(game, src, key, title, body, canonical,
                                   published, [post.get("cover")] + (post.get("images") or []),
-                                  **art_evidence([post.get("cover")],markup.image_sections()),
+                                  **art_evidence([post.get("cover")],markup),
                                   **supply_table_metadata(title,markup.parts,markup.image_positions),
                                   categories=categories.get(key, []), uid=uid, officialLinks=links[:12],
                                   revisedAt=from_unix(post.get("updated_at"))))
@@ -558,7 +566,7 @@ def ggz(game, src):
         link = url_at("https://www.benghuai.com/news/", para="%s_%s" % (navigation, key))
         output.append(doc(game, src, key, title, body.text, link, published.isoformat(),
                           [item.get("banner_src_url")] + body.images,
-                          **art_evidence([item.get("banner_src_url")], body.image_sections()), **meta))
+                          **art_evidence([item.get("banner_src_url")], body), **meta))
     return output
 
 
@@ -656,6 +664,8 @@ def local_sections(game, documents):
             child.update(id=row["id"] + ":birthday-banner", title=heading, text=description,
                          metadata={"eventType":"banner","upCharacters":[rate[1]],"derivedSection":True,
                                    "parentSourceId":row["id"],"timeScopeText":description})
+            if meta.get("imageSections"):
+                child["metadata"]["imageSections"] = meta["imageSections"]
             extra.append(child)
     return documents + extra
 

@@ -56,9 +56,9 @@ def read_state(path):
 
 
 def initial_art_enrichment(before, after):
-    fields = {"articleCover","imageSections"}
     metadata = after.get("metadata") or {}
-    if not fields.intersection(metadata) or fields.intersection(before.get("metadata") or {}):
+    fields = {"articleCover","imageSections","bodyLeadImage"}.intersection(metadata).difference(before.get("metadata") or {})
+    if not fields:
         return False
     legacy = {key:value for key,value in metadata.items() if key not in fields}
     return dict(after,metadata=legacy) == before

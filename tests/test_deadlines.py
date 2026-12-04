@@ -100,6 +100,18 @@ class OfficialDeadlineRegressions(unittest.TestCase):
         _, (e,) = parse("前瞻特别节目预告","前瞻特别节目将于10月23日（本周五）20:00正式开启。",published="2026-10-22T09:00:00+08:00")
         self.assertEqual(e["startTime"],"2026-10-23T20:00:00+08:00");self.assertIsNone(e["endTime"])
 
+    def test_character_and_light_cone_share_one_official_warp_entry(self):
+        heading = "「角色甲」「光锥乙」活动跃迁"
+        table = "活动时间：2026/12/02 12:00 - 2026/12/22 15:00"
+        body = ("「角色甲」角色活动跃迁期间，限定5星角色「甲」跃迁成功概率限时提升。\n" + table +
+                "\n「光锥乙」光锥活动跃迁期间，限定5星光锥「乙」跃迁成功概率限时提升。\n" + table)
+        for prefix in ("▌" + heading + "\n", ""):
+            _, (joint,) = parse("4.7版本活动跃迁（其二）", prefix + body)
+            self.assertEqual((joint["title"], joint["upCharacters"], joint["upEquipment"]), (heading, ["甲"], ["乙"]))
+            self.assertEqual(joint["endTime"], "2026-12-22T15:00:00+08:00")
+        _, separate = parse("4.7版本活动跃迁（其二）", heading + "\n" + body.replace("12/22", "12/20", 1))
+        self.assertEqual(len(separate), 2)
+
     def test_multiple_named_warps_do_not_share_the_later_cutoff(self):
         _, children = parse("4.6版本活动跃迁（其一）",
              "限定5星角色「甲」跃迁概率提升，跃迁时间为 2026/09/28 4.6版本更新后 - 2026/11/10 15:00。\n"
