@@ -258,7 +258,7 @@ export function rankHighlights(events,games,now) {
     gameOrder.get(a.e.gameId)-gameOrder.get(b.e.gameId) || String(a.e.eventId).localeCompare(String(b.e.eventId)));
   return ranked.map(item=>item.e);
 }
-export function pickFeature(events, games, now) {
+export function pickFeature(events, games, now, hasArtwork) {
   const candidates = events.filter(e => {
     const state=timeState(e,now);
     if (e.isStale || !Number.isFinite(e.priority) || e.priority > 1 || !(state==='active' || pendingStart(state))) return false;
@@ -274,8 +274,10 @@ export function pickFeature(events, games, now) {
     return Number.isFinite(v.exact) ? v.exact : Infinity;
   };
   const index = id => games.findIndex(g => g.id === id);
+  const illustrated = new Set(hasArtwork ? candidates.filter(hasArtwork) : []);
   return candidates.sort((a,b) => a.priority-b.priority ||
     Number(timeState(a,now) !== 'active')-Number(timeState(b,now) !== 'active') ||
+    Number(illustrated.has(b))-Number(illustrated.has(a)) ||
     priorityTime(a)-priorityTime(b) ||
     index(a.gameId)-index(b.gameId) || String(a.eventId).localeCompare(String(b.eventId)))[0] || null;
 }

@@ -60,3 +60,15 @@ test('feature selection uses priority, recency, registry order and rejects stale
   assert.equal(pickFeature([major],[g1,g2],clock+65000),null);
   assert.equal(isStale('2029-12-31T00:00:00Z',clock),true);
 });
+
+test('homepage art breaks ties within the same priority and activity state',()=>{
+  const later={...record,eventId:'b',gameId:g2.id,startTime:'2030-01-02T10:00:10+08:00'};
+  const art=e=>e.eventId==='b';
+  const pick=(a,b,image)=>pickFeature([a,b],[g1,g2],clock,image);
+  assert.equal(pick(record,later,art),later);
+  assert.equal(pick(record,later,()=>false),record);
+  assert.equal(pick(record,later,()=>true),record);
+  assert.equal(pick({...record,priority:0},later,art).eventId,'a');
+  assert.equal(pick({...record,startTime:'2030-01-02T09:00:00+08:00'},later,art).eventId,'a');
+  assert.equal(pick(record,{...later,isStale:true},art),record);
+});

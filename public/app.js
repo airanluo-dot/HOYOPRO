@@ -445,9 +445,9 @@ function scheduleArea() {
 function home() {
   const games = data.overview.games;
   const input = [...eventById.values()].filter(e => !statusLabel(gameById.get(e.gameId)).includes('过期'));
-  const feature = pickFeature(input,games,now());
+  const feature = pickFeature(input,games,now(),verifiedEventArt);
   const game = gameById.get(feature?.gameId) || games[0];
-  const next = pickFeature(input.filter(e => e.gameId !== game.id),games,now());
+  const next = pickFeature(input.filter(e => e.gameId !== game.id),games,now(),verifiedEventArt);
   const second = next && gameById.has(next.gameId) ? hero(gameById.get(next.gameId),next,true) : '';
   const remaining = input.filter(e => e !== feature && e !== next);
   return hero(game,feature) + second + highlights(remaining,games) + allGames(games) + scheduleArea();
