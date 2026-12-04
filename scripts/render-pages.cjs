@@ -22,8 +22,8 @@ const select = (obj, keys) => Object.fromEntries(keys.filter(k=>obj?.[k] !== und
 const safeJSON = value => JSON.stringify(value).replace(/[<>&\u2028\u2029]/g, ch=>'\\u'+ch.charCodeAt(0).toString(16).padStart(4,'0'));
 const routeFor = id => id ? './games/'+id+'/' : './';
 const headerKeys = ['schemaVersion','snapshotId','generatedAt','lastVerifiedAt'];
-const gameKeys = ['id','name','lifecycle','officialUrl','health','lastVerifiedAt','supportedTypes','currentVersion','currentVersionName','currentVersionStale','versionSourceUrl','versionServer'];
-const recordKeys = ['eventId','id','gameId','eventType','title','description','version','versionName','server','timezone','startTime','endTime','startDate','endDate','startTimePrecision','endTimePrecision','startTimeConfidence','endTimeConfidence','startCondition','startConditionMet','startConditionServer','timeRange','isStale','status','priority','requiresConfirmation','actualOpenConfirmed','actualOpenSourceUrl','sourceUrl','sourceText','availabilityScope','permanentContentNote','startEvidenceState','endEvidenceState','endedByRule','versionPeriodActive','limitedToVersion','endCondition','endConditionSourceUrl','startConditionSourceUrl','calendarYearBasis','originalTimeText','endIsExpected','expectedEndTime','milestoneKind','phase','selectableCharacters','selectableEquipment','selectableEquipmentGroups','selectableEquipmentCount','choicePoolItems','supplyTableImageUrl','bannerFamilyScope','bannerFamilyNote','bannerAnnounced','startAfterDate','availableCharacters','availableEquipment','availableBangboo','upBangboo','windowEvidenceUrl','windowEvidenceText','editorialAssets','upCharacters','upEquipment','code','codes','reward','rewards','conditions','publishedAt','lastVerifiedAt'];
+const gameKeys = ['id','name','lifecycle','lifecycleSourceUrl','detailSections','bannerName','officialUrl','health','lastVerifiedAt','supportedTypes','currentVersion','currentVersionName','currentVersionStale','versionSourceUrl','versionServer'];
+const recordKeys = ['eventId','id','gameId','eventType','title','description','version','versionName','server','timezone','startTime','endTime','startDate','endDate','startTimePrecision','endTimePrecision','startTimeConfidence','endTimeConfidence','startCondition','startConditionMet','startConditionServer','timeRange','isStale','status','priority','requiresConfirmation','publicLaunch','actualOpenConfirmed','actualOpenSourceUrl','sourceUrl','sourceText','availabilityScope','permanentContentNote','startEvidenceState','endEvidenceState','endedByRule','versionPeriodActive','limitedToVersion','endCondition','endConditionSourceUrl','startConditionSourceUrl','calendarYearBasis','originalTimeText','endIsExpected','expectedEndTime','milestoneKind','phase','selectableCharacters','selectableEquipment','selectableEquipmentGroups','selectableEquipmentCount','choicePoolItems','supplyTableImageUrl','bannerFamilyScope','bannerFamilyNote','bannerAnnounced','startAfterDate','availableCharacters','availableEquipment','availableBangboo','upBangboo','windowEvidenceUrl','windowEvidenceText','editorialAssets','upCharacters','upEquipment','code','codes','reward','rewards','conditions','publishedAt','lastVerifiedAt'];
 
 function pageSeed(snapshot, detail, ids) {
   const {overview, catalogue, status, assets, eventImages, deploy} = snapshot;
@@ -136,11 +136,12 @@ async function main() {
   ].map(JSON_FILE));
   const snapshot={overview,catalogue,status,assets,eventImages,deploy};
   const ids=overview.games.map(g=>g.id);
-  assert(ids.length===10 && new Set(ids).size===10 && ids.every(id=>/^[a-z][a-z0-9_-]+$/.test(id)));
+  assert(ids.length && new Set(ids).size===ids.length && ids.every(id=>/^[a-z][a-z0-9_-]*$/.test(id)));
   const galleryMarks={};
   for (const id of ids) {
     const mark=wordmarks[id];
-    assert(mark && mark.file === id+'.svg' && ['light','dark','color','duotone'].includes(mark.ink));
+    if (!mark) continue;
+    assert(mark.file === id+'.svg' && ['light','dark','color','duotone'].includes(mark.ink));
     assert(Number.isFinite(mark.scale) && mark.scale > 0 && mark.scale <= 1.8);
     const scale=mark.galleryScale ?? mark.scale;
     assert(Number.isFinite(scale) && scale > 0 && scale <= 2);

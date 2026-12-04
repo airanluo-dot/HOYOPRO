@@ -394,7 +394,7 @@ def cms(game, src):
             published = published.isoformat()
         output.append(doc(game, src, key, title, body.text, canonical, published,
                           images + body.images, category=item.get("sCategoryName"),
-                          **art_evidence([pic.get("url") for name in ("news-poster","news-banner")
+                          **art_evidence([pic.get("url") for name in src.get("coverFields", ("news-poster","news-banner"))
                                           for pic in (ext.get(name) or []) if isinstance(pic,dict)],body.image_sections()),
                           **supply_table_metadata(title,body.parts,body.image_positions),
                           officialLinks=body.links[:12]))
@@ -681,7 +681,7 @@ def annotate(game, documents):
         matched = live_version or welcome_version
         if matched:
             meta.update(currentVersion=matched[1], currentVersionName=matched[2], versionEffectiveAt=pub)
-        if game["lifecycle"] == "正式运营":
+        if game["lifecycle"] in ("正式运营", "停止运营"):
             continue
         if re.fullmatch(r"(?:《[^》]+》)?[「『][^」』]+测试[」』](?:现已|正式|现已正式)开启[！!。]?", title):
             meta.update(lifecycle="测试中", lifecycleEvidence=title, lifecycleEffectiveAt=pub)
@@ -705,7 +705,9 @@ def annotate(game, documents):
                     meta.update(eventType="launch", startDate=day.date().isoformat(), evidenceTimeText=title,
                                 lifecycle="即将上线", lifecycleEvidence=title, lifecycleEffectiveAt=pub,
                                 yearEvidenceUrl=year_source["url"])
-        elif re.fullmatch(r"《[^》]+》(?:全平台|全球|全平台全球)?公测(?:现已|正式|现已正式)(?:开启|上线)[！!。]?", title):
+        elif game.get("name") and re.fullmatch(
+                r"《" + re.escape(game["name"]) + r"》(?:全平台|全球|全平台全球)?"
+                r"(?:公测(?:现已|正式|现已正式)(?:开启|上线)|(?:现已|正式|现已正式)上线)[！!。]?", title):
             meta.update(lifecycle="正式运营", lifecycleEvidence=title, lifecycleEffectiveAt=pub, eventType="launch")
         elif "科隆游戏展正式亮相" in title:
             meta.update(eventType="development", lifecycle="已公开", lifecycleEvidence=title, lifecycleEffectiveAt=pub)

@@ -78,7 +78,7 @@ export function timeState(e, now) {
   const start=endpoint(e,'start'), end=endpoint(e,'end'), today=beijingDay(now);
   const permanent=e.availabilityScope==='permanent';
   const versionLaunch=e.eventType==='version' && e.milestoneKind==='version_launch';
-  if (versionLaunch && e.actualOpenConfirmed===true) return 'ended';
+  if ((versionLaunch || e.publicLaunch) && e.actualOpenConfirmed===true) return 'ended';
   if (e.eventType==='maintenance' && e.actualOpenConfirmed===true) return 'ended';
   if (!permanent && start.trusted && end.trusted) {
     const first=Number.isFinite(start.exact) ? beijingDay(start.exact) : start.day;
@@ -113,7 +113,7 @@ export function timeState(e, now) {
 }
 export function stateLabel(e, now) {
   const state=timeState(e,now);
-  if (state==='ended' && e.milestoneKind==='version_launch' && e.actualOpenConfirmed===true) return '已上线';
+  if (state==='ended' && (e.milestoneKind==='version_launch' || e.publicLaunch) && e.actualOpenConfirmed===true) return '已上线';
   if (state==='deadline' && !['claim','shop'].includes(e.eventType)) return e.startEvidenceState==='not_announced' ? '截止时间已确认，开始时间待官方公布' : '截止时间已确认，开始时间未核实';
   if (state==='unknown') {
     if (e.startEvidenceState==='not_announced' && e.endEvidenceState==='not_announced') return '时间待官方公布';

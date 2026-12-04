@@ -6,7 +6,7 @@ from datetime import date, datetime, timedelta, timezone
 from urllib.parse import urlsplit
 
 TZ = timezone(timedelta(hours=8))
-PARSER_VERSION = "1.8.0"
+PARSER_VERSION = "1.9.0"
 PRIORITY = {"launch": 0, "test": 0, "version": 0, "banner": 1, "livestream": 1,
             "reward": 1, "code": 1, "activity": 2, "maintenance": 2, "preload": 2,
             "cycle": 2, "claim": 2, "shop": 2, "web": 2, "development": 3}
@@ -165,13 +165,13 @@ def labeled_sections(body):
             yield line
 
 
-CONDITION = r"(?:(?:[0-9]+(?:\.[0-9xX]+)+|本|新|当前|下)?版本(?:更新|开启)(?:完成)?后|(?:更新|维护)(?:结束|完成)?后|开服后|即日起)"
+CONDITION = r"(?:(?:[0-9]+(?:\.[0-9xX]+)+|本|新|当前|下)?版本(?:更新|开启)(?:完成)?后|(?:更新|维护)(?:结束|完成)?后|(?:公测)?开服后|即日起)"
 DELIMITER = r"(?:[~～—–−－-]+|至|到)"
 SCHEDULE_SPAN = re.compile(r"(?:自|从)?\s*(?:(?P<first>" + DATE_TOKEN + r")(?!版本|[\d.]))?\s*(?P<condition>" + CONDITION
                            + r")?\s*(?:起)?\s*" + DELIMITER + r"\s*(?P<last>" + DATE_TOKEN + r")(?![\d:])")
 CLOCK_TAG = re.compile(r"[（(](?:服务器时间|北京时间|(?:GMT|UTC)\s*\+0?8(?::00)?|星期[一二三四五六日天]|周[一二三四五六日天])[)）]", re.I)
 FOREIGN_ZONE = re.compile(r"(?:UTC|GMT)\s*(?:[−-]\d|\+(?!0?8(?:\D|$))\d)|(?:日本|韩国|美东|太平洋)时间|\b(?:JST|PST|PDT|EST|EDT)\b",re.I)
-STRIP_LABEL = " \t:：=【】[]〓▶▌◆■●◇▽▼＊*•>「」★☆"
+STRIP_LABEL = " \t:：=【】[]〓▶▌◆■●◇▽▼＊*•>「」★☆⭐"
 SIDE_SUBJECT = re.compile(r"邮件|补偿对象|开奖|统计范围|生日祝福|资源包|下载地址|兑换码|商店|兑换所|资格|账号注册|统计数据|任务解锁|登录达标|入选|展示期|投稿|评审|名单|阶段|试玩|问卷")
 SCOPE_TIME = re.compile(r"(?:赛事持续期|限时(?:活动|奖励)(?:期间|时间|期)|活动期限|售卖时间|测试招募(?:时间|期间)|抽取概率提升时间|"
                         r"(?:本次|本期|整体|限时)?(?:活动|祈愿|跃迁|调频|补给|招募|报名|测试|参与|开放|维护|领取|兑换|开启|预下载)(?:开放|持续|有效|参与)?(?:时间|期间|日期)|时间范围)")
@@ -377,7 +377,7 @@ def status(event, now):
             return "awaiting_confirmation"
         if event.get("launchRescheduled"):
             return "postponed"
-    if event["eventType"] == "maintenance" and event.get("actualOpenConfirmed"):
+    if (event["eventType"] == "maintenance" or event.get("publicLaunch")) and event.get("actualOpenConfirmed"):
         return "ended"
     if event.get("endedByRule") or (end and end <= now) or (ed and ed < today):
         if event["eventType"] == "maintenance" and not event.get("actualOpenConfirmed"):
@@ -553,7 +553,7 @@ def _event_record(common, identity, kind, metadata, version, body):
              reviewRequired=False, cancelled=bool(re.search(r"取消(?:公告|通知)|(?:活动|测试)(?:现已|正式)取消", common["title"])))
 
 
-def _parse_document(raw, now, extra_hosts, keep_release_notice):
+def _parse_document(raw, now, extra_hosts, keep_release_notice, banner_name=None):
     title, body = short(raw.get("title"), 350), text(raw.get("text"))[:150000]
     game_id, source_id = raw["gameId"], raw["sourceId"]
     url = safe_url(raw.get("url"), extra_hosts)
@@ -571,6 +571,10 @@ def _parse_document(raw, now, extra_hosts, keep_release_notice):
     kind = classify_banner(raw, kind, body)
     if raw.get("sourceTier") in ("P0", "P1", "P2"):
         from .signal_channels import HEADING, permanent_channel_notice
+        # Limited outfit/furniture draws describe a guaranteed drop after a number of pulls.
+        if (banner_name and f"「{banner_name}」" in body and "限时上新" in title and "活动时间" in body and
+                re.search(r"(?:每进行|最多进行|最多)\d+次[^。\n]{0,48}保底", body)):
+            kind = "banner"
         if not kind and HEADING.fullmatch(title):
             kind = "banner"
         if permanent_channel_notice(title, body):
@@ -591,7 +595,7 @@ def _parse_document(raw, now, extra_hosts, keep_release_notice):
         if "活动时间" in body[:800] and not re.search("攻略|社区|小程序|周边|招募作者", title):
             kind = "activity"
     if not kind and not keep_release_notice and (metadata.get("kind") in ("homepage", "resource") or not (only_notice or metadata.get("isProgressNotice") or
-                        re.search(r"版本新增|更新修复|已知问题|版本游戏优化|资格发放|规则调整", title))):
+                        re.search(r"版本新增|更新修复|已知问题|版本游戏优化|资格发放|规则调整|公测PV|每日签到|福利大派送", title, re.I))):
         return None, []
     identity = stable(game_id, source_id, raw["id"])
     pub = raw.get("publishedAt")
@@ -610,6 +614,9 @@ def _parse_document(raw, now, extra_hosts, keep_release_notice):
         return notice, []
     version_match = VERSION.search(title)
     e = _event_record(common, identity, kind, metadata, version_match[1] if version_match else None, body)
+    requirement = re.search(r"(?m)^[⭐★☆【\s]*参与条件[⭐★☆】 \t:：]*\n([^\n]{1,240})(?:\n|$)", body)
+    if requirement:
+        e["conditions"] = requirement[1].strip()
     extra = []
     if e["timezone"]=="Asia/Shanghai" and metadata.get("kind") != "resource" and kind in ("activity", "banner", "reward", "code", "web", "claim", "shop", "test", "preload", "cycle", "livestream"):
         primary_text = metadata.get("timeScopeText", body)
@@ -720,7 +727,7 @@ def _parse_document(raw, now, extra_hosts, keep_release_notice):
     return notice, [e, *children]
 
 
-def parse_document(raw, now, extra_hosts=(), *, game_name=None):
+def parse_document(raw, now, extra_hosts=(), *, game_name=None, banner_name=None):
     from .version_launch import version_launch_statements
 
     metadata = raw.get("metadata") or {}
@@ -733,7 +740,7 @@ def parse_document(raw, now, extra_hosts=(), *, game_name=None):
             and metadata.get("kind") not in ("resource", "homepage") and "限时" in (raw.get("text") or "")):
         from .signal_channels import supplementary_channels
         additional_banners = supplementary_channels(raw, game_name)
-    notice, events = _parse_document(raw, now, extra_hosts, bool(releases or additional_banners))
+    notice, events = _parse_document(raw, now, extra_hosts, bool(releases or additional_banners), banner_name)
     from .compound_notice import compound_notice
     notice, events = compound_notice(raw, now, extra_hosts, notice, events)
     for facts in additional_banners if notice else ():

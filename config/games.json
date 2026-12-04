@@ -1,6 +1,7 @@
 [
   {
     "id": "genshin",
+    "detailSections": ["banners", "activities", "upcoming", "cycles", "other"],
     "name": "原神",
     "lifecycle": "正式运营",
     "officialUrl": "https://ys.mihoyo.com/",
@@ -52,6 +53,7 @@
   },
   {
     "id": "starrail",
+    "detailSections": ["banners", "activities", "upcoming", "cycles", "other"],
     "name": "崩坏：星穹铁道",
     "lifecycle": "正式运营",
     "officialUrl": "https://sr.mihoyo.com/",
@@ -102,6 +104,7 @@
   },
   {
     "id": "zzz",
+    "detailSections": ["banners", "activities", "upcoming", "cycles", "other"],
     "name": "绝区零",
     "lifecycle": "正式运营",
     "officialUrl": "https://zzz.mihoyo.com/",
@@ -152,6 +155,7 @@
   },
   {
     "id": "honkai3",
+    "detailSections": ["banners", "activities", "upcoming", "cycles", "other"],
     "name": "崩坏3",
     "lifecycle": "正式运营",
     "officialUrl": "https://www.bh3.com/",
@@ -187,6 +191,7 @@
   },
   {
     "id": "tears",
+    "detailSections": ["banners", "activities", "upcoming", "cycles", "other"],
     "name": "未定事件簿",
     "lifecycle": "正式运营",
     "officialUrl": "https://wd.mihoyo.com/",
@@ -216,6 +221,7 @@
   },
   {
     "id": "ggz",
+    "detailSections": ["banners", "activities", "upcoming", "cycles", "other"],
     "name": "崩坏学园2",
     "lifecycle": "正式运营",
     "officialUrl": "https://www.benghuai.com/",
@@ -263,8 +269,11 @@
   },
   {
     "id": "petit",
+    "detailSections": ["banners", "activities", "upcoming"],
     "name": "星布谷地",
-    "lifecycle": "已公开",
+    "bannerName": "星海唤舟",
+    "lifecycle": "正式运营",
+    "lifecycleSourceUrl": "https://www.miyoushe.com/planet/article/79967430",
     "officialUrl": "https://planet.mihoyo.com/",
     "color": "#738f64",
     "sources": [
@@ -278,6 +287,15 @@
         "authors": {
           "378227988": "星布谷地官方账号"
         }
+      },
+      {
+        "id": "website",
+        "tier": "P2",
+        "type": "cms",
+        "url": "https://act-api-takumi-static.mihoyo.com/content_v2_user/app/26702175a73c4f67/getContentList",
+        "channel": 1262,
+        "coverFields": ["image"],
+        "article": "https://planet.mihoyo.com/news/detail/{id}"
       }
     ]
   },

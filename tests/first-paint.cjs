@@ -50,7 +50,7 @@ async function assertReadable(page, games, game, snapshotId, checkFirstViewport=
   assert.equal(await page.locator('.boot:visible,.boot-brand:visible,[data-loading-screen]:visible').count(),0);
   const nav = await page.locator('#global-nav a[href]').evaluateAll(els =>
     els.map(a => [a.textContent.trim(),new URL(a.href).pathname]));
-  assert.deepEqual(nav.map(x => x[0]),games.map(g => g.name),'Ten correctly ordered links must exist without hydration');
+  assert.deepEqual(nav.map(x => x[0]),games.map(g => g.name),'Correctly ordered game links must exist without hydration');
   nav.forEach(([,href],i) => assert.ok(href.endsWith('/games/' + games[i].id + '/'),href));
 
   if (checkFirstViewport) {
@@ -97,7 +97,7 @@ module.exports = async function firstPaint(browser, base) {
   } finally {
     await request.close();
   }
-  assert.equal(games.length,10);
+  assert.ok(games.length);
   const direct = g => g ? new URL('games/'+g.id+'/',base).href : base;
   const options = {viewport:{width:1291,height:858},locale:'zh-CN'};
   const staticContext = await browser.newContext({...options,javaScriptEnabled:false,colorScheme:'dark'});

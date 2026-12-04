@@ -246,6 +246,31 @@ class Storage(unittest.TestCase):
                 run([GAME],state,output,lambda g:([],[]))
             self.assertEqual((output/"overview.json").read_bytes(),last)
 
+    def test_launch_day_rewards_and_retained_prerelease_evidence(self):
+        game = dict(GAME, lifecycle="已公开", bannerName="星愿")
+        launch = raw("《测试游戏》全平台公测正式开启！", "欢迎", id="live", metadata={})
+        beta = raw("「冬季测试」现已开启！", "", id="test", metadata={},
+                   publishedAt="2026-11-29T10:00:00+08:00")
+        pool = raw("「夜空」服饰限时上新！",
+                   "「星愿」活动，每进行最多10次必有保底。\n⭐活动时间⭐\n"
+                   "2026年11月30日公测开服后 - 2027年1月3日 05:59:59\n⭐参与条件⭐\n完成新手任务。",
+                   id="pool", metadata={})
+        from collector.sources import annotate
+        annotate(game, [launch, beta, pool])
+        ingest(self.state, game, [beta, pool], [REPORT], NOW)
+        before = materialize([game], self.state, NOW)["games/fixture/index.json"]
+        self.assertEqual(before["game"]["lifecycle"], "测试中")
+        self.assertFalse(any(e.get("startConditionMet") for e in before["events"]))
+        ingest(self.state, game, [launch], [REPORT], NOW)
+        for registered in (game, dict(game, lifecycle="正式运营", lifecycleSourceUrl=launch["url"])):
+            files = materialize([registered], self.state, NOW)
+            self.assertEqual(files["games.json"]["games"][0]["lifecycle"], "正式运营")
+            event, = files["games/fixture/banners.json"]["events"]
+            self.assertEqual((event["startDate"], event["startTime"], event["status"]), ("2026-11-30", None, "active"))
+            self.assertEqual(event["startConditionSourceUrl"], launch["url"])
+            self.assertEqual(event["endTime"], "2027-01-03T05:59:59+08:00")
+            self.assertEqual(event["conditions"], "完成新手任务。")
+
     def test_lifecycle_uses_confirmation(self):
         registered = dict(GAME,lifecycle="已公开")
         launch = raw("《测试游戏》全平台公测正式开启！","现已开启",metadata={"eventType":"launch","lifecycle":"正式运营",

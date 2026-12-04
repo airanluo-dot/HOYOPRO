@@ -157,7 +157,8 @@ async function main() {
     await fs.mkdir(resultDir,{recursive:true});
     await page.goto(base, {waitUntil:'domcontentloaded'}); await page.locator('#hero-title').waitFor();
     const links=await page.locator('#global-nav a').evaluateAll(els=>els.map(a=>[a.textContent,a.href]));
-    assert.equal(links.length,10);
+    const live=JSON.parse(await fs.readFile(path.join(root,'data/v1/games.json')));
+    assert.equal(links.length,live.games.length);
     await page.waitForFunction(()=>document.documentElement.classList.contains('nav-ready'));
     assert.equal(await page.title(),'HOYOPRO');
     for (const [i,[name,url]] of links.entries()) {
@@ -167,7 +168,6 @@ async function main() {
       assert.equal(await primary.evaluate(link=>link.href),url);
       await page.keyboard.press('Escape');
     }
-    const live=JSON.parse(await fs.readFile(path.join(root,'data/v1/games.json')));
     await assertGameGallery(page,live.games,JSON.parse(await fs.readFile(path.join(root,'assets/games.json'))));
     assert.equal(await page.getByText('管理常驻游戏').count(),0);
     for (const size of viewport) {
@@ -176,7 +176,7 @@ async function main() {
       await page.screenshot({path:path.join(resultDir,`home-${size.width}.png`),animations:'disabled'});
     }
     await page.locator('#menu').click(); await page.locator('#global-nav a').last().click();
-    await page.waitForFunction(()=>document.querySelector('#hero-title')?.textContent==='Varsapura');
+    await page.waitForFunction(name=>document.querySelector('#hero-title')?.textContent===name,live.games.at(-1).name);
     for(const [name,url] of links) {
       await page.goto(url,{waitUntil:'domcontentloaded'}); await page.locator('#hero-title').waitFor();
       assert.equal(await page.locator('#hero-title').textContent(),name); assert.equal(await page.title(),'HOYOPRO'); await layout(page);
@@ -195,7 +195,7 @@ async function main() {
     await page.evaluate(()=>localStorage.setItem('hoyo-progress:pins:v1','["zzz"]'));
     await page.reload({waitUntil:'domcontentloaded'}); await page.locator('#hero-title').waitFor();
     assert.deepEqual(await page.locator('#games .gallery-item:not([data-gallery-clone]) h3').allTextContents(),before);
-    assert.equal(before.length,10);
+    assert.equal(before.length,live.games.length);
     // A failed refresh preserves the already displayed release and reports the failure.
     const hero = await page.locator('#hero-title').textContent();
     await page.route('**/overview.json', r=>r.abort('internetdisconnected'));
@@ -224,7 +224,7 @@ async function main() {
     assert.equal(await page.locator('#hero-title').textContent(),links[0][0]);
     const visualPage=await browser.newPage({viewport:viewport[0],locale:'zh-CN',reducedMotion:'reduce'});
     try {await visual(visualPage,base,process.argv.includes('--update-visual'));} finally {await visualPage.close();}
-    console.log('Passed 10 direct game routes, 4 screen sizes, reload, common editorial homepage, navigation, calendar, source dialog, refresh, and desktop/mobile visual baselines.');
+    console.log('Passed all direct game routes, 4 screen sizes, reload, common editorial homepage, navigation, calendar, source dialog, refresh, and desktop/mobile visual baselines.');
   } finally { await browser.close(); }
 }
 main().catch(e=>{console.error(e);process.exitCode=1;}).finally(()=>server.close());

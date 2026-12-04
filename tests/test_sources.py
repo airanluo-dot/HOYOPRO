@@ -11,8 +11,10 @@ class OfficialSourcesTest(unittest.TestCase):
     def test_registry_and_retrieval_urls(self):
         config = Path(__file__).resolve().parents[1] / "config" / "games.json"
         games = json.loads(config.read_text())
-        self.assertEqual([g["id"] for g in games],
-                         "genshin starrail zzz honkai3 tears ggz nexus petit origin varsapura".split())
+        ids = [g["id"] for g in games]
+        established = "genshin starrail zzz honkai3 tears ggz nexus petit origin varsapura".split()
+        self.assertEqual([gid for gid in ids if gid in established], established)
+        self.assertEqual(len(ids), len(set(ids)))
         for game in games:
             self.assertTrue(game["sources"])
             self.assertEqual(len(game["sources"]), len({s["id"] for s in game["sources"]}))

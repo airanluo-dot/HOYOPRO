@@ -129,6 +129,98 @@
     "themeArtworkSha256": "a2e0d3ec983e14b11911242e37dd07d032d24014b350458d3e8001441ecb66a1",
     "width": 1146
   },
+  "https://fastcdn.mihoyo.com/content-v2/hyg/167607/462dc45b7e6a8be38f48840ed1a0e086_1589642597927389804.jpg": {
+    "eventIds": [
+      "b7a69594fbc345a39428d9cc"
+    ],
+    "hasText": true,
+    "height": 675,
+    "preferredFor": [
+      "b7a69594fbc345a39428d9cc"
+    ],
+    "small": "assets/event-543e1cb57b50f844-small.webp",
+    "source": "https://planet.mihoyo.com/news/detail/167607",
+    "src": "assets/event-543e1cb57b50f844.webp",
+    "theme": {
+      "background": "#b7ee60",
+      "dark": false,
+      "foreground": "#1a220e",
+      "link": "#375400",
+      "seed": "#99ce43"
+    },
+    "themeAlgorithm": "mcu-celebi-score-hct-v1",
+    "themeArtworkSha256": "be76a401ed3c5ef21bdc334ff42492c70155c9ebd36f75b428cff7fc1633329d",
+    "width": 1200
+  },
+  "https://fastcdn.mihoyo.com/content-v2/hyg/167608/264b9a939d14804cb61084b1d5a29c22_1389797352493934289.png": {
+    "eventIds": [
+      "c2dbf2462b51d0f9b8ba94dc"
+    ],
+    "hasText": true,
+    "height": 675,
+    "preferredFor": [
+      "c2dbf2462b51d0f9b8ba94dc"
+    ],
+    "small": "assets/event-f12d990bdf8d104a-small.webp",
+    "source": "https://planet.mihoyo.com/news/detail/167608",
+    "src": "assets/event-f12d990bdf8d104a.webp",
+    "theme": {
+      "background": "#b9deff",
+      "dark": false,
+      "foreground": "#11212d",
+      "link": "#005077",
+      "seed": "#55a3d9"
+    },
+    "themeAlgorithm": "mcu-celebi-score-hct-v1",
+    "themeArtworkSha256": "5be84ef5562153b7fc79739c45328204257b8bbaccfa1ca55f956606bbff418f",
+    "width": 1200
+  },
+  "https://fastcdn.mihoyo.com/content-v2/hyg/167609/59015deb14f1b75eecba5989b81aa817_8560350464226020849.png": {
+    "eventIds": [
+      "7841f36e32bd321559f935f3"
+    ],
+    "hasText": true,
+    "height": 675,
+    "preferredFor": [
+      "7841f36e32bd321559f935f3"
+    ],
+    "small": "assets/event-d9391d9e5f1ed895-small.webp",
+    "source": "https://planet.mihoyo.com/news/detail/167609",
+    "src": "assets/event-d9391d9e5f1ed895.webp",
+    "theme": {
+      "background": "#b8ed6c",
+      "dark": false,
+      "foreground": "#1a220e",
+      "link": "#355400",
+      "seed": "#82b339"
+    },
+    "themeAlgorithm": "mcu-celebi-score-hct-v1",
+    "themeArtworkSha256": "d1ce9607768a2c9c852ddbd841f88b56950e491e42a8b74ce474213165005324",
+    "width": 1200
+  },
+  "https://fastcdn.mihoyo.com/content-v2/hyg/167610/f512c1cde85af2dcc899bd3e0a39e53c_1195367268009842813.jpg": {
+    "eventIds": [
+      "1c08af84267d4452ebe38bd8"
+    ],
+    "hasText": true,
+    "height": 675,
+    "preferredFor": [
+      "1c08af84267d4452ebe38bd8"
+    ],
+    "small": "assets/event-f92e7d3725769a33-small.webp",
+    "source": "https://planet.mihoyo.com/news/detail/167610",
+    "src": "assets/event-f92e7d3725769a33.webp",
+    "theme": {
+      "background": "#1d2fb0",
+      "dark": true,
+      "foreground": "#f8f5ff",
+      "link": "#caceff",
+      "seed": "#3445c5"
+    },
+    "themeAlgorithm": "mcu-celebi-score-hct-v1",
+    "themeArtworkSha256": "504f5483beb39ffd86660c0211a453b85da4a1ef5c8f0f5f9a98204577ae7c5d",
+    "width": 1200
+  },
   "https://sdk-webstatic.mihoyo.com/upload/ann/2024/08/15/2c3f0ca243a83f671d8d2b108975ebae_7938319715510221941.jpg": {
     "eventIds": [
       "a1d371231d5f53bb786b9c52"

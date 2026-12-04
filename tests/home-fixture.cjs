@@ -27,7 +27,7 @@ async function installHomeFixture(page) {
   await page.clock.setFixedTime(new Date(fixedTime));
   const root = path.join(__dirname,'../public');
   const registry=JSON.parse(await fs.readFile(path.join(root,'data/v1/games.json'))).games;
-  const games=registry.map(g=>({id:g.id,name:g.name,officialUrl:g.officialUrl,lifecycle:g.lifecycle,currentVersion:null,currentVersionName:null,health:'ok',lastVerifiedAt:fixedTime,latestAnnouncement:null,events:[]}));
+  const games=registry.map(g=>({id:g.id,name:g.name,officialUrl:g.officialUrl,lifecycle:g.lifecycle,detailSections:g.detailSections,currentVersion:null,currentVersionName:null,health:'ok',lastVerifiedAt:fixedTime,latestAnnouncement:null,events:[]}));
   const a=event('fixture-release',games[0].id,'版本更新已开启',0,-12,36);
   a.eventType='version';
   const b=event('fixture-feature',games[1].id,'第二期活动跃迁',1,-12,9);
@@ -79,7 +79,7 @@ async function installHomeFixture(page) {
 }
 async function assertGameGallery(page,games,art) {
   const slides=page.locator('#games .gallery-item:not([data-gallery-clone])');
-  assert.equal(await slides.count(),10);
+  assert.equal(await slides.count(),games.length);
   assert.deepEqual(await slides.evaluateAll(items=>items.map(item=>item.textContent.trim())),games.map(g=>g.name));
   for(const [i,g] of games.entries()){
     const link=slides.nth(i).locator('a');
@@ -87,7 +87,8 @@ async function assertGameGallery(page,games,art) {
     assert.ok(new URL(await link.evaluate(a=>a.href)).pathname.endsWith('/games/'+g.id+'/'));
     assert.equal(await link.getAttribute('aria-label'),g.name);
     const title=link.locator('h3 .gallery-wordmark');
-    assert.equal(await title.getAttribute('src'),'./wordmarks/'+g.id+'.svg');
+    if (require('../config/wordmarks.json')[g.id]) assert.equal(await title.getAttribute('src'),'./wordmarks/'+g.id+'.svg');
+    else assert.equal(await link.locator('h3').innerText(),g.name);
     if (art) {
       const image=link.locator('.gallery-img'), expected=art[g.id]?.gallerySrc;
       assert.equal(await image.count(),expected ? 1:0,g.name+' must only show its verified current KV.');

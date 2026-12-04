@@ -73,7 +73,7 @@ pnpm test:browser
 
 浏览器测试把网站放在仓库子路径下访问，覆盖十个详情直达链接、刷新、全站日程、来源弹窗和四种视口宽度。桌面和手机视觉基线使用隔离数据与固定图片。实际截图存于 `test-results/`，线上测试运行结束后可从 Actions 下载。
 
-- [官方来源、请求参数与限制](docs/sources.md)
+- [官方来源、请求参数与限制](docs/sources.md) · [新游戏开服接入](docs/sources.md#接入下一款开服游戏)
 - [接口、状态与数据精度](docs/api.md) · [十款游戏截止时间核验](docs/deadline-audit.md)
 - [设计系统、整图取色与版式核验](docs/design.md)
 - [Apple 中美站公开源码采集范围](docs/apple-source.md) · [交互与动效实测](docs/apple-motion.md)

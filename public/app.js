@@ -109,7 +109,6 @@ function sourceImg(url, alt, className, eager = false) {
 }
 function gameArt(g) { return picture(data.assets[g?.id]?.src || g?.heroImage); }
 function eventArt(e) { return (e?.assets || []).map(a => picture(data.eventImages[a.url]?.src) || picture(a.url)).find(Boolean) || ''; }
-function editorialArt(e) { return (e?.assets || []).map(a => picture(data.eventImages[a.url]?.src)).find(src=>src && artTheme(src)) || ''; }
 function verifiedEventArt(e) {
   let first = '';
   for (const association of items(e?.editorialAssets)) {
@@ -124,7 +123,10 @@ function verifiedEventArt(e) {
   return first;
 }
 function items(value) { return Array.isArray(value) ? value : []; }
-function typeName(e) { return e.milestoneKind==='version_launch' ? '版本上线' : TYPES[e.eventType] || '官方进度'; }
+function typeName(e) {
+  if (e.eventType === 'banner' && gameById.get(e.gameId)?.bannerName) return gameById.get(e.gameId).bannerName;
+  return e.milestoneKind==='version_launch' ? '版本上线' : TYPES[e.eventType] || '官方进度';
+}
 function gameEvents(g) { return items(g?.events); }
 function gameSources() { return items(data.detail?.sources); }
 function canOperate(g) { return ['正式运营','live','released','operating'].includes(g.lifecycle); }
@@ -254,12 +256,21 @@ async function load(refresh = false) {
     manualRequest = false;
   }
 }
+const sectionTitles = {
+  banners:'卡池', activities:'活动与免费领取', upcoming:'未来日程', cycles:'周期玩法',
+  other:'版本与其他进度', milestones:'开发与测试进度', announcements:'官方公告'
+};
+function detailSections(g) {
+  if (!canOperate(g)) return ['milestones','upcoming'];
+  return items(g.detailSections).filter(id => Object.hasOwn(sectionTitles,id) && id !== 'announcements' &&
+    (id !== 'banners' || !Array.isArray(g.supportedTypes) || g.supportedTypes.includes('banner')));
+}
 function renderNav() {
   renderNavigation(data.overview.games.map(g => {
-    const entries = canOperate(g) ? [['activities','活动与免费领取'],['upcoming','未来日程'],['cycles','周期玩法']] : [['milestones','开发与测试进度']];
-    if (canOperate(g) && (!Array.isArray(g.supportedTypes) || g.supportedTypes.includes('banner'))) entries.unshift(['banners','卡池']);
-    entries.push(['announcements','官方公告']);
-    return {id:g.id,name:g.name,href:gameLink(g.id),selected:g.id===selected,sections:entries.map(([id,label]) => ({label,href:gameLink(g.id,id)}))};
+    const entries = detailSections(g).filter(id => id !== 'other' && (canOperate(g) || id !== 'upcoming'));
+    entries.push('announcements');
+    return {id:g.id,name:g.name,href:gameLink(g.id),selected:g.id===selected,
+      sections:entries.map(id => ({label:sectionTitles[id],href:gameLink(g.id,id)}))};
   }));
   if (!building) page.classList.add('nav-ready');
 }
@@ -276,7 +287,7 @@ function hero(g,feature,secondary=false) {
   const art = verifiedEventArt(feature);
   const isPoster = Boolean(art);
   const heading = g.name;
-  let summary = feature?.title || version(g) || (canOperate(g) ? '卡池、活动与版本日程' : '开发进度与官方日程');
+  let summary = feature?.title || version(g) || (canOperate(g) ? '官方公告与游戏进度' : '开发进度与官方日程');
   let timing = feature ? eventTiming(feature) : '';
   if (feature?.eventType === 'launch' && feature.startDate && timeState(feature,now()) === 'upcoming') {
     const [year,month,day] = feature.startDate.split('-');
@@ -454,7 +465,7 @@ function chapterIcon(id) {
   return '<svg viewBox="0 0 48 48" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">'+(paths[id] || paths.other)+'</svg>';
 }
 function categoryFeature(g,e) {
-  const eventImage=editorialArt(e), art=eventImage || gameArt(g);
+  const eventImage=verifiedEventArt(e), art=eventImage || gameArt(g);
   const headline=e ? itemButton(e,e.title,'category-story') : '<span>' + esc(version(g) || lifecycle(g)) + '</span>';
   return '<section id="detail-feature" class="category-feature"'+(e?' data-event-id="'+esc(e.eventId)+'"':'')+publishedEnd(e)+themeAttributes(art)+'><div class="category-copy"><h2>'+headline+'</h2>' +
     (e ? '<p>'+eventTiming(e)+'</p>' : '') + '<a class="button primary" href="'+localLink('announcements')+'">查看官方公告</a></div>' +
@@ -479,18 +490,23 @@ function detailsPage() {
   const ongoing = listedEvents(events,now());
   const scheduleGroups = schedule(ongoing,now());
   const future = [...scheduleGroups.starting, ...scheduleGroups.approximate.filter(e => pendingStart(timeState(e,now())))];
-  const feature = !statusLabel(g).includes('过期') && pickFeature(ongoing,[g],now());
   const live = canOperate(g);
+  const sections = detailSections(g);
+  const feature = sections.length > 0 && !statusLabel(g).includes('过期') && pickFeature(ongoing,[g],now());
   const byType = types => ongoing.filter(e => types.includes(e.eventType));
-  const sections = live ? [
-    ['banners','卡池',events.filter(e=>listedBanner(e,g,now()))],
-    ['activities','活动与免费领取',byType(['activity','reward','web','shop','claim','code'])],
-    ['upcoming','未来日程',future],
-    ['cycles','周期玩法',byType(['cycle'])],
-    ['other','版本与其他进度',byType(['version','maintenance','preload','livestream','development','test','launch'])]
-  ] : [['milestones','开发与测试进度',ongoing], ['upcoming','未来日程',future]];
-  const declarations = Array.isArray(g.supportedTypes) ? g.supportedTypes : null;
-  const visible = sections.filter(([id,,rows]) => rows.length || (live && id !== 'other' && !(id === 'banners' && declarations && !declarations.includes('banner'))) || (!live && id === 'milestones'));
+  const permanent = events.filter(e => !e.isStale && timeState(e,now()) === 'permanent' &&
+    ['activity','reward','claim','web'].includes(e.eventType));
+  const rowsBySection = {
+    banners:events.filter(e=>listedBanner(e,g,now())),
+    activities:byType(['activity','reward','web','shop','claim','code']).concat(permanent),
+    upcoming:future,
+    cycles:byType(['cycle']),
+    other:byType(['version','maintenance','preload','livestream','development','test','launch']),
+    milestones:ongoing
+  };
+  const visible = sections
+    .filter(id => rowsBySection[id].length || (live ? id !== 'other' : id === 'milestones'))
+    .map(id => [id,sectionTitles[id],rowsBySection[id]]);
   const nav = [...visible.map(([id,title]) => [id,title]),['announcements','官方公告']];
   const navMarkup = '<nav class="chapter-nav" aria-label="详情页分区"><div class="chapter-scroll">' + nav.map(([id,title],i) => '<a href="'+localLink(id)+'" style="--i:'+i+'">'+chapterIcon(id)+'<span>'+esc(title)+'</span></a>').join('') + '</div></nav>';
   const mark = page.dataset.wordmark;
@@ -499,7 +515,8 @@ function detailsPage() {
     : esc(g.name);
   const intro = '<header class="category-header"><h1 id="hero-title" aria-label="'+esc(g.name)+'">' + title + '</h1><p>' + esc(version(g) || lifecycle(g)) + '</p></header>';
   const empty = g.health === 'error' || g.health === 'unconfigured' ? '当前数据源未能提供可核实的记录。' : '暂无已核实的相关记录。';
-  const progress = '<div class="detail-wrap wrap" id="progress"><div class="game-overview"><div><p class="meta">游戏状态</p><strong>' + esc(lifecycle(g)) + '</strong>' +
+  const phase = g.lifecycleSourceUrl ? external(g.lifecycleSourceUrl,lifecycle(g)) : esc(lifecycle(g));
+  const progress = '<div class="detail-wrap wrap" id="progress"><div class="game-overview"><div><p class="meta">游戏状态</p><strong>' + phase + '</strong>' +
     (version(g) ? '<p>' + esc(version(g)) + '</p>' : '') + '</div><div><p class="meta">最近核实 · 北京时间</p><strong class="stamp">' + esc(formatStamp(g.lastVerifiedAt)) + '</strong>' +
     (statusLabel(g) ? '<p class="warning">' + esc(statusLabel(g)) + '</p>' : '') + '</div>' + external(g.officialUrl,'游戏官网') + '</div>' +
     visible.map(([id,title,rows]) => '<section class="detail-section" id="' + id + '">' + sectionHead(title) +
@@ -893,7 +910,7 @@ function openEvent(id,refresh=false) {
     ['UP 邦布',names(e.upBangboo)],...bannerOptions(e),
     ['参与条件',e.conditions],['核实时间',e.lastVerifiedAt ? formatStamp(e.lastVerifiedAt) : null]
   ].filter(([,v]) => v && typeof v !== 'object');
-  const art = eventArt(e);
+  const art = verifiedEventArt(e) || eventArt(e);
   const evidence = e.sourceText && e.sourceText !== e.description;
   let code = '';
   const codes = [...new Set([e.code,...items(e.codes)].filter(Boolean))];
@@ -905,7 +922,7 @@ function openEvent(id,refresh=false) {
     (evidence ? '<details class="evidence"><summary>查看原文依据</summary><blockquote>' + esc(e.sourceText) + '</blockquote></details>' : '') +
     external(e.sourceUrl,'查看官方原文') +
     (e.supplyTableImageUrl ? '<p>'+external(e.supplyTableImageUrl,'查看官方补给时间表')+'</p>' : '') +
-    (e.eventType==='banner' && e.startConditionMet && e.startConditionSourceUrl!==e.sourceUrl && e.startConditionSourceUrl ? '<p>'+external(e.startConditionSourceUrl,'查看版本开放依据')+'</p>' : '') +
+    (e.startConditionMet && e.startConditionSourceUrl!==e.sourceUrl && e.startConditionSourceUrl ? '<p>'+external(e.startConditionSourceUrl,e.startCondition==='公测开服后'?'查看公测开服依据':'查看版本开放依据')+'</p>' : '') +
     (e.actualOpenSourceUrl && e.actualOpenSourceUrl!==e.sourceUrl ? '<p>'+external(e.actualOpenSourceUrl,'查看官方开服确认')+'</p>' : '') +
     (e.endConditionSourceUrl && e.endConditionSourceUrl!==e.sourceUrl ? '<p>'+external(e.endConditionSourceUrl,'查看版本时限依据')+'</p>' : ''),refresh);
 }

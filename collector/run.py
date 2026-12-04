@@ -104,9 +104,11 @@ def ingest(state, game, documents, reports, now):
                 old = state["records"].get(uid, {})
                 digest = hashlib.sha256(canonical(doc)).hexdigest()
                 changed = digest != old.get("hash")
-                if changed or old.get("parserVersion") != PARSER_VERSION:
+                if (changed or old.get("parserVersion") != PARSER_VERSION or
+                        old.get("parserBannerName") != game.get("bannerName")):
                     revised = changed and not (old and initial_art_enrichment(old["raw"],doc))
-                    notice, events = parse_document(doc, checked, extra_hosts, game_name=game.get("name"))
+                    notice, events = parse_document(doc, checked, extra_hosts, game_name=game.get("name"),
+                                                   banner_name=game.get("bannerName"))
                     revisions = old.get("revisions", [])
                     archive = old.get("archive", [])
                     if revised and old:
@@ -120,7 +122,7 @@ def ingest(state, game, documents, reports, now):
                     state["records"][uid] = {"raw": doc, "hash": digest, "sourceHash":digest if revised else old.get("sourceHash",old.get("hash",digest)),
                                             "firstDiscoveredAt": first, "updatedAt": updated,
                                             "revisions": revisions, "archive": archive, "parserVersion": PARSER_VERSION,
-                                            "announcement": notice, "events": events}
+                                            "parserBannerName":game.get("bannerName"), "announcement": notice, "events": events}
                 state["records"][uid]["lastVerifiedAt"] = checked
         state["sources"][key] = {
             **report, "sourceId": source_id, "gameId": game["id"], "ok": ok, "count": len(seen) if ok else 0,
@@ -139,7 +141,8 @@ def ingest(state, game, documents, reports, now):
             continue
         has_future = any((e.get("endTime") or e.get("startTime") or e.get("endDate") or e.get("startDate") or "")[:10] >= now[:10]
                          for e in row["events"])
-        if not has_future:
+        # An official public launch remains a lifecycle fact after it leaves the feed.
+        if not has_future and row["raw"].get("metadata", {}).get("lifecycle") != "正式运营":
             del state["records"][key]
 
 
@@ -149,6 +152,8 @@ def group_identity(e):
     if e["eventType"] in ACTIVITY_TYPES:
         return (e["gameId"], e["server"], e["eventType"], activity_title(e))
     title = re.sub(r"^\s*(?:【(?:公告|活动|资讯|补给)】|\[(?:公告|资讯)\])\s*", "", e["title"])
+    if e["eventType"] == "banner":
+        title = re.sub(r"^「[^」]+」限时上新[：:]", "", title)
     title = re.sub(r"[\s：:，,！!。·丨|“”「」【】《》\[\]]", "", title).casefold()
     return (e["gameId"], e["server"], e["eventType"], title)
 
@@ -497,6 +502,12 @@ def materialize(registry, state, now):
                 and (not use_observed or observed[4])):
             key = public["versionServer"], release_number(public["currentVersion"])
             openings.setdefault(key, public["versionSourceUrl"])
+        # A later beta or reservation notice cannot undo a confirmed public launch.
+        live_update = next((entry for entry in lifecycle_updates if entry[1]["lifecycle"] == "正式运营"), None)
+        if game["lifecycle"] not in ("正式运营", "停止运营") and lifecycle_updates:
+            _, meta, url, stale = live_update or lifecycle_updates[0]
+            public.update(lifecycle=meta["lifecycle"], lifecycleSourceUrl=url, lifecycleStale=stale)
+        launch_source = public.get("lifecycleSourceUrl") if public["lifecycle"] == "正式运营" else None
         for e in events:
             condition = e.get("startCondition") or ""
             banner_update = re.fullmatch(r"(\d+(?:\.\d+)+)版本更新后", condition) if e["eventType"] == "banner" else None
@@ -511,16 +522,22 @@ def materialize(registry, state, now):
                 if evidence:
                     e["startConditionServer"] = e["server"]
                 e["status"] = status(e, generated)
+            elif condition == "公测开服后" and launch_source and e["server"] == "CN":
+                e.update(startConditionMet=True, startConditionSourceUrl=launch_source, startConditionServer="CN")
+                e["status"] = status(e, generated)
             elif public.get("currentVersion") and condition == public["currentVersion"] + "版本更新后":
                 e["startConditionMet"] = not public.get("currentVersionStale")
                 e["startConditionSourceUrl"] = public.get("versionSourceUrl")
                 e["status"] = status(e, generated)
             if not banner_update or e["startConditionMet"]:
                 resolve_version_window(e, public, generated)
-            if e.get("publicLaunch") and e["status"] == "upcoming" and game["lifecycle"] not in ("正式运营", "停止运营"):
+            if (e.get("publicLaunch") and launch_source and e["server"] == "CN" and
+                    e.get("startDate") and e["startDate"] <= generated.astimezone(TZ).date().isoformat()):
+                e.update(actualOpenConfirmed=True, actualOpenSourceUrl=launch_source)
+                e["status"] = status(e, generated)
+            if (e.get("publicLaunch") and e["status"] == "upcoming" and not lifecycle_updates
+                    and public["lifecycle"] not in ("正式运营", "停止运营")):
                 public.update(lifecycle="即将上线", lifecycleSourceUrl=e["sourceUrl"])
-        if lifecycle_updates:
-            public.update(lifecycle=lifecycle_updates[0][1]["lifecycle"], lifecycleSourceUrl=lifecycle_updates[0][2], lifecycleStale=lifecycle_updates[0][3])
         events.sort(key=lambda e: (e["priority"], e.get("startTime") or e.get("startDate") or "~", e["eventId"]))
         # Older text-only notices remain available on the game page. Keep the overview small.
         visible = [e for e in events if e["status"] in ("upcoming", "active","deadline", "scheduled_today") or listed_banner(e, public, generated) or
@@ -571,7 +588,7 @@ def materialize(registry, state, now):
         prefix = "games/" + gid + "/"
         emit(prefix + "index.json", detail)
         events = detail["events"]
-        confirmed = [e for e in events if not e["isStale"] and (e["status"] in ("active","upcoming") or
+        confirmed = [e for e in events if not e["isStale"] and (e["status"] in ("active","upcoming","permanent") or
                      (e["status"] == "deadline" and e["eventType"] in ("claim","shop")))]
         emit(prefix + "banners.json", {"events": [e for e in events if listed_banner(e, detail["game"], generated)]})
         emit(prefix + "events.json", {"events": [e for e in confirmed if e["eventType"] in ("activity","reward","code","web","claim","shop")]})
@@ -628,15 +645,17 @@ def migrate_records(registry, state, force=False):
     by_id = {g["id"]: g for g in registry}
     migrated = 0
     for row in state["records"].values():
-        if not force and row.get("parserVersion") == PARSER_VERSION:
-            continue
         raw = row["raw"]
         game = by_id[raw["gameId"]]
+        if (not force and row.get("parserVersion") == PARSER_VERSION and
+                row.get("parserBannerName") == game.get("bannerName")):
+            continue
         host = urlsplit(game.get("officialUrl") or "").hostname
-        notice, events = parse_document(raw, row["lastVerifiedAt"], (host,) if host else (), game_name=game.get("name"))
+        notice, events = parse_document(raw, row["lastVerifiedAt"], (host,) if host else (), game_name=game.get("name"),
+                                       banner_name=game.get("bannerName"))
         for entry in ([notice] if notice else []) + events:
             entry.update(firstDiscoveredAt=row["firstDiscoveredAt"], updatedAt=row["updatedAt"], revisionHistory=row["revisions"])
-        row.update(announcement=notice, events=events, parserVersion=PARSER_VERSION)
+        row.update(announcement=notice, events=events, parserVersion=PARSER_VERSION, parserBannerName=game.get("bannerName"))
         migrated += 1
     return migrated
 
