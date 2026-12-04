@@ -498,10 +498,10 @@ def materialize(registry, state, now):
         version_servers = {(r.get("metadata") or {}).get("server", "CN") for r in raw_documents if r["url"] in version_urls}
         public["versionServer"] = next(iter(version_servers)) if len(version_servers) == 1 else None
         # Preloaded packages and elapsed maintenance are not evidence that players can enter.
-        fresh_urls = {r["url"] for r in fresh}
+        # A verified launch has already happened, even if its source later times out.
         openings = {(e["server"], release_number(e.get("version"))): e["actualOpenSourceUrl"] for e in events
                     if e.get("milestoneKind") == "version_launch" and e.get("actualOpenConfirmed")
-                    and e.get("actualOpenSourceUrl") in fresh_urls and e["status"] == "ended"}
+                    and e.get("actualOpenSourceUrl") and e["status"] == "ended"}
         if (public["versionServer"] and public.get("versionSourceUrl") and not public["currentVersionStale"]
                 and (not use_observed or observed[4])):
             key = public["versionServer"], release_number(public["currentVersion"])

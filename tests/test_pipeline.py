@@ -204,6 +204,21 @@ class Storage(unittest.TestCase):
         self.assertEqual((event["status"], event["startConditionServer"], event["startConditionSourceUrl"]),
                          ("active", "CN", announcement["url"]))
 
+    def test_verified_launch_still_opens_current_banners_after_source_timeout(self):
+        game = dict(GAME, sources=GAME["sources"] + [{"id": "release"}])
+        pool = raw("8.1版本限时频段", "本期代理人与音擎调频活动时间为：8.1版本更新后 ~ 2026/12/5 17:00\n"
+                   "「星灯」调频活动\n活动期间，限定S级代理人[甲]的调频获取概率将大幅提升！")
+        released = raw("游戏公告", "《测试游戏》8.1版本「星灯」现已上线！", sourceId="release",
+                       url="https://www.mihoyo.com/live", metadata={"server":"CN"})
+        report = dict(REPORT, sourceId="release")
+        ingest(self.state, game, [pool, released], [REPORT, report], NOW)
+        later = "2026-12-01T08:00:00Z"
+        ingest(self.state, game, [pool], [REPORT, dict(report, ok=False)], later)
+        event, = materialize([game], self.state, later)["games/fixture/banners.json"]["events"]
+        self.assertEqual((event["status"], event["startConditionServer"], event["startConditionSourceUrl"]),
+                         ("active", "CN", released["url"]))
+        self.assertIsNone(event["startTime"])
+
     def test_unchanged_notice_keeps_modification_time(self):
         ingest(self.state,GAME,[raw()],[REPORT],NOW)
         later = "2026-11-30T10:00:00+00:00"
