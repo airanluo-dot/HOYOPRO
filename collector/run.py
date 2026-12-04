@@ -22,6 +22,7 @@ from .banner_evidence import reconcile_channel_reports, subjects
 from .cn_banner_details import reconcile_shadow_banners
 from .compound_notice import same_preload_confirmation
 from .activity_identity import ACTIVITY_TYPES, activity_title, same_activity_window
+from .announcements import merge_announcements
 from .version_launch import opening_evidence_available
 from .templates import observed_version
 from .parser import (PARSER_VERSION, PRIORITY, TZ, instant, news_display_until, parse_document,
@@ -432,7 +433,7 @@ def materialize(registry, state, now):
     for game in registry:
         gid = game["id"]
         reports = [s for s in sources if s["gameId"] == gid]
-        events, notices, versions, lifecycle_updates, fresh, resources, raw_documents = [], [], [], [], [], [], []
+        events, notice_rows, versions, lifecycle_updates, fresh, resources, raw_documents = [], [], [], [], [], [], []
         for row in state["records"].values():
             raw = row["raw"]
             if raw["gameId"] != gid:
@@ -448,17 +449,19 @@ def materialize(registry, state, now):
             if meta.get("lifecycle") and meta.get("lifecycleEvidence"):
                 lifecycle_updates.append((meta.get("lifecycleEffectiveAt") or raw.get("publishedAt") or verified, meta, raw["url"], stale))
             display_until = news_display_until(row)
+            if row["announcement"]:
+                notice = dict(row["announcement"], displayUntil=display_until, lastVerifiedAt=verified, isStale=stale)
+                notice_rows.append((notice, raw))
             if generated_ms > display_until:
                 continue
             if raw.get("metadata", {}).get("kind") == "resource":
                 resources.append(dict(raw["metadata"], displayUntil=display_until, title=raw["title"], sourceUrl=raw["url"], lastVerifiedAt=verified, isStale=stale))
-            if row["announcement"]:
-                notices.append(dict(row["announcement"], displayUntil=display_until, lastVerifiedAt=verified, isStale=stale))
             as_of = min(generated, instant(verified))
             from_document = [dict(copy.deepcopy(e), displayUntil=display_until, lastVerifiedAt=verified, isStale=stale) for e in row["events"]
                              if opening_evidence_available(e, as_of)]
             bind_event_art(raw, from_document)
             events.extend(from_document)
+        notices = [n for n in merge_announcements(notice_rows) if generated_ms <= n["displayUntil"]]
         notices.sort(key=lambda n: (n.get("publishedAt") or "", n["id"]), reverse=True)
         events = reconcile_banners(events, raw_documents)
         events = merge_events(reconcile_shadow_banners(events), raw_documents)

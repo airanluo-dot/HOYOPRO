@@ -486,15 +486,18 @@ function categoryFeature(g,e) {
     (art ? '<figure class="category-media"' + (eventImage ? '' : ' data-game-kv') + '>' + sourceImg(art,eventImage ? e.title : g.name+'官方主视觉','category-img',true) +
       '</figure>' : '') + '</section>';
 }
+const sourceNames = {'in-game':'游戏内公告', miyoushe:'米游社官方资讯', website:'游戏官网公告', launcher:'启动器资源', miyolive:'前瞻直播兑换码', youtube:'官方视频频道'};
 function announcementRow(a) {
-  const noted=[...eventById.values()].filter(e => e.gameId === a.gameId && e.sourceUrl === a.sourceUrl &&
+  const sources=[a,...items(a.additionalSources)];
+  const attribution=sources.length > 1 ? ' · '+sources.map(s=>external(s.sourceUrl,sourceNames[s.adapterId] || s.adapterId)).join(' / ') : '';
+  const noted=[...eventById.values()].filter(e => e.gameId === a.gameId &&
     (e.permanentContentNote || e.endedByRule===true || e.availabilityScope==='permanent') &&
-    (e.eventId===a.id || e.eventId.startsWith(a.id+'-')));
+    sources.some(s=>e.sourceUrl===s.sourceUrl && (e.eventId===s.id || e.eventId.startsWith(s.id+'-'))));
   const notes=noted.map(e=>{
     const scope=e.availabilityScope==='limited_rewards' ? '限时奖励' : e.availabilityScope==='permanent' ? '开放规则' : '版本时限';
     return '<p class="archive-timing">'+itemButton(e,scope+' · '+stateLabel(e,now()),'text-link')+'</p>';
   }).join('');
-  return '<li class="entry"'+displayDeadline(a)+'><div class="entry-main"><div class="meta">' + esc(TYPES[a.eventType] || '官方公告') + ' · ' + esc(a.publishedAt ? formatStamp(a.publishedAt) : '发布时间待核实') + (a.isStale ? ' · 数据可能过期' : '') + '</div>' +
+  return '<li class="entry"'+displayDeadline(a)+'><div class="entry-main"><div class="meta">' + esc(TYPES[a.eventType] || '官方公告') + ' · ' + esc(a.publishedAt ? formatStamp(a.publishedAt) : '发布时间待核实') + (a.isStale ? ' · 数据可能过期' : '') + attribution + '</div>' +
     external(a.sourceUrl,a.title,'news-link') + (a.description && a.description !== a.title ? '<p class="excerpt">' + esc(a.description) + '</p>' : '') + notes + '</div></li>';
 }
 function detailsPage() {
@@ -877,7 +880,6 @@ async function openStatus(refresh=false) {
   let workflowState = scheduleUnknown;
   function paint(status) {
     const sources = status ? items(status.sources).filter(s => !gameId || s.gameId === gameId) : gameId ? gameSources() : [];
-    const sourceNames = {'in-game':'游戏内公告', miyoushe:'米游社官方资讯', website:'游戏官网公告', launcher:'启动器资源', miyolive:'前瞻直播兑换码', youtube:'官方视频频道'};
     const records = sources.map(s => {
       const label = s.name || s.label || sourceNames[s.sourceId] || s.sourceId;
       const reason = (s.error || s.emptyReason || '').replace(/^(?:ValueError|TimeoutError|RuntimeError):\s*/, '');

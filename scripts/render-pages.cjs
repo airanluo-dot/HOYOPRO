@@ -31,6 +31,10 @@ function pageSeed(snapshot, detail, ids) {
   const keep = e => ids.has(e.eventId || e.id);
   const thin = e => {
     const record = select(e, recordKeys);
+    if (e.id && e.additionalSources?.length) {
+      record.adapterId=e.adapterId;
+      record.additionalSources=e.additionalSources.map(s=>select(s,['id','adapterId','sourceUrl']));
+    }
     // Reserve long-form descriptions and audit trails for the full JSON shard.
     for (const key of ['description','sourceText']) if (record[key]?.length > 380) record[key] = record[key].slice(0,379)+'…';
     return record;
