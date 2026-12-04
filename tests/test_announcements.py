@@ -81,15 +81,52 @@ class AnnouncementReprints(unittest.TestCase):
         self.assertEqual(len(merge([post("website", long_title + "上", INTRO),
                                     post("miyoushe", long_title + "下", INTRO)])), 2)
 
-    def test_known_publication_time_unique_channel_and_pairwise_time_window(self):
+    def test_only_unambiguous_editions_from_different_channels_within_a_day(self):
         site, community = pair(PROGRAM, INTRO)
-        for raw in (dict(community, publishedAt=None), dict(community, publishedAt="2026-12-04"),
-                    post("website", PROGRAM, INTRO, 10), post("miyoushe", PROGRAM, INTRO, 901)):
+        for raw in (dict(community, publishedAt=None), dict(community, publishedAt="2026-12-01"),
+                    post("website", PROGRAM, INTRO, 10), post("miyoushe", PROGRAM, INTRO, 86401)):
             self.assertEqual(len(merge([site, raw])), 2)
-        edge = post("miyoushe", PROGRAM, INTRO, 900)
-        self.assertEqual(len(merge([site, edge])), 1)
-        self.assertEqual(len(merge([site, edge, post("in-game", PROGRAM, INTRO, 600)])), 1)
-        self.assertEqual(len(merge([site, edge, post("in-game", PROGRAM, INTRO, 910)])), 3)
+        self.assertEqual(len(merge([site, dict(community, publishedAt="2026-12-04")])), 1)
+        edge = post("miyoushe", PROGRAM, INTRO, 86400)
+        self.assertEqual(len(merge([site, edge, post("in-game", PROGRAM, INTRO, 3600)])), 1)
+        # One publication bridges two dates that cannot all belong to the same edition.
+        self.assertEqual(len(merge([site, edge, post("in-game", PROGRAM, INTRO, 86401)])), 3)
+
+    def test_channel_edits_and_undated_client_copy_match_only_the_correct_round(self):
+        title = "「群岛」探索活动说明"
+        body = INTRO + "\n2026/12/06 12:00 至 2026/12/20 16:00\n" + SCHEDULE + "\n完成三座小岛的探索后，可领取奖励。"
+        site = post("website", title, body)
+        community = post("miyoushe", title, body.replace(SCHEDULE, "参与入口已开放。\n" + SCHEDULE), 3600)
+        client = dict(post("in-game", title, body.replace("16:00", "16:00:00"), 7200), publishedAt=None)
+        earlier = post("website", title, body.replace("12/06", "11/06").replace("12/20", "11/20"), -30 * 86400)
+        notices = merge([earlier, site, community, client])
+        self.assertEqual(len(notices), 2)
+        notice, = [n for n in notices if n["sourceUrl"] == site["url"]]
+        self.assertEqual({s["sourceUrl"] for s in notice["additionalSources"]}, {client["url"], community["url"]})
+        for change in (dict(client, text=client["text"].replace("16:00", "15:00")),
+                       dict(client, metadata=dict(client["metadata"], server="other"))):
+            self.assertEqual(len(merge([site, change])), 2)
+        limited = body + "\n每人最多领取 2 份。"
+        self.assertEqual(len(merge([dict(site, text=limited), dict(community, text=limited.replace("2 份", "3 份"))])), 2)
+
+    def test_shared_dates_and_a_long_channel_footer_do_not_identify_an_article(self):
+        footer = "\n参与游戏内活动的玩家，领取奖励前请核对账号和区服，详情可前往官方网站或客服中心查询。" + SCHEDULE
+        left = "本次挑战将陆续开放若干场地，通关后可以参加下一阶段。" * 7
+        right = "维修工作预计在当天下午完成，随后重新开放商店购买。" * 7
+        docs = [post(channel, "本周安排", body + "\n2026/12/20 16:00" + footer)
+                for channel, body in (("website", left), ("miyoushe", right))]
+        self.assertEqual(len(merge(docs)), 2)
+
+    def test_renamed_editions_need_independent_evidence_for_the_subject(self):
+        body = INTRO + SCHEDULE + "探索时间为2026年12月6日至2026年12月20日。"
+        site = post("website", "远航探索计划今日启动", body)
+        client = dict(post("in-game", "远航探索计划开启，登上未知岛屿", body, 100), publishedAt=None)
+        page = "https://act.mihoyo.com/events/explore/index.html?id=12"
+        site["metadata"]["officialLinks"] = [page + "&utm_source=site"]
+        client["metadata"]["officialLinks"] = ["javascript:openInBrowser('" + page + "&utm_source=game')"]
+        self.assertEqual(len(merge([site, client])), 1)
+        client["metadata"]["officialLinks"] = [page.replace("id=12", "id=13")]
+        self.assertEqual(len(merge([site, client])), 2)
 
     def test_snapshot_preserves_sources_uses_first_publication_expiry_and_rechecks_edits(self):
         game = {"id": "genshin", "name": "原神", "lifecycle": "正式运营", "officialUrl": "https://ys.mihoyo.com/"}

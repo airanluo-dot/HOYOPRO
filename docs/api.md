@@ -31,7 +31,7 @@
 
 公告含稳定 id、gameId、title、description、eventType、sourceUrl、sourceId、adapterId、sourceTier、publishedAt、lastVerifiedAt、updatedAt、firstDiscoveredAt、assets、revisionHistory。publishedAt 缺失时用 null，不从公告展示窗口补齐。description 和 sourceText 均为纯文本，渲染时必须转义。assets 是含 url 和 alt 的数组。
 
-同款游戏在不同官方渠道发布的公告，完整标题相同、发布时间相差至多 15 分钟且正文一致时合并展示。正文比对统一字符宽度和空白。渠道附加的整段页尾，须在该游戏、该渠道至少两组标题和正文主体均不同的转载中出现，才可在比对时略过。首次出现的附注保留，后续采集会用新样本重新判断。合并记录沿用最早刊发的原文链接和九周展示期限，其他原文见可选的 `additionalSources[]`，内含 id、adapterId、sourceId、sourceUrl、publishedAt、lastVerifiedAt、isStale。
+各游戏的官方公告共用一套转载识别规则。合并须来自不同渠道，且游戏、区服、时区相同。双方有精确刊发时间时允许相差至多 24 小时，只有日期可比时按北京时间同日核对。比对采用完整标题和正文，结合版本、活动日期与时刻、渠道增删的段落和重复页尾识别同一期公告。标题有编辑差异时，还会核对栏目标题、活动名称或原文中的活动链接。缺刊发时间的来源须有期次线索。每组内各原文须两两吻合。合并记录沿用最早已知刊发的原文链接和组内最早的九周展示期限，其他原文见可选的 `additionalSources[]`，内含 id、adapterId、sourceId、sourceUrl、publishedAt、lastVerifiedAt、isStale。
 
 | 事件字段 | 类型与含义 |
 | --- | --- |
