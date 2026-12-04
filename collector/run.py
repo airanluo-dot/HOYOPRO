@@ -479,7 +479,8 @@ def materialize(registry, state, now):
         for notice in notices:
             copies = [notice, *notice.get("additionalSources", ())]
             for target, other in permutations(copies, 2):
-                bind_event_art(state["records"][other["id"]]["raw"], document_events[target["id"]], supplement=True)
+                bind_event_art(state["records"][other["id"]]["raw"], document_events[target["id"]],
+                               mirror_events=document_events[other["id"]])
         notices.sort(key=lambda n: (n.get("publishedAt") or "", n["id"]), reverse=True)
         events = reconcile_banners(events, raw_documents)
         events = merge_events(reconcile_shadow_banners(events), raw_documents)

@@ -1,5 +1,6 @@
 import unittest
 
+from collector.editorial import bind_event_art
 from collector.run import ingest, materialize, validate
 
 
@@ -29,6 +30,22 @@ def snapshot(docs, games=(GAME,)):
 
 
 class EditorialFusion(unittest.TestCase):
+    def test_mirror_with_more_subsections_keeps_its_own_artwork_scope(self):
+        raw = doc("birthday", "岁悦同欢", "庆典下设两个活动。", metadata={"bodyLeadImage":TRAILER})
+        primary = {"title":raw["title"], "eventType":"activity"}
+        donor = [dict(primary), {"title":"「生日礼物」活动", "eventType":"reward"}]
+        bind_event_art(raw, donor)
+        recipient = dict(primary, editorialAssets=[])
+        bind_event_art(raw, [recipient], mirror_events=donor)
+        self.assertEqual(recipient["editorialAssets"], [])
+        raw["metadata"]["imageSections"] = [{"heading":"「生日礼物」活动", "url":TRAILER}]
+        child = dict(donor[1], editorialAssets=[])
+        bind_event_art(raw, [child], mirror_events=donor)
+        self.assertEqual(child["editorialAssets"][0]["method"], "named_section")
+        foreign = dict(child, server="JP", editorialAssets=[])
+        bind_event_art(raw, [foreign], mirror_events=donor)
+        self.assertEqual(foreign["editorialAssets"], [])
+
     def test_combine_precise_date_version_name_and_art_across_distinct_official_stories(self):
         date = doc("date", "维护安排", "8.1版本将于2026年12月16日10:00上线。")
         preview = doc("show", "《示例游戏》"+TITLE+"前瞻特别节目", TITLE+"将于2026年12月16日上线。", "miyoushe", PREVIEW)

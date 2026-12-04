@@ -9,7 +9,7 @@ def normalized(title):
     return re.sub(r'\s+','',unicodedata.normalize('NFKC',title or '')).casefold()
 
 
-def bind_event_art(document, events, *, supplement=False):
+def bind_event_art(document, events, *, mirror_events=None):
     meta = document.get('metadata') or {}
     title = normalized(document['title'])
     sections = defaultdict(set)
@@ -30,9 +30,16 @@ def bind_event_art(document, events, *, supplement=False):
         e is primary or (e.get('eventType') in ('claim','shop') and e.get('eventId') in primary.get('relatedEvents',[]))
         for e in events)
     overview = re.search(r'生日活动预告|版本(?:内容一览|总览|更新说明|更新公告)|合集|汇总|一览|总览',title)
+    # A mirror can contain sub-events the text-only source did not parse.
+    donor_art = {(e.get('eventType'), normalized(e.get('title')), a['url'])
+                 for e in mirror_events or () for a in e.get('editorialAssets', [])
+                 if a['sourceUrl'] == document['url']}
     for event in events:
-        if not supplement:
+        if mirror_events is None:
             event['editorialAssets'] = []
+        elif (meta.get('server', 'CN') != event.get('server', 'CN') or
+              meta.get('timezone', 'Asia/Shanghai') != event.get('timezone', 'Asia/Shanghai')):
+            continue
         label = normalized(event.get('title')); urls = sections.get(label, set())
         if len(urls)==1 and len(image_subjects[next(iter(urls))])==1:
             url,method = next(iter(urls)),'named_section'
@@ -48,6 +55,8 @@ def bind_event_art(document, events, *, supplement=False):
             url,method = lead,'body_lead'
             evidence = document['title']
         else:
+            continue
+        if mirror_events and method != 'named_section' and (event.get('eventType'), label, url) not in donor_art:
             continue
         proof = {'url':url,'sourceUrl':document['url'],'method':method,'evidence':evidence}
         if proof not in event['editorialAssets']:
