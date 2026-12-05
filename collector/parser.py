@@ -6,7 +6,7 @@ from datetime import date, datetime, timedelta, timezone
 from urllib.parse import urlsplit
 
 TZ = timezone(timedelta(hours=8))
-PARSER_VERSION = "1.9.1"
+PARSER_VERSION = "1.9.2"
 PRIORITY = {"launch": 0, "test": 0, "version": 0, "banner": 1, "livestream": 1,
             "reward": 1, "code": 1, "activity": 2, "maintenance": 2, "preload": 2,
             "cycle": 2, "claim": 2, "shop": 2, "web": 2, "development": 3}

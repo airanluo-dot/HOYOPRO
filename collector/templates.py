@@ -1,9 +1,16 @@
 """Official article templates with multiple independently timed subjects."""
 import re
 import unicodedata
+from collections import Counter, defaultdict
 from datetime import date, timedelta
 
-from .parser import DATE_TOKEN, FUZZY, TZ, WINDOW, instant, put_time, short, stable, time_value
+from .parser import DATE_TOKEN, FUZZY, SCHEDULE_SPAN, TZ, WINDOW, instant, put_time, short, stable, time_value
+
+
+WARP_NAME = r"「[^」\n]{1,70}」"
+WARP_STATEMENT = re.compile(rf"(?m)^[●•▌\s]*({WARP_NAME})(角色|光锥)((?:活动|联动)跃迁)期间[，,](?P<prose>[^\n]+)")
+WARP_HEADING = re.compile(rf"(?m)^[ \t▌●•]*({WARP_NAME})[ \t]*({WARP_NAME}|角色|光锥)[ \t]*((?:活动|联动)跃迁)[ \t]*$")
+WARP_SENTENCE_END = re.compile(r"(?<=[。！？])(?![^「」]*」)")
 
 
 def public_launch(e, body):
@@ -73,11 +80,55 @@ def patch_times(e, body):
     return [child]
 
 
+def warp_descriptions(title, body):
+    """Read only the named statements under one unambiguous official heading."""
+    if WARP_HEADING.fullmatch(title) and not WARP_HEADING.search(body):
+        body = title + "\n" + body
+    sections = {}
+    statements = None
+    for line in body.splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        heading = WARP_HEADING.fullmatch(line)
+        if heading:
+            key = heading.groups()
+            statements = [] if key not in sections else None
+            sections[key] = statements
+        elif statements is not None:
+            statement = WARP_STATEMENT.fullmatch(line)
+            if statement:
+                statements.append(statement)
+            elif not statements or not (
+                line == "活动时间" or re.fullmatch(r"概率提升[\s\-－]*\d+星(?:角色|光锥)", line)
+                or SCHEDULE_SPAN.fullmatch(line.removeprefix("活动时间").lstrip(" ：:"))
+                or f"「{line}」" in statements[-1]["prose"]
+            ):
+                # An unrelated heading or paragraph ends this section, even in plain text.
+                statements = None
+
+    descriptions = defaultdict(list)
+    for (first, second, family), rows in sections.items():
+        if not rows:
+            continue
+        single = second in ("角色", "光锥")
+        names = [first] if single else [first, second]
+        kinds = [second] if single else ["角色", "光锥"]
+        if (sorted(row[1] for row in rows) != sorted(names) or sorted(row[2] for row in rows) != sorted(kinds)
+                or any(row[3] != family for row in rows)):
+            continue
+        sentences = [WARP_SENTENCE_END.split(row["prose"], maxsplit=1)[0] for row in rows]
+        for row, sentence in zip(rows, sentences):
+            descriptions[row[1] + row[2] + "跃迁"].append(sentence)
+        if not single:
+            descriptions[first + second + family].append(" ".join(sentences))
+    return {name: short(parts[0], 210) for name, parts in descriptions.items() if len(parts) == 1}
+
+
 def split_warps(e, body):
     """Associate each named warp with its own table or its featured five-star roster."""
-    from .parser import CLOCK_TAG, SCHEDULE_SPAN, window_fields
-    pattern = r'(?m)^[●•▌\s]*(「[^」\n]{1,70}」)(角色|光锥)(?:活动|联动)跃迁期间[，,]([^\n]+)'
-    headers = list(re.finditer(pattern, body))
+    from .parser import CLOCK_TAG, window_fields
+    headers = list(WARP_STATEMENT.finditer(body))
     if not headers:
         return []
     def normalized(s):
@@ -103,14 +154,14 @@ def split_warps(e, body):
                     timeRange=None, startCondition=None, upCharacters=[], upEquipment=[], relatedEvents=[])
         item.pop("endEvidenceState",None)
         field = "upCharacters" if match[2] == "角色" else "upEquipment"
-        item[field] = re.findall(r"[「“]([^」”]{1,65})[」”]", match[3])
+        item[field] = re.findall(r"[「“]([^」”]{1,65})[」”]", match["prose"])
         fields=None
         if table:
             window=SCHEDULE_SPAN.search(unicodedata.normalize("NFKC",table[1]))
             if window:
                 fields=window_fields(e,window)
         if not fields:
-            top=re.search(r"5星"+match[2]+r"「([^」]+)」",match[3])
+            top=re.search(r"5星"+match[2]+r"「([^」]+)」",match["prose"])
             compatible=[f for roster,f in summaries if f and top and normalized("「"+top[1]+"」") in roster]
             if len(compatible)==1:
                 fields=compatible[0]
@@ -124,7 +175,12 @@ def split_warps(e, body):
         item["sourceText"] = short(match[0] + " " + (item["originalTimeText"] or ""), 400)
         out.append(item)
     if e["gameId"] == "starrail":
-        return group_warps(e, body, out)
+        out = group_warps(e, body, out)
+        descriptions = warp_descriptions(e["title"], body)
+        counts = Counter(item["title"] for item in out)
+        for item in out:
+            title = item["title"]
+            item["description"] = descriptions.get(title, "") if counts[title] == 1 else ""
     return out
 
 

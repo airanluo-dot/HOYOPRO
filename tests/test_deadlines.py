@@ -109,8 +109,48 @@ class OfficialDeadlineRegressions(unittest.TestCase):
             _, (joint,) = parse("4.7版本活动跃迁（其二）", prefix + body)
             self.assertEqual((joint["title"], joint["upCharacters"], joint["upEquipment"]), (heading, ["甲"], ["乙"]))
             self.assertEqual(joint["endTime"], "2026-12-22T15:00:00+08:00")
+            self.assertEqual(joint["description"], "限定5星角色「甲」跃迁成功概率限时提升。 限定5星光锥「乙」跃迁成功概率限时提升。" if prefix else "")
         _, separate = parse("4.7版本活动跃迁（其二）", heading + "\n" + body.replace("12/22", "12/20", 1))
-        self.assertEqual(len(separate), 2)
+        self.assertEqual([e["description"] for e in separate],
+                         ["限定5星角色「甲」跃迁成功概率限时提升。", "限定5星光锥「乙」跃迁成功概率限时提升。"])
+
+    def test_warp_descriptions_follow_the_official_sections_in_both_47_bulletins(self):
+        aha = ("愚戏众星", "星神★阿哈", "流光定影•当第一声『阿哈』响起", "当第一声『阿哈』响起", "4.7版本更新后 - 2026/12/22 15:00")
+        for phase, rerun_window, reruns in [
+            ("其一", "4.7版本更新后 - 2026/12/02 11:59", [("银狼LV.999", "欢迎来到银河城")]),
+            ("其二", "2026/12/02 12:00 - 2026/12/22 15:00", [("黄泉", "行于流逝的岸"), ("丹恒•饮月", "比阳光更明亮的"), ("景元", "拂晓之前")]),
+        ]:
+            parts = ["亲爱的开拓者：", "限定5星角色「星神★阿哈」与限定5星光锥跃迁成功概率限时提升。"]
+            expected = {}
+            pools = [("铭心之萃•" + c, c, "真意之汇•" + w, w, rerun_window) for c, w in reruns]
+            for role, character, gear, cone, window in [aha, *pools]:
+                heading = f"「{role}」「{gear}」活动跃迁"
+                role_info = f"限定5星角色「{character}」，4星角色「艾丝妲」跃迁成功概率限时提升。"
+                cone_info = f"限定5星光锥「{cone}」，4星光锥「宇宙市场趋势」跃迁成功概率限时提升。"
+                parts.extend(["▌" + heading, f"● 「{role}」角色活动跃迁期间，" + role_info,
+                              "活动时间", "概率提升-5星角色", window, character,
+                              f"● 「{gear}」光锥活动跃迁期间，" + cone_info,
+                              "活动时间", "概率提升-5星光锥", window, cone])
+                expected[heading] = role_info + " " + cone_info
+            parts.append("▌活动跃迁详细规则：往期角色也有独立的跃迁记录。")
+            notice, cards = parse("4.7版本活动跃迁（" + phase + "）", "\n".join(parts))
+            self.assertTrue(notice["description"].startswith("亲爱的开拓者"))
+            self.assertEqual({card["title"]: card["description"] for card in cards}, expected)
+
+    def test_warp_description_stops_at_unknown_or_ambiguous_sections(self):
+        heading = "「角色甲」「光锥乙」活动跃迁"
+        role = "「角色甲」角色活动跃迁期间，限定5星角色「甲」概率提升。"
+        cone = "「光锥乙」光锥活动跃迁期间，限定5星光锥「乙」概率提升。"
+        for lines in ([heading, role, "第二期", cone], [heading, role, "▌「丙」「丁」活动跃迁", cone],
+                      [heading, role, cone, heading], [heading, role, role, cone],
+                      [heading, role, cone.replace("光锥活动", "光锥联动")]):
+            with self.subTest(lines=lines):
+                _, cards = parse("活动跃迁说明", "\n".join(lines))
+                self.assertTrue(cards)
+                self.assertTrue(all(card["description"] == "" for card in cards))
+
+        _, (standalone,) = parse("「角色甲」角色活动跃迁", role.replace("「甲」", "「甲！登场」") + "另一期另行公告。")
+        self.assertEqual(standalone["description"], "限定5星角色「甲！登场」概率提升。")
 
     def test_multiple_named_warps_do_not_share_the_later_cutoff(self):
         _, children = parse("4.6版本活动跃迁（其一）",
