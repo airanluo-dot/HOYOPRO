@@ -6,7 +6,7 @@ from datetime import date, datetime, timedelta, timezone
 from urllib.parse import urlsplit
 
 TZ = timezone(timedelta(hours=8))
-PARSER_VERSION = "1.9.1"
+PARSER_VERSION = "1.9.2"
 PRIORITY = {"launch": 0, "test": 0, "version": 0, "banner": 1, "livestream": 1,
             "reward": 1, "code": 1, "activity": 2, "maintenance": 2, "preload": 2,
             "cycle": 2, "claim": 2, "shop": 2, "web": 2, "development": 3}
@@ -91,6 +91,10 @@ TYPES = [
 ]
 EXCLUDED = re.compile(r"招聘|财报|投资者|营业收入|商务合作|创作者激励|同人征集|同人绘画|二创征集|周边预售|抽奖名单|有奖转发|创作征集|转发抽奖|同人作品|社区活动|开奖|有奖活动|攻略合集|话题讨论|阵容推荐|创作赛|限定周边|FES周边|超话|抽奖|线下快闪|线下主题|摄影征集|合影征集|生日祝福|联动商品|礼包码交易")
 VERSION = re.compile(r"(?<![\d.])(\d{1,2}\.\d{1,2}(?:\.\d{1,2})?)\s*版本")
+GIVEAWAY_PREVIEW = re.compile(
+    r"【转发抽奖】\s*((?:《[^》]+》\s*)?\d{1,2}(?:\.\d{1,2}){1,2}\s*版本\s*"
+    r"(?:「[^」]+」\s*)?前瞻(?:特别节目|节目|直播)?预告[！!]?)"
+)
 PERIOD = r"(?:上午|下午|晚上|中午|早上|凌晨|早|晚)"
 HOUR_NUMBER = r"(?:\d{1,2}|[零一二两三四五六七八九十]{1,3})"
 DATE_TOKEN = (r"(?:(?:20\d\d)[年./-]\s*)?\d{1,2}[月./-]\s*\d{1,2}(?:日|号)?"
@@ -567,14 +571,20 @@ def _parse_document(raw, now, extra_hosts, keep_release_notice, banner_name=None
     title, body = short(raw.get("title"), 350), text(raw.get("text"))[:150000]
     game_id, source_id = raw["gameId"], raw["sourceId"]
     url = safe_url(raw.get("url"), extra_hosts)
+    metadata = raw.get("metadata") or {}
+    preview_title = GIVEAWAY_PREVIEW.fullmatch(title)
+    giveaway_preview = (preview_title and not EXCLUDED.search(preview_title[1])
+                        and raw.get("sourceTier") in ("P0", "P1", "P2")
+                        and not metadata.get("derivedSection")
+                        and metadata.get("kind") not in ("homepage", "resource")
+                        and metadata.get("timezone", "Asia/Shanghai") == "Asia/Shanghai")
     # An old giveaway-result prefix occasionally remains on an actual official test/launch notice.
     filter_title = re.sub(r"^【已开奖】(?=.*(?:测试招募|测试.{0,3}招募开启|预约开启))", "", title)
-    if not url or not title or EXCLUDED.search(filter_title):
+    if not url or not title or (EXCLUDED.search(filter_title) and not giveaway_preview):
         return None, []
     if (re.search(r"快闪活动",title) and re.search(r"线下快闪|快闪店|到店",body[:700])) or re.search(r"线下展台|参展指南|漫展活动|展台活动",title) or (
             re.search(r"线下展台|线下市集|线下展会|展台地址",body[:600]) and "线下" in title):
         return None, []
-    metadata = raw.get("metadata") or {}
     only_notice = metadata.get("eventType") == "announcement"
     kind = metadata.get("eventType") or classify(title)
     from .cn_banner_details import classify_banner
@@ -595,6 +605,8 @@ def _parse_document(raw, now, extra_hosts, keep_release_notice, banner_name=None
                 kind = "banner"
     if kind == "livestream" and ("回顾" in title or re.search(r"前瞻(?:特别)?节目(?:现已|已经)结束",body[:250])):
         only_notice,kind=True,None
+    if giveaway_preview and kind != "livestream":
+        return None, []
     if kind not in PRIORITY:
         kind = None
     if kind == "activity" and re.search(r"线下展|展会|线下场馆|快闪店",body[:400]) and re.search(r"展台|快闪|线下|参展",title):
@@ -628,15 +640,21 @@ def _parse_document(raw, now, extra_hosts, keep_release_notice, banner_name=None
     if requirement:
         e["conditions"] = requirement[1].strip()
     extra = []
-    if e["timezone"]=="Asia/Shanghai" and metadata.get("kind") != "resource" and kind in ("activity", "banner", "reward", "code", "web", "claim", "shop", "test", "preload", "cycle", "livestream"):
-        primary_text = metadata.get("timeScopeText", body)
-        if kind in ("activity","web","reward"):
-            primary_text,extra=activity_sections(title,primary_text)
-        choose_window(e, unicodedata.normalize("NFKC", primary_text))
-    if kind in ("test", "livestream", "preload") and e["timezone"] == "Asia/Shanghai":
+    if giveaway_preview:
         from .templates import official_opening
-        official_opening(e, body)
-    structured_times(e, metadata)
+        official_opening(e, body, require_broadcast=True)
+        if not e["startTime"]:
+            return None, []
+    else:
+        if e["timezone"]=="Asia/Shanghai" and metadata.get("kind") != "resource" and kind in ("activity", "banner", "reward", "code", "web", "claim", "shop", "test", "preload", "cycle", "livestream"):
+            primary_text = metadata.get("timeScopeText", body)
+            if kind in ("activity","web","reward"):
+                primary_text,extra=activity_sections(title,primary_text)
+            choose_window(e, unicodedata.normalize("NFKC", primary_text))
+        if kind in ("test", "livestream", "preload") and e["timezone"] == "Asia/Shanghai":
+            from .templates import official_opening
+            official_opening(e, body)
+        structured_times(e, metadata)
     limited = kind in ("activity","reward","web") and re.search(r"[^\n。]{0,20}限时(?:活动|奖励)(?:期)?结束后[^\n。]{0,160}(?:常时传略|常驻玩法|常驻奖励)[^\n。]{0,100}",body)
     if limited:
         e.update(availabilityScope="limited_rewards",permanentContentNote=limited[0].lstrip("※● "))

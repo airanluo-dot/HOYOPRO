@@ -311,7 +311,7 @@ def birthday_rerun_sections(parent, body):
     return children if sum(e["eventType"]=="banner" for e in children)>=2 else []
 
 
-def official_opening(event, body):
+def official_opening(event, body, *, require_broadcast=False):
     """Subject-specific single milestones, never dates of a different activity in a preview."""
     from .parser import CLOCK_TAG, FOREIGN_ZONE, _calendar_value
     kind = event["eventType"]
@@ -323,6 +323,10 @@ def official_opening(event, body):
         subject, actions, marker = r"(?:全部)?测试资格", r"(?:起)?(?:陆续)?发放(?:完毕|完成)?", "qualification_issue"
     else:
         return
+    timing = r"(?:将|已)?于"
+    if require_broadcast:
+        actions = r"(?:正式)?(?:开播|播出)(?=$|[\s。！!，,；;])"
+        timing = r"(?:将)?于"
     for original in body.splitlines()[:12]:
         if FOREIGN_ZONE.search(original):
             continue
@@ -330,7 +334,7 @@ def official_opening(event, body):
         line=re.sub(r"(?<=\d)\s+(?=[年月日])","",line)
         # A weekday annotates the already-stated date and does not increase its precision.
         line=re.sub(r"[（(](?:本周|本星期|星期|周)[一二三四五六日天][)）]"," ",line)
-        match=re.search(subject+r"[，,\s]*(?:将|已)?于\s*("+DATE_TOKEN+r")\s*("+actions+")",line)
+        match=re.search(subject+r"[，,\s]*"+timing+r"\s*("+DATE_TOKEN+r")\s*("+actions+")",line)
         if match:
             completed=kind=="test" and re.search(r"完毕|完成",match[2])
             side="end" if completed else "start"

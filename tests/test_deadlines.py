@@ -2,6 +2,7 @@
 import unittest
 
 from collector.parser import instant, parse_document, status, time_value
+from collector.run import ingest, materialize
 
 CHECKED = "2026-11-30T09:00:00+00:00"
 
@@ -11,6 +12,63 @@ def parse(title, body, *, game="starrail", published="2026-09-27T11:00:16+08:00"
                url="https://www.miyoushe.com/sr/article/78445058",publishedAt=published,
                metadata=metadata or {},images=[])
     return parse_document(raw,CHECKED)
+
+
+class GiveawayPreviewRegressions(unittest.TestCase):
+    # Title and opening sentence from the retained miyoushe:80095011 record.
+    preview = "4.8版本「来自胶卷的旅客」前瞻特别节目"
+    title = "【转发抽奖】" + preview + "预告"
+    broadcast = "《崩坏：星穹铁道》" + preview + "将于2026年12月11日19:30正式播出。"
+    giveaway_window = "2026年12月7日 - 2026年12月11日 18:00\n\n活动期间转发本帖，即可参与活动抽奖"
+    checked = "2026-12-09T01:00:41+00:00"
+
+    def raw(self, **overrides):
+        return dict({
+            "id": "miyoushe:80095011", "gameId": "starrail", "sourceId": "miyoushe", "sourceTier": "P1",
+            "url": "https://www.miyoushe.com/sr/article/80095011", "title": self.title,
+            "publishedAt": "2026-12-07T18:00:12+08:00",
+            "text": self.broadcast + "\n\n" + self.giveaway_window, "metadata": {"officialLinks": []},
+        }, **overrides)
+
+    def test_official_preview_appears_in_schedule_without_a_room_link(self):
+        game = {"id": "starrail", "name": "崩坏：星穹铁道", "lifecycle": "正式运营",
+                "officialUrl": "https://sr.mihoyo.com/"}
+        state = {"format": 1, "records": {}, "sources": {}}
+        raw = self.raw()
+        ingest(state, game, [raw], [{"sourceId": "miyoushe", "ok": True}], self.checked)
+        files = materialize([game], state, self.checked)
+        notice, = files["games/starrail/announcements.json"]["announcements"]
+        event, = files["games/starrail/schedule.json"]["events"]
+        for entry in (notice, event):
+            self.assertEqual(entry["title"], raw["title"])
+            self.assertEqual(entry["sourceId"], raw["id"])
+            self.assertEqual(entry["sourceUrl"], raw["url"])
+        self.assertEqual((event["eventType"], event["version"], event["status"]), ("livestream", "4.8", "upcoming"))
+        self.assertEqual(event["startTime"], "2026-12-11T19:30:00+08:00")
+        self.assertIsNone(event["endTime"])
+        self.assertIsNone(event["endDate"])
+
+    def test_giveaway_activity_time_does_not_set_either_broadcast_boundary(self):
+        raw = self.raw(text=self.broadcast + "\n\n活动时间：" + self.giveaway_window)
+        _, (event,) = parse_document(raw, self.checked)
+        self.assertEqual(event["startTime"], "2026-12-11T19:30:00+08:00")
+        self.assertEqual(event["milestoneKind"], "broadcast_start")
+        self.assertIsNone(event["endTime"])
+        self.assertIsNone(event["endDate"])
+
+    def test_giveaway_exception_requires_a_trusted_preview_with_a_broadcast_clock(self):
+        for raw in (
+            self.raw(title="【转发抽奖】星轨通票送不停", text=self.giveaway_window),
+            self.raw(title="【转发抽奖】转发「" + self.preview + "」赢好礼"),
+            self.raw(title=self.title + "回顾长图"),
+            self.raw(title=self.title.replace("转发抽奖", "已开奖")),
+            self.raw(text="活动时间：" + self.giveaway_window),
+            self.raw(text=self.broadcast.replace("正式播出", "正式开启") + "\n" + self.giveaway_window),
+            self.raw(text=self.broadcast.replace("19:30", "") + "\n" + self.giveaway_window),
+            self.raw(sourceTier="P3"),
+        ):
+            with self.subTest(title=raw["title"], body=raw["text"], tier=raw["sourceTier"]):
+                self.assertEqual(parse_document(raw, self.checked), (None, []))
 
 
 class OfficialDeadlineRegressions(unittest.TestCase):
