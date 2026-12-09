@@ -2,7 +2,7 @@ import {galleryControls, mountGallery} from './gallery.mjs';
 import {mountOfficialMedia,unmountOfficialMedia} from './inline-media.mjs';
 import {renderNavigation} from './navigation.mjs';
 import { TYPES, STATES, DAY, epoch, formatStamp, beijingDay, endpoint, timeLabel, timeState, stateLabel,
-  schedule, listedEvents, listedBanner, bannerGroup, bannerLabel, rankHighlights, countdownText, relevantSide, pendingStart, pickFeature, isStale } from './model.mjs';
+  schedule, listedEvents, listedBanner, bannerGroup, bannerLabel, rankHighlights, countdownText, relevantSide, pendingStart, pickFeature, isStale, eventTitle } from './model.mjs';
 
 const $ = id => document.getElementById(id);
 const main = $('main'), panel = $('panel');
@@ -139,7 +139,7 @@ function version(g) {
 function recordId(e) { return e.eventId || e.id; }
 function itemButton(e, text, cls='record-link') {
   const url = https(e.sourceUrl) || gameLink(e.gameId);
-  return '<a class="' + cls + '" href="' + esc(url) + '" data-event="' + esc(recordId(e)) + '">' + esc(text || e.title) + '</a>';
+  return '<a class="' + cls + '" href="' + esc(url) + '" data-event="' + esc(recordId(e)) + '">' + esc(text || eventTitle(e)) + '</a>';
 }
 function toast(message) {
   const el = $('notice');
@@ -301,7 +301,8 @@ function hero(g,feature,secondary=false) {
   const art = verifiedEventArt(feature);
   const isPoster = Boolean(art);
   const heading = g.name;
-  let summary = feature?.title || version(g) || (canOperate(g) ? '官方公告与游戏进度' : '开发进度与官方日程');
+  const title = eventTitle(feature);
+  let summary = title || version(g) || (canOperate(g) ? '官方公告与游戏进度' : '开发进度与官方日程');
   let timing = feature ? eventTiming(feature) : '';
   if (feature?.eventType === 'launch' && feature.startDate && timeState(feature,now()) === 'upcoming') {
     const [year,month,day] = feature.startDate.split('-');
@@ -317,7 +318,7 @@ function hero(g,feature,secondary=false) {
   const alt = '跨游戏日程';
   const ctas = '<div class="actions"><a class="button primary" href="' + primary + '">' + action + '</a><a class="button outline" href="' + next + '">' + alt + '</a></div>';
   const summaryEl = feature ? itemButton(feature,summary,'hero-record') : esc(summary);
-  const image = art && sourceImg(art,feature.title,'hero-img',!secondary);
+  const image = art && sourceImg(art,title,'hero-img',!secondary);
   const label = secondary ? 'secondary-title' : 'hero-title';
   const tag = secondary ? 'h2' : 'h1';
   return '<section class="hero ' + (art ? 'with-art' : 'text-hero') + (isPoster ? ' poster-hero' : '') +
@@ -360,9 +361,10 @@ function bannerOptions(e) {
 }
 function highlightCard(e) {
   const game=gameById.get(e.gameId), art=verifiedEventArt(e), href=https(e.sourceUrl) || gameLink(game.id);
-  const imageLink=art ? '<a class="tile-art" href="'+esc(href)+'" data-event="'+esc(e.eventId)+'" aria-label="'+esc(e.title)+'">'+sourceImg(art,'','tile-img')+'</a>' : '';
+  const title=eventTitle(e);
+  const imageLink=art ? '<a class="tile-art" href="'+esc(href)+'" data-event="'+esc(e.eventId)+'" aria-label="'+esc(title)+'">'+sourceImg(art,'','tile-img')+'</a>' : '';
   return '<article class="game-tile highlight-card'+(art ? ' art-tile':' text-tile')+'" data-event-id="'+esc(e.eventId)+'" data-game-id="'+esc(game.id)+'"'+publishedEnd(e)+themeAttributes(art)+'>' +
-    '<div class="tile-content"><p class="tile-meta">'+esc(game.name+' / '+typeName(e))+'</p><h3>'+itemButton(e,e.title,'highlight-title')+'</h3>' +
+    '<div class="tile-content"><p class="tile-meta">'+esc(game.name+' / '+typeName(e))+'</p><h3>'+itemButton(e,title,'highlight-title')+'</h3>' +
     '<p class="tile-timing">'+eventTiming(e)+'</p><div class="actions">'+itemButton(e,'查看事件','button primary') +
     '<a class="button outline" href="'+gameLink(game.id)+'">游戏详情</a></div></div>'+imageLink+'</article>';
 }
@@ -459,9 +461,11 @@ function scheduleArea() {
 function home() {
   const games = data.overview.games;
   const input = [...eventById.values()].filter(e => !statusLabel(gameById.get(e.gameId)).includes('过期'));
-  const feature = pickFeature(input,games,now(),verifiedEventArt);
+  const time = now();
+  const pick = events => pickFeature(events,games,time,verifiedEventArt,{prioritizeBroadcasts:true});
+  const feature = pick(input);
   const game = gameById.get(feature?.gameId) || games[0];
-  const next = pickFeature(input.filter(e => e.gameId !== game.id),games,now(),verifiedEventArt);
+  const next = pick(input.filter(e => e.gameId !== game.id));
   const second = next && gameById.has(next.gameId) ? hero(gameById.get(next.gameId),next,true) : '';
   const remaining = input.filter(e => e !== feature && e !== next);
   return hero(game,feature) + second + highlights(remaining,games) + allGames(games) + scheduleArea();
@@ -480,10 +484,10 @@ function chapterIcon(id) {
 }
 function categoryFeature(g,e) {
   const eventImage=verifiedEventArt(e), art=eventImage || gameArt(g);
-  const headline=e ? itemButton(e,e.title,'category-story') : '<span>' + esc(version(g) || lifecycle(g)) + '</span>';
+  const headline=e ? itemButton(e,eventTitle(e),'category-story') : '<span>' + esc(version(g) || lifecycle(g)) + '</span>';
   return '<section id="detail-feature" class="category-feature"'+(e?' data-event-id="'+esc(e.eventId)+'"':'')+publishedEnd(e)+themeAttributes(art)+'><div class="category-copy"><h2>'+headline+'</h2>' +
     (e ? '<p>'+eventTiming(e)+'</p>' : '') + '<a class="button primary" href="'+localLink('announcements')+'">查看官方公告</a></div>' +
-    (art ? '<figure class="category-media"' + (eventImage ? '' : ' data-game-kv') + '>' + sourceImg(art,eventImage ? e.title : g.name+'官方主视觉','category-img',true) +
+    (art ? '<figure class="category-media"' + (eventImage ? '' : ' data-game-kv') + '>' + sourceImg(art,eventImage ? eventTitle(e) : g.name+'官方主视觉','category-img',true) +
       '</figure>' : '') + '</section>';
 }
 const sourceNames = {'in-game':'游戏内公告', miyoushe:'米游社官方资讯', website:'游戏官网公告', launcher:'启动器资源', miyolive:'前瞻直播兑换码', youtube:'官方视频频道'};
@@ -938,7 +942,8 @@ function openEvent(id,refresh=false) {
   let code = '';
   const codes = [...new Set([e.code,...items(e.codes)].filter(Boolean))];
   if (codes.length && !e.isStale && timeState(e,now())==='active') code = codes.map(value => '<div class="redeem"><code>' + esc(value) + '</code><button type="button" class="text-link" data-copy="' + esc(value) + '">复制兑换码</button></div>').join('');
-  setDialog('event',e.title,(art ? sourceImg(art,e.title,'dialog-img') : '') + '<p class="event-timer">' + eventTiming(e) + '</p>' +
+  const title = eventTitle(e);
+  setDialog('event',title,(art ? sourceImg(art,title,'dialog-img') : '') + '<p class="event-timer">' + eventTiming(e) + '</p>' +
     (e.description ? '<p class="description">' + esc(e.description) + '</p>' : '') + code +
     '<dl class="facts">' + facts.map(([k,v]) => '<div><dt>' + k + '</dt><dd>' + esc(v) + '</dd></div>').join('') + '</dl>' +
     (e.isStale ? '<p class="warning">此记录可能已过期。</p>' : '') +
@@ -1077,7 +1082,7 @@ document.addEventListener('error',e => {
     const event = eventById.get(host.dataset.eventId), alternative = verifiedEventArt(event);
     if (alternative) {
       changeTheme(host,alternative);
-      el.parentElement.innerHTML=sourceImg(alternative,event.title,'hero-img',!host.classList.contains('secondary-feature'));
+      el.parentElement.innerHTML=sourceImg(alternative,eventTitle(event),'hero-img',!host.classList.contains('secondary-feature'));
       return;
     }
     changeTheme(host,null);

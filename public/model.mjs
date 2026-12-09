@@ -13,6 +13,11 @@ export const STATES = {
   postponed: '已延期', conflict: '时间待核实', unverified: '待核实'
 };
 export const pendingStart = state => state==='upcoming' || state==='scheduled_today';
+export function eventTitle(event) {
+  const title = event?.title || '';
+  return event?.eventType === 'livestream' && event.milestoneKind === 'broadcast_start'
+    ? title.replace(/^【转发抽奖】\s*/, '') : title;
+}
 const beijing = new Intl.DateTimeFormat('zh-CN', {
   timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit',
   hour: '2-digit', minute: '2-digit', hourCycle: 'h23'
@@ -258,7 +263,7 @@ export function rankHighlights(events,games,now) {
     gameOrder.get(a.e.gameId)-gameOrder.get(b.e.gameId) || String(a.e.eventId).localeCompare(String(b.e.eventId)));
   return ranked.map(item=>item.e);
 }
-export function pickFeature(events, games, now, hasArtwork) {
+export function pickFeature(events, games, now, hasArtwork, {prioritizeBroadcasts = false} = {}) {
   const candidates = events.filter(e => {
     const state=timeState(e,now);
     if (e.isStale || !Number.isFinite(e.priority) || e.priority > 1 || !(state==='active' || pendingStart(state))) return false;
@@ -275,7 +280,13 @@ export function pickFeature(events, games, now, hasArtwork) {
   };
   const index = id => games.findIndex(g => g.id === id);
   const illustrated = new Set(hasArtwork ? candidates.filter(hasArtwork) : []);
+  const upcomingBroadcasts = new Set(prioritizeBroadcasts ? candidates.filter(e => {
+    if (e.eventType !== 'livestream') return false;
+    const start = endpoint(e,'start');
+    return start.trusted && start.exact > now;
+  }) : []);
   return candidates.sort((a,b) => a.priority-b.priority ||
+    Number(upcomingBroadcasts.has(b))-Number(upcomingBroadcasts.has(a)) ||
     Number(timeState(a,now) !== 'active')-Number(timeState(b,now) !== 'active') ||
     Number(illustrated.has(b))-Number(illustrated.has(a)) ||
     priorityTime(a)-priorityTime(b) ||

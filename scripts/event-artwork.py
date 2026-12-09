@@ -6,10 +6,27 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
+from time import sleep
+from urllib.error import HTTPError, URLError
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from collector.calendar_ocr import read_image, valid_image_url
 from PIL import Image, ImageOps
 from palette import themed
+
+
+def download_poster(url):
+    for delay in (1, 3, None):
+        try:
+            return read_image(url)
+        except HTTPError as exc:
+            retry_after = exc.headers is not None and exc.headers.get('Retry-After') is not None
+            if delay is None or retry_after or exc.code not in (408, 500, 502, 503, 504):
+                raise
+            exc.close()
+        except (URLError, TimeoutError, ConnectionError):
+            if delay is None:
+                raise
+        sleep(delay)
 
 
 def run():
@@ -46,7 +63,7 @@ def run():
                 with Image.open(output/large) as image:
                     entry.update(width=image.width,height=image.height)
                 return url, themed(dict(previous[url], **entry), output/large)
-            img = read_image(url)
+            img = download_poster(url)
             if min(img.size) < 64:
                 return url,None
             with TemporaryDirectory(dir=output) as staging:
@@ -60,7 +77,8 @@ def run():
                     (Path(staging)/name).replace(output/name)
             return url,entry
         except (OSError,ValueError) as exc:
-            print('Event image unavailable:',type(exc).__name__)
+            detail = f'HTTP {exc.code}' if isinstance(exc, HTTPError) else type(exc).__name__
+            print(f"Event image unavailable ({', '.join(group['eventIds'])}): {detail}")
             return url,None
 
     with ThreadPoolExecutor(max_workers=3) as pool:

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { countdownText, timeLabel, timeState, schedule, pickFeature, isStale, beijingDay } from '../public/model.mjs';
+import { countdownText, timeLabel, timeState, schedule, pickFeature, isStale, beijingDay, eventTitle } from '../public/model.mjs';
 
 const clock = Date.parse('2030-01-02T10:00:00+08:00');
 const g1={id:'game-a'},g2={id:'game-b'};
@@ -71,4 +71,31 @@ test('homepage art breaks ties within the same priority and activity state',()=>
   assert.equal(pick({...record,priority:0},later,art).eventId,'a');
   assert.equal(pick({...record,startTime:'2030-01-02T09:00:00+08:00'},later,art).eventId,'a');
   assert.equal(pick(record,{...later,isStale:true},art),record);
+});
+
+test('homepage keeps launches ahead of broadcasts and gives confirmed broadcasts the edge over banners',()=>{
+  const release={...record,eventId:'release',eventType:'version',milestoneKind:'version_launch',priority:0,
+    startTime:null,startDate:'2030-01-08',startTimePrecision:'day',endTime:null};
+  const banner={...record,eventId:'banner',gameId:g2.id,startTime:'2030-01-02T09:00:00+08:00'};
+  const broadcast={...record,eventId:'stream',gameId:g2.id,eventType:'livestream',endTime:null};
+  const art=e=>e===banner;
+  const pick=events=>pickFeature(events,[g1,g2],clock,art,{prioritizeBroadcasts:true});
+  assert.equal(pick([banner,broadcast,release]),release);
+  assert.equal(pick([banner,broadcast]),broadcast);
+  assert.equal(pickFeature([banner,broadcast],[g1,g2],clock,art),banner);
+  for (const ineligible of [
+    {...broadcast,isStale:true},
+    {...broadcast,startTimeConfidence:'estimated'},
+    {...broadcast,startTime:null,startDate:'2030-01-03',startTimePrecision:'day'},
+    {...broadcast,startTime:'2030-01-02T09:59:59+08:00'},
+  ]) assert.equal(pick([banner,ineligible]),banner);
+});
+
+test('preview display title removes the giveaway prefix and preserves the official title in data',()=>{
+  const title='【转发抽奖】 4.8版本「来自胶卷的旅客」前瞻特别节目预告';
+  const preview={title,eventType:'livestream',milestoneKind:'broadcast_start'};
+  assert.equal(eventTitle(preview),'4.8版本「来自胶卷的旅客」前瞻特别节目预告');
+  assert.equal(preview.title,title);
+  assert.equal(eventTitle({title,eventType:'announcement'}),title);
+  assert.equal(eventTitle({...preview,title:'4.8版本前瞻节目'}),'4.8版本前瞻节目');
 });

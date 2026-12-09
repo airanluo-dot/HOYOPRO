@@ -9,6 +9,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
+from urllib.error import HTTPError, URLError
 
 from PIL import Image
 from material_color_utilities import Hct, get_contrast_ratio
@@ -123,3 +124,34 @@ class Monet(unittest.TestCase):
                 self.assertNotEqual(result["theme"]["background"],"#333333")
             finally:
                 os.chdir(previous_dir)
+
+    def test_poster_download_retries_transient_failures(self):
+        url = "https://upload-bbs.miyoushe.com/example/game.png"
+        image = poster("#ffba77")
+        with (
+            patch.object(event_artwork, "read_image", side_effect=[
+                HTTPError(url, 503, "Service Unavailable", {}, None),
+                URLError("connection reset"),
+                image,
+            ]) as download,
+            patch.object(event_artwork, "sleep") as pause,
+        ):
+            self.assertIs(event_artwork.download_poster(url), image)
+        self.assertEqual(download.call_count, 3)
+        self.assertEqual([call.args for call in pause.call_args_list], [(1,), (3,)])
+
+    def test_poster_download_bounds_retries_and_defers_server_cooldowns(self):
+        url = "https://upload-bbs.miyoushe.com/example/game.png"
+        for status, headers, attempts in ((503, {}, 3), (503, {"Retry-After": "60"}, 1),
+                                          (429, {}, 1), (404, {}, 1)):
+            with (
+                self.subTest(status=status, headers=headers),
+                patch.object(event_artwork, "read_image", side_effect=[
+                    HTTPError(url, status, "Download failed", headers, None) for _ in range(attempts)
+                ]) as download,
+                patch.object(event_artwork, "sleep") as pause,
+            ):
+                with self.assertRaises(HTTPError):
+                    event_artwork.download_poster(url)
+                self.assertEqual(download.call_count, attempts)
+                self.assertEqual(pause.call_count, attempts - 1)
