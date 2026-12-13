@@ -25,6 +25,12 @@
 
 `sources[]` 提供 sourceId、gameId、sourceTier、url、checkedAt、lastSuccessAt、ok、count、lastGoodCount、consecutiveFailures、error、parserVersion、refreshIntervalMinutes。来源成功但返回空清单或条目数相对前次异常骤降时保留上次有效证据，并标明原因。上游公告移出索引时保留最后看到的时间。读取时须将浏览器时间与快照核实时间比较；发布停止后，旧 JSON 的状态字段不会自行改变。默认时效阈值为三小时。
 
+直播入口检查成功且当前无需发码时，`allowEmpty=true`，`emptyReason` 说明空闲、待开放或结束原因。此时 `count=0`，更新 `lastSuccessAt` 并重置失败次数，保留最近一次非空的 `lastGoodCount` 和各条记录的 `lastVerifiedAt`。官宣开播并明确提供直播入口或兑换码，或有尚未到期的前瞻码时，若未发现对应入口会报告异常。已下架的房间若有先前核实的码和本轮同篇官方公告再次确认的未来失效时间，仍可展示至截止，保留原发码记录的核实时间。
+
+独立条目部分失败时，来源 `ok=false`，可选字段 `partial=true`，`count` 仅计本轮通过校验的条目。错误、限流和退避仍生效，最近一次完整成功的时间和数量不变。通过校验的条目可独立更新，其他历史条目保留原始时间并按来源健康与时效判定过期。
+
+前瞻预告按游戏、区服、版本和场次合并。有官方回顾、结束声明或已核实的直播结束状态时可返回 `endedByRule=true` 和 `endConditionSourceUrl`，未经公布的结束时刻仍为空。节目本体、速览及回顾保留公告和可独立核实的版本上线等节点。
+
 ## 游戏、公告和事件
 
 游戏按注册顺序发布。id 为路由和外键，name 为游戏名，navOrder 从 1 开始。lifecycle 表示已核实的运营阶段。currentVersion、currentVersionName、versionSourceUrl 可为空。currentVersionStale 表示只能提供最后核实过的版本。supportedTypes 是已提取的类型，sourceIds 对应健康记录。正式渠道资源版本和预下载资源版本在 resourceObservations 中单列。

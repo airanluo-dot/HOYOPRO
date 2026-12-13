@@ -8,7 +8,7 @@ from urllib.parse import urlsplit
 from .version_windows import DELIMITER, LOGIN_REWARD, LOGIN_SPAN, VERSION_SPAN, release_number, version_fields
 
 TZ = timezone(timedelta(hours=8))
-PARSER_VERSION = "1.10.0"
+PARSER_VERSION = "1.11.0"
 PRIORITY = {"launch": 0, "test": 0, "version": 0, "banner": 1, "livestream": 1,
             "reward": 1, "code": 1, "activity": 2, "maintenance": 2, "preload": 2,
             "cycle": 2, "claim": 2, "shop": 2, "web": 2, "development": 3}
@@ -94,7 +94,7 @@ TYPES = [
 EXCLUDED = re.compile(r"招聘|财报|投资者|营业收入|商务合作|创作者激励|同人征集|同人绘画|二创征集|周边预售|抽奖名单|有奖转发|创作征集|转发抽奖|同人作品|社区活动|开奖|有奖活动|攻略合集|话题讨论|阵容推荐|创作赛|限定周边|FES周边|超话|抽奖|线下快闪|线下主题|摄影征集|合影征集|生日祝福|联动商品|礼包码交易")
 VERSION = re.compile(r"(?<![\d.])(\d{1,2}\.\d{1,2}(?:\.\d{1,2})?)\s*版本")
 GIVEAWAY_PREVIEW = re.compile(
-    r"【转发抽奖】\s*((?:《[^》]+》\s*)?\d{1,2}(?:\.\d{1,2}){1,2}\s*版本\s*"
+    r"【转发抽奖】\s*((?:《[^》]+》\s*)?(\d{1,2}(?:\.\d{1,2}){1,2})\s*(?:版本|(?=「))\s*"
     r"(?:「[^」]+」\s*)?前瞻(?:特别节目|节目|直播)?预告[！!]?)"
 )
 PERIOD = r"(?:上午|下午|晚上|中午|早上|凌晨|早|晚)"
@@ -151,7 +151,9 @@ def time_value(token, inherited_year=None):
             hour = 0
         if hour == 24 and (period or int(minute) or int(second or 0)):
             return None
-        if period and not 1 <= int(h) <= 12:
+        if period and not (1 <= int(h) <= 12 or
+                           period in ("晚上", "晚") and 18 <= int(h) <= 23 or
+                           period == "下午" and 13 <= int(h) <= 18):
             return None
         when = datetime(year, int(m), int(d), 0 if hour == 24 else hour, int(minute), int(second or 0), tzinfo=TZ)
         if hour == 24:
@@ -293,15 +295,13 @@ def _single_boundaries(e, body):
     starts=[];ends=[]
     start_label=r"(?:活动|测试|招募|报名)?(?:开始|开启|开播|直播|开服|上线|重置|开放)(?:时间|日期)"
     end_label=r"(?:(?:本次|本期)?(?:活动|测试|招募|报名|祈愿)?(?:结束|截止|截至)(?:时间|日期)?|有效期(?:截止至|截至|至)|限时奖励(?:截止时间|截止至|截至))"
-    if e["eventType"]=="code":
-        end_label=r"(?:兑换码|礼包码)?(?:有效期(?:截止至|截至|至)?|到期时间|失效时间|截止时间)"
     for line in labeled_sections(body):
         if len(line)>500 or FOREIGN_ZONE.search(line) or OTHER_LABEL.search(line):
             continue
         for side, label, array in (("start",start_label,starts),("end",end_label,ends)):
             for m in re.finditer(label,line):
                 prefix=line[:m.start()].strip(STRIP_LABEL)
-                if SIDE_SUBJECT.search(prefix) and e["eventType"]!="code":
+                if SIDE_SUBJECT.search(prefix):
                     continue
                 if e["eventType"] not in ("shop","claim") and any(re.search(p,line[:m.end()]) for p in MILESTONE_LABELS.values()):
                     continue
@@ -316,7 +316,6 @@ def _single_boundaries(e, body):
                         e["timeRange"]=e["originalTimeText"]=vague[0]
                         e[side+"TimePrecision"]="relative" if RELATIVE.match(span) else "range"
         subject=r"(?:本次|本期|该)?(?:活动|招募|测试|祈愿)"
-        if e["eventType"]=="code":subject=r"(?:本次)?(?:兑换码|礼包码)"
         m=re.search(subject+r"(?:将)?于\s*("+DATE_TOKEN+r")\s*(?:正式)?(?:结束|截止|关闭|失效|过期)",line)
         if m and not SIDE_SUBJECT.search(line[:m.start()]):
             point,inferred=_calendar_value(e,m[1],following=True)
@@ -454,7 +453,7 @@ def structured_times(e, metadata):
         day = metadata.get(side + "Date")
         if stamp and instant(stamp):
             precision = metadata.get(side + "TimePrecision", "minute")
-            if precision in ("minute", "second"):
+            if precision in ("hour", "minute", "second"):
                 put_time(e, side, (precision, instant(stamp).astimezone(TZ).isoformat()))
         elif day and valid_day(day):
             put_time(e, side, ("day", day))
@@ -590,16 +589,38 @@ def scoped_children(parent, extra):
         yield sub
 
 
+CODE_EXPIRY = re.compile(
+    r"(?:兑换码|礼包码)\s*(?:(?:的)?(?:使用期限|有效期|失效时间|过期时间|截止时间|到期时间|有效至|截止至?|截至)"
+    r"\s*(?:为|截止至?|截至|至|于)?\s*[:：]?\s*(" + CALENDAR_TOKEN + r")|"
+    r"(?:将)?于\s*(" + CALENDAR_TOKEN + r")\s*(?:失效|过期|截止))")
+
+
+def code_expiries(row, body):
+    for line in body.splitlines():
+        if FOREIGN_ZONE.search(line):
+            continue
+        line = CLOCK_TAG.sub(" ", unicodedata.normalize("NFKC", line))
+        for match in CODE_EXPIRY.finditer(line):
+            # The first date of a labelled validity range is not the expiry.
+            span = SCHEDULE_SPAN.match(line, match.start(1)) if match[1] else None
+            if span and span["first"]:
+                fields = window_fields(row, span)
+                value = fields.get("endTime") or fields.get("endDate")
+                if value:
+                    yield (fields["endTimePrecision"], value), line[match.start():span.end()], fields["endTimeConfidence"] == "official_rule"
+                continue
+            point, inferred = _calendar_value(row, match[1] or match[2], following=True)
+            if point:
+                yield point, match[0], inferred
+
+
 def code_deadline(parent, body):
-    match = re.search(r"(?:兑换码|礼包码)(?:(?:有效期)?(?:截止至?|截至|有效至)\s*(" + DATE_TOKEN +
-                      r")|将于\s*(" + DATE_TOKEN + r")\s*(?:失效|过期))", body)
-    if not match:
+    candidates = list(code_expiries(parent, body))
+    if len({point for point, _, _ in candidates}) != 1:
         return None
-    point, inferred = _calendar_value(parent, match[1] or match[2], following=True)
-    if not point:
-        return None
+    point, wording, inferred = candidates[0]
     child = dict(parent,eventId=parent["eventId"]+"-redeem",eventType="claim",priority=2,title=parent["title"]+" · 兑换码使用截止",
-                 sourceText=match[0],description=match[0],originalTimeText=match[0],relatedEvents=[parent["eventId"]],assets=[],
+                 sourceText=wording,description=wording,originalTimeText=wording,relatedEvents=[parent["eventId"]],assets=[],
                  startTime=None,startDate=None,startTimePrecision="unknown",startTimeConfidence="unknown",endTime=None,endDate=None,
                  upCharacters=[],upEquipment=[],reviewRequired=False,timeRange=None)
     _clear_parent_window(child)
@@ -661,7 +682,10 @@ def _parse_document(raw, now, extra_hosts, keep_release_notice, banner_name=None
             from .banner_windows import short_wish_name
             if short_wish_name(title, body):
                 kind = "banner"
-    if kind == "livestream" and ("回顾" in title or re.search(r"前瞻(?:特别)?节目(?:现已|已经)结束",body[:250])):
+    if kind == "livestream" and (re.search(r"回顾|速览|回放|精华|节目总结", title) or
+            re.search(r"(?:节目|直播)(?:现已|已经|已)(?:圆满)?结束", body[:250]) or
+            (not re.search(r"预告|即将|定档|开播|直播时间", title) and
+             not re.search(r"开播时间|直播时间|(?:将|定)于[^。！\n]{1,50}(?:播出|开播|直播|开启)", body[:600]))):
         only_notice,kind=True,None
     if giveaway_preview and kind != "livestream":
         return None, []
@@ -707,11 +731,12 @@ def _parse_document(raw, now, extra_hosts, keep_release_notice, banner_name=None
     extra = []
     if giveaway_preview:
         from .templates import official_opening
+        e["version"] = preview_title[2]
         official_opening(e, body, require_broadcast=True)
         if not e["startTime"]:
             return None, []
     else:
-        if e["timezone"]=="Asia/Shanghai" and metadata.get("kind") != "resource" and kind in ("activity", "banner", "reward", "code", "web", "claim", "shop", "test", "preload", "cycle", "livestream"):
+        if e["timezone"]=="Asia/Shanghai" and metadata.get("kind") != "resource" and kind in ("activity", "banner", "reward", "web", "claim", "shop", "test", "preload", "cycle"):
             primary_text = metadata.get("timeScopeText", body)
             if kind in ("activity","web","reward"):
                 primary_text,extra=activity_sections(title,primary_text)
@@ -719,7 +744,14 @@ def _parse_document(raw, now, extra_hosts, keep_release_notice, banner_name=None
         if kind in ("test", "livestream", "preload") and e["timezone"] == "Asia/Shanghai":
             from .templates import official_opening
             official_opening(e, body)
+        if kind == "code" and e["timezone"] == "Asia/Shanghai":
+            _select_point(e, "end", list(code_expiries(e, body)))
         structured_times(e, metadata)
+        if kind == "code":
+            if metadata.get("calendarYearBasis") and (e["endTime"] or e["endDate"]):
+                e.update(endTimeConfidence="official_rule", calendarYearBasis=metadata["calendarYearBasis"])
+            if metadata.get("reviewRequired"):
+                e["reviewRequired"] = True
         _prefer_claim_deadline(e, body)
     limited = kind in ("activity","reward","web") and re.search(r"[^\n。]{0,20}限时(?:活动|奖励)(?:期)?结束后[^\n。]{0,160}(?:常时传略|常驻玩法|常驻奖励)[^\n。]{0,100}",body)
     if limited:

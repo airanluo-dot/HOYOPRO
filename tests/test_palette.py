@@ -11,6 +11,7 @@ from pathlib import Path
 from unittest.mock import patch
 from urllib.error import HTTPError, URLError
 
+from collector import calendar_ocr
 from PIL import Image
 from material_color_utilities import Hct, get_contrast_ratio
 
@@ -116,7 +117,7 @@ class Monet(unittest.TestCase):
                     image.save(root/(stem+suffix+".webp"))
                 root.joinpath("events.json").write_text(json.dumps({url:{"src":"assets/"+stem+".webp",
                     "small":"assets/"+stem+"-small.webp","source":source,"hasText":True,"backdrop":"#333333"}}))
-                with patch.object(event_artwork,"read_image",side_effect=AssertionError):
+                with patch.object(calendar_ocr,"read_image",side_effect=AssertionError):
                     event_artwork.run()
                 result=json.loads(root.joinpath("events.json").read_text())[url]
                 self.assertEqual(result["eventIds"],["verified"])
@@ -129,12 +130,12 @@ class Monet(unittest.TestCase):
         url = "https://upload-bbs.miyoushe.com/example/game.png"
         image = poster("#ffba77")
         with (
-            patch.object(event_artwork, "read_image", side_effect=[
+            patch.object(calendar_ocr, "read_image", side_effect=[
                 HTTPError(url, 503, "Service Unavailable", {}, None),
                 URLError("connection reset"),
                 image,
             ]) as download,
-            patch.object(event_artwork, "sleep") as pause,
+            patch.object(calendar_ocr, "sleep") as pause,
         ):
             self.assertIs(event_artwork.download_poster(url), image)
         self.assertEqual(download.call_count, 3)
@@ -146,10 +147,10 @@ class Monet(unittest.TestCase):
                                           (429, {}, 1), (404, {}, 1)):
             with (
                 self.subTest(status=status, headers=headers),
-                patch.object(event_artwork, "read_image", side_effect=[
+                patch.object(calendar_ocr, "read_image", side_effect=[
                     HTTPError(url, status, "Download failed", headers, None) for _ in range(attempts)
                 ]) as download,
-                patch.object(event_artwork, "sleep") as pause,
+                patch.object(calendar_ocr, "sleep") as pause,
             ):
                 with self.assertRaises(HTTPError):
                     event_artwork.download_poster(url)

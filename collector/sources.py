@@ -14,6 +14,7 @@ import urllib.request
 import xml.etree.ElementTree as ET
 from datetime import datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
+from html import unescape
 from html.parser import HTMLParser
 from pathlib import Path
 
@@ -190,8 +191,38 @@ def read(url, headers=None, method="GET"):
         time.sleep(1)
 
 
+SOURCE_ERRORS = (ValueError, TypeError, AttributeError, KeyError, OverflowError, OSError,
+                 http.client.HTTPException, ET.ParseError)
+
+
+class _Batch(list):
+    """Keep independently verified siblings and report the failure through the normal retry path."""
+    error = None
+
+    def collect(self, items, process):
+        for item in items:
+            try:
+                process(item)
+            except (HostCooldown, *SOURCE_ERRORS) as exc:
+                if isinstance(exc, HostCooldown) or (isinstance(exc, urllib.error.HTTPError) and
+                        (exc.code in (401, 403, 429) or exc.headers and exc.headers.get("Retry-After"))):
+                    self.error = exc
+                    break
+                if isinstance(exc, urllib.error.HTTPError):
+                    exc.close()
+                self.error = self.error or exc
+        return self
+
+
+class ActivityEnded(ValueError):
+    pass
+
+
 def api(url, headers=None):
     payload = json.loads(read(url, headers))
+    if (payload.get("retcode") == -500007 and payload.get("message") == "活动已结束"
+            and urllib.parse.urlsplit(url).path.startswith("/event/miyolive/")):
+        raise ActivityEnded("活动已结束")
     if payload.get("retcode") != 0 or not isinstance(payload.get("data"), dict):
         raise ValueError("官方接口未返回有效数据 (retcode=%s)" % payload.get("retcode"))
     return payload["data"]
@@ -354,15 +385,16 @@ def notices(game, src):
                   for item in rows(group) if item.get("ann_id")}
     content_url = endpoint("getAnnContent")
     response = api(content_url)
-    output = []
-    for item in rows(response) + rows(response, "pic_list"):
+    output = _Batch()
+
+    def detail(item):
         key = str(item.get("ann_id") or "")
         title = parse_html(item.get("title") or item.get("subtitle")).text
         body = parse_html(item.get("content"))
         if not key or not relevant(title, body.text, game.get("name")):
-            continue
+            return
         if not body.text and not body.images:
-            continue
+            return
         info = categories.get(key, {})
         # getAnnContent is public without an account; the anonymous list is a smaller display subset.
         canonical = content_url + "#:~:text=" + urllib.parse.quote(title)
@@ -372,7 +404,8 @@ def notices(game, src):
                           announcementId=key, category=info.get("type_label"),
                           visibilityStart=info.get("start_time"), visibilityEnd=info.get("end_time"),
                           officialLinks=body.links[:12]))
-    return output
+
+    return output.collect(rows(response) + rows(response, "pic_list"), detail)
 
 
 def cms(game, src):
@@ -382,13 +415,14 @@ def cms(game, src):
     if src.get("appId"):
         params["iAppId"] = src["appId"]
     feed = api(url_at(src["url"], **params))
-    output = []
-    for item in rows(feed):
+    output = _Batch()
+
+    def detail(item):
         title = parse_html(item.get("sTitle")).text
         body = parse_html(item.get("sContent") or item.get("sIntro"))
         publication = (item.get("dtStartTime") or "") + "+08:00"
         if not relevant(title, body.text, game.get("name"), publication):
-            continue
+            return
         key = str(item["iInfoId"])
         ext = json.loads(item.get("sExt") or "{}")
         images = [media.get("url") for group in ext.values() if isinstance(group, list)
@@ -400,7 +434,7 @@ def cms(game, src):
         if published:
             published = datetime.strptime(published, "%Y-%m-%d %H:%M:%S").replace(tzinfo=CN)
             if published > datetime.now(CN):
-                continue
+                return
             published = published.isoformat()
         output.append(doc(game, src, key, title, body.text, canonical, published,
                           images + body.images, category=item.get("sCategoryName"),
@@ -408,7 +442,8 @@ def cms(game, src):
                                           for pic in (ext.get(name) or []) if isinstance(pic,dict)],body),
                           **supply_table_metadata(title,body.parts,body.image_positions),
                           officialLinks=body.links[:12]))
-    return output
+
+    return output.collect(rows(feed), detail)
 
 
 def verified(item, src, uid):
@@ -419,6 +454,12 @@ def verified(item, src, uid):
             cert.get("label") == src["authors"][uid] and not post.get("is_deleted"))
 
 
+def room_links(body):
+    if "/bbs/event/live/" not in body:
+        return []
+    return re.findall(r'https://webstatic\.mihoyo\.com/bbs/event/live/[a-zA-Z0-9_./?&%#=-]+', unescape(body))
+
+
 def miyoushe(game, src):
     from .supply_table import supply_table_metadata
     categories = {}
@@ -426,8 +467,9 @@ def miyoushe(game, src):
         index = api(url_at(src["url"], gids=src["gid"], type=category, page_size=50))
         for item in rows(index):
             categories.setdefault(str(item["post"]["post_id"]), []).append(category)
-    output = []
-    for uid in src["authors"]:
+    output = _Batch()
+
+    def author(uid):
         next_offset = None
         for page in range(2):
             endpoint = url_at("https://bbs-api.miyoushe.com/post/wapi/userPost", uid=uid, size=50)
@@ -435,25 +477,35 @@ def miyoushe(game, src):
             items = rows(data)
             if page == 0 and not any(verified(item, src, uid) for item in items):
                 raise ValueError("官方账号身份或游戏归属无法核实")
-            for item in items:
+
+            def article(item):
                 if not verified(item, src, uid):
-                    continue
+                    return
                 post = item["post"]
                 key, title = str(post["post_id"]), post["subject"]
-                inserts = json.loads(post.get("structured_content") or "[]")
+                inserts = post.get("structured_content") or []
+                if isinstance(inserts, str):
+                    inserts = json.loads(inserts)
                 body = "".join(op["insert"] for op in inserts if isinstance(op.get("insert"), str)).strip()
                 body = body or post.get("content", "")
                 published = from_unix(post.get("created_at"))
-                if not relevant(title, body, game.get("name"), published):
-                    continue
                 links = [op["attributes"]["link"] for op in inserts if isinstance(op.get("attributes"), dict)
                          and isinstance(op["attributes"].get("link"), str)]
                 for op in inserts:
                     obj = op.get("insert")
                     if isinstance(obj, dict):
-                        embed = obj.get("link_card") or obj.get("link") or {}
-                        if isinstance(embed, dict) and isinstance(embed.get("link"), str):
-                            links.append(embed["link"])
+                        for card in (obj.get("link_card"), obj.get("link"), obj.get("card")):
+                            if isinstance(card, dict):
+                                links.extend(card[k] for k in ("link", "url", "app_path", "href") if isinstance(card.get(k), str))
+                            elif isinstance(card, str):
+                                links.append(card)
+                # Retain room hints in plain text, HTML and cards beyond the link display limit.
+                for url in links[12:] + room_links(body):
+                    if "/bbs/event/live/" in url and url not in links[:12]:
+                        links.insert(0, url)
+                if not (relevant(title, body, game.get("name"), published) or
+                        any("/bbs/event/live/" in link for link in links)):
+                    return
                 canonical = "https://www.miyoushe.com/%s/article/%s" % (src["slug"], key)
                 markup = rich_image_markup(inserts)
                 output.append(doc(game, src, key, title, body, canonical,
@@ -462,11 +514,13 @@ def miyoushe(game, src):
                                   **supply_table_metadata(title,markup.parts,markup.image_positions),
                                   categories=categories.get(key, []), uid=uid, officialLinks=links[:12],
                                   revisedAt=from_unix(post.get("updated_at"))))
+
+            output.collect(items, article)
             following = str(data.get("next_offset") or "")
             if data.get("is_last") or not items or not following or following == next_offset:
                 break
             next_offset = following
-    return output
+    return output.collect(src["authors"], author)
 
 
 def launcher(game, src):
@@ -520,20 +574,22 @@ def ggz(game, src):
         for item in rows(listing, key)[:14]:
             if str(item.get("id", "")).isdigit():
                 ids.setdefault(str(item["id"]), navigation)
-    output = []
-    for key, navigation in ids.items():
+    output = _Batch()
+
+    def detail(pair):
+        key, navigation = pair
         item = get(url_at("https://www.benghuai.com/news/getNoticeByID", id=key))
         if str(item.get("id")) != key:
             raise ValueError("崩坏学园2公告正文编号不符")
         title = item["title"].strip()
         category = {"1": "activity", "2": "banner", "3": "version"}.get(str(item.get("type")))
         if not category or EXCLUDE.search(title):
-            continue
+            return
         if re.search("维护", title):
             category = "maintenance"
         published = datetime.strptime(item["time"], "%Y-%m-%d %H:%M:%S").replace(tzinfo=CN)
         if published > datetime.now(CN):
-            continue
+            return
         body = parse_html(item.get("text"))
         meta = {"eventType": category}
         if category == "version" and not re.search(r"V?\d+\.\d+[【「][^】」]+[】」]版本更新内容", title):
@@ -569,73 +625,132 @@ def ggz(game, src):
         output.append(doc(game, src, key, title, body.text, link, published.isoformat(),
                           [item.get("banner_src_url")] + body.images,
                           **art_evidence([item.get("banner_src_url")], body), **meta))
-    return output
+
+    return output.collect(ids.items(), detail)
 
 
-def livestream(game, src, prior):
+def livestream(game, src, prior, report=None):
+    from .broadcast import confirmed_deadline, demand, expiry_for, room_id, version
+    from .parser import instant
+
+    report = report if report is not None else {}
     publisher = src["author"]
-    posts = [r for r in prior if r["sourceId"] == "miyoushe" and r["metadata"].get("uid") == publisher]
-    def rooms(links):
-        acts = {}
-        for url in links:
-            parsed = urllib.parse.urlsplit(url)
-            if not safe_url(url, {"webstatic.mihoyo.com"}) or not parsed.path.startswith("/bbs/event/live/"):
-                continue
-            act = urllib.parse.parse_qs(parsed.query).get("act_id", [""])[0]
-            if re.fullmatch(r"[A-Za-z0-9_]{4,64}", act):
-                acts.setdefault(act, url)
-        return acts
+    official = next(x for x in game["sources"] if x["type"] == "miyoushe")
+    now = datetime.now(CN)
+    history = game.get("_liveHistory", ())
+    # Prefer the current edition. A removed link remains a discovery hint only.
+    current = {row["id"]: row for row in (*history, *prior) if row["gameId"] == game["id"]}
+    posts = [row for row in current.values() if row["sourceId"] == official["id"]
+             and row["metadata"].get("uid") == publisher]
+    if publisher not in official["authors"] or not any(
+            row["gameId"] == game["id"] and row["sourceId"] == official["id"]
+            and row["metadata"].get("uid") == publisher for row in prior):
+        raise ValueError("缺少对应游戏的认证官号资料")
+    posts.extend(row for row in current.values() if row["sourceId"] in game.get("_liveFeeds", ()))
+    posts.sort(key=lambda r: r.get("publishedAt") or "", reverse=True)
+    expected, pending = demand(posts, now)
+    acts, verified, retired = {}, {}, set()
+    output = _Batch()
 
-    acts = rooms(url for row in posts if "前瞻" in row["title"]
-                 for url in row["metadata"].get("officialLinks", []))
-    if not acts:
-        official = next(x for x in game["sources"] if x["type"] == "miyoushe")
+    def add(url):
+        act = room_id(url)
+        if act:
+            acts.setdefault(act, url)
+
+    def navigation_item(item):
+        path = item.get("app_path")
+        if not isinstance(path, str) or not path.strip():
+            raise ValueError("官方导航入口结构异常")
+        add(path)
+        if re.search(r"前瞻直播|直播兑换码", item.get("name") or "") and not room_id(path):
+            raise ValueError("无法识别官方直播导航链接")
+
+    try:
         home = api(url_at("https://bbs-api.mihoyo.com/apihub/api/home/new", gids=official["gid"]),
                    {"x-rpc-client_type": "2"})
-        acts = rooms(item["app_path"] for item in rows(home, "navigator") if item.get("app_path"))
-    if not acts:
-        raise ValueError("近期官号和可用导航未提供可核实的直播间入口")
-    output = []
-    for act, url in list(acts.items())[:3]:
+        output.collect(rows(home, "navigator"), navigation_item)
+    except (HostCooldown, *SOURCE_ERRORS) as exc:
+        # Discovery and the room API use different hosts. Preserve any valid direct links.
+        output.error = exc
+    output.collect((url for row in posts for url in row["metadata"].get("officialLinks", []) + room_links(row["text"])), add)
+    for room in game.get("_verifiedRooms", ()):
+        if instant(room.get("begin")) and now - instant(room["begin"]) <= timedelta(weeks=9):
+            add(room["url"])
+    previous = [r for r in history if r["gameId"] == game["id"] and r["sourceId"] == src["id"]]
+    output.collect(sorted(previous, key=lambda r: r.get("publishedAt") or "", reverse=True), lambda r: add(r["url"]))
+
+    def fetch(pair):
+        act, url = pair
         headers = {"x-rpc-act_id": act}
-        info = api("https://api-takumi.mihoyo.com/event/miyolive/index", headers)
-        live, streamer = info.get("live"), info.get("streamer")
-        if not live or not streamer or str(streamer.get("aid")) != publisher:
-            raise ValueError("直播间发布者身份无法核实")
-        title = live["title"]
-        version = re.search(r"\d+\.\d+", title)
-        # Codes sometimes remain in the public API for months after expiry.
-        # Join only exact version + official expiry article published around this broadcast.
-        begin = datetime.strptime(live["start"], "%Y-%m-%d %H:%M:%S").replace(tzinfo=CN)
-        expiry = None
-        if version:
-            for row in posts:
-                if (version[0] not in row["title"] or "前瞻" not in row["title"]
-                        or abs((datetime.fromisoformat(row["publishedAt"]) - begin).total_seconds()) > 3*86400):
-                    continue
-                match = re.search(r"兑换码将于\s*(\d{4})年(\d{1,2})月(\d{1,2})日\s*(\d{1,2}):(\d{2})(?::(\d{2}))?\s*(?:失效|过期)", row["text"])
-                if match:
-                    nums = [int(x or 0) for x in match.groups()]
-                    until = datetime(*nums, tzinfo=CN)
-                    if begin < until:
-                        expiry = (until, match.group(0), row["url"], "second" if match[6] else "minute")
-                        break
-        payload = api(url_at(src["url"], version=live.get("code_ver", "")), headers)
-        for entry in rows(payload, "code_list"):
-            code = str(entry.get("code", "")).strip()
-            if not code or len(code) > 64 or re.search(r"[<>\r\n]", code):
-                continue
+        try:
+            info = api("https://api-takumi.mihoyo.com/event/miyolive/index", headers)
+            live, streamer = info.get("live"), info.get("streamer")
+            if not live or not streamer or str(streamer.get("aid")) != publisher:
+                raise ValueError("直播间发布者身份无法核实")
+            biz = game.get("_liveBiz") or next((s["code"] for s in game["sources"] if s.get("code")), None)
+            if biz and info.get("game", biz) != biz:
+                raise ValueError("直播间游戏归属不符")
+            title = live["title"].strip()
+            if not title:
+                raise ValueError("直播间缺少标题")
+            number = version(title)
+            begin = datetime.strptime(live["start"], "%Y-%m-%d %H:%M:%S").replace(tzinfo=CN)
+            verified[act] = dict(url=url, version=number, begin=begin.isoformat(), ended=live.get("is_end") is True)
+            payload = api(url_at(src["url"], version=live.get("code_ver", "")), headers)
+        except ActivityEnded:
+            retired.add(act)
+            return
+        expiry = expiry_for(posts, number, begin)
+
+        def redeem(entry):
+            released = from_unix(entry.get("to_get_time"))
+            if released and instant(released) > now:
+                return
+            code = entry["code"].strip()
+            if not code:
+                if begin > now:
+                    return
+                raise ValueError("兑换码字段为空")
+            if len(code) > 64 or re.search(r"[<>\r\n]", code):
+                raise ValueError("兑换码格式异常")
             reward = parse_html(entry.get("title")).text
             body = "兑换码：" + code + "\n奖励：" + reward
-            meta = {"eventType": "code", "code": code, "reward": reward, "version": version[0] if version else None,
-                    "server": "CN", "officialLinks": [url], "evidenceTimeText": None}
-            if expiry:
-                until, wording, expiry_url, precision = expiry
-                meta.update(endTime=until.isoformat(), endTimePrecision=precision,
-                            evidenceTimeText=wording, expiresEvidenceUrl=expiry_url)
-                body += "\n" + wording
+            meta = {"eventType": "code", "code": code, "reward": reward, "version": number,
+                    "server": "CN", "officialLinks": [url], "evidenceTimeText": None, **expiry}
+            if meta["evidenceTimeText"]:
+                body += "\n" + meta["evidenceTimeText"]
+            if released:
+                meta.update(startTime=released, startTimePrecision="second")
+                if not meta["evidenceTimeText"]:
+                    meta["evidenceTimeText"] = "to_get_time=" + str(entry["to_get_time"])
             output.append(doc(game, src, act + "-" + code, title + "兑换码 · " + code, body,
-                              url, from_unix(entry.get("to_get_time")), [entry.get("img")], **meta))
+                              url, released, [entry.get("img")], **meta))
+
+        output.collect(rows(payload, "code_list"), redeem)
+
+    output.collect(list(acts.items())[:3], fetch)
+    report["verifiedRooms"] = list(verified.values())
+    if retired:
+        current_posts = [p for p in prior if p in posts]
+        def retain(row):
+            if room_id(row["url"]) in retired and confirmed_deadline(row["metadata"], current_posts, now):
+                expected.discard(row["metadata"]["version"])
+                report.setdefault("retainedCodes", []).append(row["id"])
+        output.collect(previous, retain)
+    if expected - {r["version"] for r in verified.values()} and not output.error:
+        output.error = ValueError("官号已公布直播或有效兑换期限，未核实对应直播间入口")
+    if not output:
+        if output.error:
+            raise output.error
+        reason = "官号与官方导航当前无直播入口"
+        if pending or any(instant(r["begin"]) > now for r in verified.values()):
+            reason = "已预告直播，入口或兑换码尚未开放"
+        elif retired and not verified:
+            reason = "直播活动已结束，兑换期限以官方公告为准"
+        elif acts:
+            reason = ("直播活动已结束，暂无公开兑换码" if all(r["ended"] for r in verified.values())
+                      else "已核实的官方直播间未返回已公开兑换码")
+        report.update(allowEmpty=True, emptyReason=reason)
     return output
 
 
@@ -737,15 +852,19 @@ def collect_game(game):
                   "url": src["url"], "ok": False, "count": 0, "error": None}
         try:
             if src["type"] == "livestream":
-                if not any(s["sourceId"] == "miyoushe" and s["ok"] for s in statuses):
+                if not any(s["sourceId"] == feed["id"] and s["ok"] for s in statuses
+                           for feed in game["sources"] if feed["type"] == "miyoushe"):
                     raise ValueError("官号采集失败，未核实直播入口")
-                result = livestream(game, src, documents)
-                if not result:
-                    status.update(allowEmpty=True, emptyReason="已核实的官方直播间未返回已公开兑换码")
+                result = livestream(game, src, documents, status)
             else:
                 result = ADAPTERS[src["type"]](game, src)
+            failure = getattr(result, "error", None)
             result = local_sections(game, list({row["id"]: row for row in result}.values()))
             documents.extend(result)
+            if failure:
+                if result:
+                    status.update(partial=True, count=len(result))
+                raise failure
             status.update(ok=True, count=len(result))
         except HostCooldown as exc:
             status.update(error=str(exc), retryHost=exc.host, retryAfterUntil=exc.deadline.isoformat())
@@ -759,7 +878,7 @@ def collect_game(game):
                     status["retryAfterUntil"] = exc.retry_until.isoformat()
             if exc.fp is not None:
                 exc.close()
-        except (ValueError, TypeError, AttributeError, KeyError, OSError, http.client.HTTPException, ET.ParseError) as exc:
+        except SOURCE_ERRORS as exc:
             status["error"] = "%s: %s" % (type(exc).__name__, str(exc)[:200])
             LOG.warning("%s / %s: %s", game["id"], src["id"], status["error"])
         status["checkedAt"] = datetime.now(CN).isoformat(timespec="seconds")

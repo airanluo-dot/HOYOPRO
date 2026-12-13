@@ -207,3 +207,13 @@ test('recent highlights retain multiple distinct events per game, ranked by prio
   assert.deepEqual(rankHighlights([ongoing,...filtered,other,future,other],[game],at).map(e=>e.eventId),['future','other','one']);
   assert.deepEqual(listedEvents([filtered[0],filtered[4],filtered[5]],at),[]);
 });
+
+test('an ended preview and an independently expiring code leave current lists at different times',()=>{
+  const show={...base,eventType:'livestream',...start(-7200),endedByRule:true};
+  const code={...base,eventType:'code',eventId:'gift',code:'云岛迎新年',...start(-3600),...end(120)};
+  assert.equal(timeState(show,at),'ended');
+  assert.deepEqual(listedEvents([show,code],at),[code]);
+  assert.deepEqual(listedEvents([show,code],at+120000),[]);
+  assert.deepEqual(listedEvents([{...code,endTime:null},{...code,isStale:true}],at),[]);
+  assert.equal(pickFeature([show,code],[game],at+120000),null);
+});

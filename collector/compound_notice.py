@@ -2,7 +2,7 @@
 import re
 import unicodedata
 
-from .parser import CLOCK_TAG, FOREIGN_ZONE, SCHEDULE_SPAN, TZ, _parse_document, instant, short, stable
+from .parser import CLOCK_TAG, FOREIGN_ZONE, SCHEDULE_SPAN, TZ, VERSION, _parse_document, code_expiries, instant, short, stable
 
 
 RECRUIT_TITLE = re.compile(r"「([^」\n]{1,24}测试)」招募(?:正式)?开启[!！。]?$")
@@ -16,6 +16,10 @@ CODE_LINE = re.compile(
     r"[（(](?P<items>[^\n（）()]{1,100})[）)])[。 \t]*$"
 )
 CODE_EXPIRY = re.compile(r"^[*※ \t]*(?:本次)?(?:兑换码|礼包码)(?:有效期|使用期限|有效至|将于)[^\n]{1,120}$")
+CODE_BLOCK = re.compile(
+    r"(?m)^[*※ \t]*(?:本次|本期)?(?:前瞻(?:特别)?节目|直播)?(?:兑换码|礼包码)"
+    r"(?:[（(][^）)\n]{1,60}[）)])?[：:][ \t]*\n"
+    r"(?P<codes>(?:[ \t]*[A-Z0-9]{6,32}[ \t]*\n){1,12})(?P<expiry>[^\n]{1,140})$")
 PRELOAD_CONFIRM = re.compile(r"《[^》\n]{1,40}》预下载现已开启")
 PROMO_NAME = re.compile(r"官网活动页(?:面)?参与「([^」\n]{2,40})」活动")
 ACTIVITY_WINDOW = re.compile(r"(?m)^[✨⭐★* ▌【\t]*活动时间[】 \t：:]+([^\n]+)")
@@ -34,6 +38,19 @@ def _section(raw, now, extra_hosts, kind, title, body, identity=None, **fields):
         event["sourceId"] = str(raw["id"])
         event["sourceText"] = short(body, 400)
     return notice, event
+
+
+def poster_event(row):
+    proof, raw = row["posterCode"], row["raw"]
+    code, number = proof["code"], proof["version"]
+    body = "兑换码：" + code + "\n" + proof["wording"]
+    _, event = _section(raw, row["lastVerifiedAt"], (), "code", number + "版本前瞻兑换码 · " + code,
+                        body, code, code=code, version=number)
+    if event:
+        event.update(assets=[{"url": proof["image"], "alt": "官方兑换码长图"}], expiresEvidenceUrl=raw["url"],
+                     firstDiscoveredAt=row["firstDiscoveredAt"], updatedAt=row["updatedAt"],
+                     revisionHistory=row["revisions"])
+    return event
 
 
 def _recruitment(raw, now, extra_hosts):
@@ -94,6 +111,23 @@ def compound_notice(raw, now, extra_hosts, notice, events):
 
     if "兑换码" in body or "礼包码" in body:
         known = {code for event in events for code in (event.get("codes") or [])}
+        version = VERSION.search(title)
+        if version and "前瞻" in title:
+            for block in CODE_BLOCK.finditer(body):
+                expiry = list(code_expiries(raw, block["expiry"]))
+                if len(expiry) != 1:
+                    continue
+                for code in block["codes"].split():
+                    if code in known or code.isdigit():
+                        continue
+                    _, event = _section(raw, now, extra_hosts, "code", version[1]+"版本前瞻兑换码 · "+code,
+                                        "兑换码："+code+"\n"+expiry[0][1], code, code=code, version=version[1])
+                    if event and instant(event["publishedAt"]) and instant(event["publishedAt"]) <= instant(now):
+                        event.update(startCondition="官方已公布兑换码", startConditionMet=True,
+                                     startTimePrecision="relative", startTimeConfidence="official",
+                                     expiresEvidenceUrl=event["sourceUrl"])
+                        events.append(event)
+                        known.add(code)
         for match in CODE_LINE.finditer(body):
             code = match["code"]
             if code in known:

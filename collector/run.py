@@ -16,12 +16,13 @@ from itertools import permutations
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from .broadcast import confirm_ended
 from .polling import NORMAL_REFRESH_MINUTES, plan, retry_deadlines
 from .editorial import bind_event_art, bind_version_art
 from .banner_windows import SHORT_WISH, WARP_TITLE, WISH_TITLE, normalized, reconcile_banners, same_endpoint
 from .banner_evidence import reconcile_channel_reports, subjects
 from .cn_banner_details import reconcile_shadow_banners
-from .compound_notice import same_preload_confirmation
+from .compound_notice import poster_event, same_preload_confirmation
 from .activity_identity import ACTIVITY_TYPES, activity_title, same_activity_window
 from .announcements import merge_announcements
 from .version_launch import checked_version, opening_evidence_available, period_versions
@@ -59,9 +60,12 @@ def read_state(path):
     return data
 
 
-def initial_art_enrichment(before, after):
+def initial_enrichment(before, after):
     metadata = after.get("metadata") or {}
     fields = {"articleCover","imageSections","bodyLeadImage"}.intersection(metadata).difference(before.get("metadata") or {})
+    if (metadata.get("eventType") == "code" and metadata.get("startTime") == before.get("publishedAt")
+            and not before.get("metadata", {}).get("startTime")):
+        fields.update(("startTime", "startTimePrecision"))
     if not fields:
         return False
     legacy = {key:value for key,value in metadata.items() if key not in fields}
@@ -83,6 +87,7 @@ def ingest(state, game, documents, reports, now):
             by_source[doc.get("sourceId")].append(doc)
     extra_hosts = tuple(filter(None, (urlsplit(game.get("officialUrl") or "").hostname,)))
     verified_sources = set()
+    publishers = {s["id"] for s in game.get("sources", []) if s.get("type") == "miyoushe"}
     configs = {s["id"]: s for s in game.get("sources", [])}
     for report in reports:
         source_id = report["sourceId"]
@@ -93,21 +98,25 @@ def ingest(state, game, documents, reports, now):
         ok = bool(report.get("ok")) and (bool(rows) or bool(report.get("allowEmpty") and report.get("emptyReason")))
         error = report.get("error")
         config = configs.get(source_id, {})
-        if ok and config.get("type") == "livestream" and "miyoushe" not in verified_sources:
+        partial = bool(report.get("partial") and rows and error and not report.get("ok"))
+        if (ok or partial) and config.get("type") == "livestream" and not publishers.intersection(verified_sources):
+            partial = False
             ok, error = False, "本轮未获得通过校验的官方账号资料，保留上次直播记录"
         # Origin checks may finish earlier than slower games awaited by the coordinator.
         observed = instant(report.get("checkedAt"))
         checked = observed.astimezone(timezone.utc).isoformat(timespec="seconds") if observed and observed <= instant(now) else now
         if report.get("ok") and not rows and not ok:
             error = "来源返回空结果，保留已核实数据"
-        if ok:
+        if ok or partial:
             bad = any(not isinstance(r.get("id"), (str, int)) or not r.get("title") or
                       not safe_url(r.get("url"), extra_hosts) for r in rows)
             previous_count = prior.get("lastGoodCount", 0)
-            if bad or (not report.get("allowEmpty") and previous_count >= 12 and len(rows) < previous_count * 0.35):
+            if bad or (rows and previous_count >= 12 and len(rows) < previous_count * 0.35):
+                partial = False
                 ok, error = False, "返回字段不完整或条目数骤降，保留已核实数据"
-        if ok:
+        if ok and rows:
             verified_sources.add(source_id)
+        if ok or partial:
             for doc in rows:
                 uid = stable(game["id"], source_id, doc["id"])
                 if uid in seen:
@@ -118,7 +127,7 @@ def ingest(state, game, documents, reports, now):
                 changed = digest != old.get("hash")
                 if (changed or old.get("parserVersion") != PARSER_VERSION or
                         old.get("parserBannerName") != game.get("bannerName")):
-                    revised = changed and not (old and initial_art_enrichment(old["raw"],doc))
+                    revised = changed and not (old and initial_enrichment(old["raw"],doc))
                     notice, events = parse_document(doc, checked, extra_hosts, game_name=game.get("name"),
                                                    banner_name=game.get("bannerName"))
                     revisions = old.get("revisions", [])
@@ -136,10 +145,20 @@ def ingest(state, game, documents, reports, now):
                                             "revisions": revisions, "archive": archive, "parserVersion": PARSER_VERSION,
                                             "parserBannerName":game.get("bannerName"), "announcement": notice, "events": events}
                 state["records"][uid]["lastVerifiedAt"] = checked
+        report = dict(report)
+        if not partial:
+            report.pop("partial", None)
+        if not ok:
+            report.pop("retainedCodes", None)
+            report.pop("allowEmpty", None)
+            report.pop("emptyReason", None)
+            if config.get("type") == "livestream":
+                rooms = report.get("verifiedRooms", []) if partial else []
+                report["verifiedRooms"] = list({r["url"]: r for r in [*prior.get("verifiedRooms", []), *rooms]}.values())[-3:]
         state["sources"][key] = {
-            **report, "sourceId": source_id, "gameId": game["id"], "ok": ok, "count": len(seen) if ok else 0,
+            **report, "sourceId": source_id, "gameId": game["id"], "ok": ok, "count": len(seen),
             "checkedAt": checked, "lastSuccessAt": checked if ok else prior.get("lastSuccessAt"),
-            "lastGoodCount": len(seen) if ok else prior.get("lastGoodCount", 0),
+            "lastGoodCount": len(seen) if ok and seen else prior.get("lastGoodCount", 0),
             "error": None if ok else short(error or "来源暂不可用", 240),
             "consecutiveFailures": 0 if ok else prior.get("consecutiveFailures", 0) + 1,
             "parserVersion": PARSER_VERSION, "refreshIntervalMinutes": NORMAL_REFRESH_MINUTES}
@@ -170,6 +189,10 @@ def ingest(state, game, documents, reports, now):
 def group_identity(e):
     if e.get("publicLaunch") and e.get("startDate"):
         return (e["gameId"], e["server"], "public-launch", e["startDate"])
+    if e["eventType"] == "code" and e.get("code") and e.get("version"):
+        return (e["gameId"], e["server"], "code", e["version"], e["code"])
+    if e["eventType"] == "livestream" and e.get("version"):
+        return (e["gameId"], e["server"], "livestream", e["version"])
     if e["eventType"] in ACTIVITY_TYPES:
         return (e["gameId"], e["server"], e["eventType"], activity_title(e))
     title = re.sub(r"^\s*(?:【(?:公告|活动|资讯|补给)】|\[(?:公告|资讯)\])\s*", "", e["title"])
@@ -184,6 +207,12 @@ def linked(a, b, reprints=None):
         return True
     if same_preload_confirmation(a, b):
         return True
+    if a["eventType"] == "code" and a.get("version") and a.get("code"):
+        return a["version"] == b.get("version") and a["code"] == b.get("code")
+    if a["eventType"] == "livestream" and a.get("version") and a["version"] == b.get("version"):
+        # Explicitly numbered broadcasts of the same version are separate sessions.
+        return re.findall(r"第[一二三四五六七八九十\d]+[期场]|[上下]半场", a["title"]) == re.findall(
+            r"第[一二三四五六七八九十\d]+[期场]|[上下]半场", b["title"])
     if a["adapterId"] == b["adapterId"]:
         return False
     if a.get("version") and b.get("version") and a["version"] != b["version"]:
@@ -318,7 +347,9 @@ def merge_events(items, raw_documents=()):
     def source_order(event):
         table = event.get("supplyTableImageUrl")
         verified_table = table and table == event.get("windowEvidenceUrl") and event.get("endTime") and not event.get("conflict")
-        return (not bool(event.get("yearEvidenceUrl")), not bool(verified_table), event.get("sourceTier") or "P9", event["eventId"])
+        direct_code = event["eventType"] == "code" and event.get("startTime")
+        return (not bool(direct_code), not bool(event.get("yearEvidenceUrl")), not bool(verified_table),
+                event.get("sourceTier") or "P9", event["eventId"])
 
     for e in sorted(items, key=source_order):
         if e.get("milestoneKind") == "version_launch" and release_number(e.get("version")):
@@ -340,6 +371,9 @@ def merge_events(items, raw_documents=()):
                                        and e[side + "TimeConfidence"] in ("official", "official_rule"))):
                 for suffix in ("Time", "Date", "TimeConfidence", "TimePrecision"):
                     match[side + suffix] = e[side + suffix]
+                match.pop(side + "EvidenceState", None)
+                if side == "start" and e.get("milestoneKind") == "broadcast_start":
+                    match["milestoneKind"] = e["milestoneKind"]
     return [e for candidates in groups.values() for e in candidates] + [merge_version_launch(reports) for reports in launches.values()]
 
 
@@ -378,7 +412,9 @@ def health(reports):
     if not reports:
         return "unconfigured"
     count = sum(bool(r["ok"]) for r in reports)
-    return "ok" if count == len(reports) else ("partial" if count else "error")
+    if count == len(reports):
+        return "ok"
+    return "partial" if count or any(r.get("partial") for r in reports) else "error"
 
 
 def latest(values):
@@ -479,7 +515,9 @@ def materialize(registry, state, now):
             if raw["gameId"] != gid:
                 continue
             verified = row["lastVerifiedAt"]
-            stale = instant(verified) < cutoff or not source_map.get((gid, raw["sourceId"]), {}).get("ok")
+            source = source_map.get((gid, raw["sourceId"]), {})
+            accepted = source.get("ok") or (source.get("partial") and verified == source.get("checkedAt"))
+            stale = instant(verified) < cutoff or not accepted
             raw_documents.append(dict(raw, lastVerifiedAt=verified, isStale=stale))
             if not stale:
                 fresh.append(raw)
@@ -502,6 +540,12 @@ def materialize(registry, state, now):
             as_of = min(generated, instant(verified))
             from_document = [dict(copy.deepcopy(e), displayUntil=display_until, lastVerifiedAt=verified, isStale=stale) for e in row["events"]
                              if (in_feed or version_reward(e)) and opening_evidence_available(e, as_of)]
+            if row.get("posterCode") and (code := poster_event(row)):
+                from_document.append(dict(code, displayUntil=display_until, lastVerifiedAt=verified, isStale=stale))
+            if raw["id"] in source.get("retainedCodes", ()) and source.get("ok") and instant(source["checkedAt"]) >= cutoff:
+                for event in from_document:
+                    if event.get("code") and instant(event.get("endTime")) and instant(event["endTime"]) > generated:
+                        event["isStale"] = False
             bind_event_art(raw, from_document)
             document_events[uid] = from_document
             events.extend(from_document)
@@ -516,7 +560,13 @@ def materialize(registry, state, now):
         events = merge_events(reconcile_shadow_banners(events), raw_documents)
         events = apply_corrections(reconcile_channel_reports(events))
         bind_version_art(game, events, cover_documents)
+        rooms = []
+        for report in reports:
+            rooms.extend(report.pop("verifiedRooms", []))
+            report.pop("retainedCodes", None)
         for event in events:
+            if event["eventType"] == "livestream":
+                confirm_ended(event, raw_documents, rooms, generated)
             if event["eventType"] in ACTIVITY_TYPES and not (event.get("conflict") or event.get("reviewRequired")):
                 for field in ACTIVITY_DETAILS:
                     values = [s[field] for s in event["additionalSources"] if s.get(field)]
@@ -615,6 +665,7 @@ def materialize(registry, state, now):
         # Older text-only notices remain available on the game page. Keep the overview small.
         visible = [e for e in events if e["status"] in ("upcoming", "active","deadline", "scheduled_today") or listed_banner(e, public, generated) or
                    (e["status"] in ("unknown", "awaiting_confirmation") and not e["isStale"] and
+                    not (e["eventType"] == "livestream" and instant(e["startTime"]) and instant(e["startTime"]) <= generated) and
                     ((e["publishedAt"] or "")[:10] >= (generated-timedelta(days=14)).date().isoformat()
                      or (e["endTime"] or e["endDate"] or "")[:10] >= now[:10]))]
         public["supportedTypes"] = sorted({e["eventType"] for e in events})
@@ -774,6 +825,20 @@ def run(registry, state_dir, output, collect, adaptive=False):
             save_bytes(save_path, gzip.compress(canonical(state), compresslevel=6, mtime=0))
         print(json.dumps({"attemptedSources": 0, "status": "skipped", "reason": "no sources due"}))
         return None
+    # Freeze discovery hints before any worker's result is ingested. The live adapter
+    # must still re-check the current publisher and every room it reuses.
+    for game in selected:
+        for src in game["sources"]:
+            if src.get("type") != "livestream":
+                continue
+            config = next(g for g in registry if g["id"] == game["id"])
+            game["_liveBiz"] = next((s["code"] for s in config["sources"] if s.get("code")), None)
+            game["_liveFeeds"] = [s["id"] for s in config["sources"] if s.get("type") in ("cms", "notices")]
+            game["_verifiedRooms"] = state["sources"].get(game["id"] + "/" + src["id"], {}).get("verifiedRooms", [])
+            feeds = {s["id"] for s in config["sources"] if s.get("type") in ("miyoushe", "livestream", "cms", "notices")}
+            game["_liveHistory"] = [r["raw"] for r in state["records"].values()
+                                    if r["raw"]["gameId"] == game["id"] and r["raw"]["sourceId"] in feeds
+                                    and news_display_until(r) >= started.timestamp() * 1000]
     with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
         submitted = [(g,pool.submit(collect,g)) for g in selected]
         for game,future in submitted:
@@ -783,6 +848,8 @@ def run(registry, state_dir, output, collect, adaptive=False):
                 source_ids = [s["id"] for s in game["sources"]]
                 documents, reports = [], [{"sourceId": k, "gameId": game["id"],"ok":False,"error":type(exc).__name__} for k in source_ids]
             ingest(state, game, documents, reports, datetime.now(timezone.utc).isoformat(timespec="seconds"))
+    from .calendar_ocr import recover_poster_codes
+    recover_poster_codes(registry, state, datetime.now(timezone.utc))
     now = datetime.now(timezone.utc).isoformat(timespec="seconds")
     track_changes(state, now)
     files = materialize(registry, state, now)

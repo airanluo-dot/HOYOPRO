@@ -313,10 +313,10 @@ def birthday_rerun_sections(parent, body):
 
 def official_opening(event, body, *, require_broadcast=False):
     """Subject-specific single milestones, never dates of a different activity in a preview."""
-    from .parser import CLOCK_TAG, FOREIGN_ZONE, _calendar_value
+    from .parser import CLOCK_TAG, FOREIGN_ZONE, SCHEDULE_SPAN, _calendar_value, window_fields
     kind = event["eventType"]
     if kind == "livestream":
-        subject, actions, marker = r"(?:前瞻(?:特别)?节目|前瞻直播)", r"(?:正式)?(?:开播|播出|直播|开启)", "broadcast_start"
+        subject, actions, marker = r"(?:前瞻(?:特别)?节目|前瞻直播|本期节目|本次节目)", r"(?:正式)?(?:开播|播出|直播|开启)", "broadcast_start"
     elif kind == "preload":
         subject, actions, marker = r"(?:版本)?预下载", r"(?:正式)?(?:开启|开放|开始)", "preload_start"
     elif kind == "test" and "资格发放" in event["title"]:
@@ -335,16 +335,44 @@ def official_opening(event, body, *, require_broadcast=False):
         # A weekday annotates the already-stated date and does not increase its precision.
         line=re.sub(r"[（(](?:本周|本星期|星期|周)[一二三四五六日天][)）]"," ",line)
         match=re.search(subject+r"[，,\s]*"+timing+r"\s*("+DATE_TOKEN+r")\s*("+actions+")",line)
+        if kind == "livestream" and not match:
+            match = re.match(r"\s*(" + DATE_TOKEN + r")\s*[,，]\s*(?:请|敬请)?锁定官方直播间", line)
+        if kind == "livestream" and not require_broadcast and not match:
+            label = re.search(r"(?:开播|直播|播出)(结束)?时间\s*[:：]?\s*", line)
+            if not label:
+                continue
+            span = SCHEDULE_SPAN.match(line, label.end())
+            if span and not label[1] and span["first"]:
+                event.update(window_fields(event, span), milestoneKind=marker)
+                return
+            match = re.match(r"(" + DATE_TOKEN + r")", line[label.end():])
+            if match and label[1]:
+                point, inferred = _calendar_value(event, match[1], following=True)
+                if point:
+                    put_time(event, "end", point)
+                    if inferred:
+                        event["endTimeConfidence"] = "official_rule"
+                    event["originalTimeText"] = line
+                continue
         if match:
             completed=kind=="test" and re.search(r"完毕|完成",match[2])
             side="end" if completed else "start"
-            if event.get(side+"Time") or event.get(side+"Date"):
-                return
             point,inferred=_calendar_value(event,match[1])
+            existing = event.get(side+"Time") or event.get(side+"Date")
+            if existing:
+                if kind != "livestream":
+                    return
+                if point and existing != point[1] and (
+                        existing[:10] != point[1][:10] or event.get("startTime") and point[0] != "day"):
+                    event["reviewRequired"] = True
+                if not point or not event.get("startDate") or point[0] == "day":
+                    continue
+                event["startDate"] = None
             if point:
                 put_time(event,side,point)
                 if inferred:
                     event[side+"TimeConfidence"]="official_rule"
                     event["calendarYearBasis"]="按发布本场直播、预下载或资格通知的官方公告日期核实年份。"
                 event.update(milestoneKind=marker,originalTimeText=match[0],sourceText=short(original,350))
-            return
+            if kind != "livestream" or require_broadcast:
+                return

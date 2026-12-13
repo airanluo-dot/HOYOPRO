@@ -6,27 +6,11 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
-from time import sleep
-from urllib.error import HTTPError, URLError
+from urllib.error import HTTPError
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from collector.calendar_ocr import read_image, valid_image_url
+from collector.calendar_ocr import download_poster, valid_image_url
 from PIL import Image, ImageOps
 from palette import themed
-
-
-def download_poster(url):
-    for delay in (1, 3, None):
-        try:
-            return read_image(url)
-        except HTTPError as exc:
-            retry_after = exc.headers is not None and exc.headers.get('Retry-After') is not None
-            if delay is None or retry_after or exc.code not in (408, 500, 502, 503, 504):
-                raise
-            exc.close()
-        except (URLError, TimeoutError, ConnectionError):
-            if delay is None:
-                raise
-        sleep(delay)
 
 
 def run():
