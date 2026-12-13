@@ -8,7 +8,7 @@ from urllib.parse import urlsplit
 from .version_windows import DELIMITER, LOGIN_REWARD, LOGIN_SPAN, VERSION_SPAN, release_number, version_fields
 
 TZ = timezone(timedelta(hours=8))
-PARSER_VERSION = "1.11.0"
+PARSER_VERSION = "1.11.1"
 PRIORITY = {"launch": 0, "test": 0, "version": 0, "banner": 1, "livestream": 1,
             "reward": 1, "code": 1, "activity": 2, "maintenance": 2, "preload": 2,
             "cycle": 2, "claim": 2, "shop": 2, "web": 2, "development": 3}
@@ -791,7 +791,7 @@ def _parse_document(raw, now, extra_hosts, keep_release_notice, banner_name=None
                     e[key].extend(re.findall(r"[「“]([^」”\n]{1,45})[」”]", group[1]))
             e[key] = list(dict.fromkeys(e[key]))
     if kind == "code":
-        codes = list(dict.fromkeys(re.findall(r"(?:兑换码|礼包码)\s*[：:]\s*([A-Z\d]{6,32})(?![A-Z\d])", body)))
+        codes = list(dict.fromkeys(re.findall(r"(?:兑换码|礼包码)\s*[：:]\s*([A-Za-z0-9]{6,32})(?![A-Za-z0-9])", body)))
         if len(codes) == 1:
             e["code"] = codes[0]
         if metadata.get("code") and metadata["code"] in body:

@@ -337,6 +337,15 @@ def official_opening(event, body, *, require_broadcast=False):
         match=re.search(subject+r"[，,\s]*"+timing+r"\s*("+DATE_TOKEN+r")\s*("+actions+")",line)
         if kind == "livestream" and not match:
             match = re.match(r"\s*(" + DATE_TOKEN + r")\s*[,，]\s*(?:请|敬请)?锁定官方直播间", line)
+        countdown = None
+        if kind == "livestream" and not require_broadcast and not match:
+            countdown = re.search(subject+r"将于\s*(\d{1,2}:\d{2})\s*\((\d{1,2})(小时|分钟)后\)\s*"+actions, line)
+            published = instant(event.get("publishedAt"))
+            if countdown and published:
+                minutes = int(countdown[2]) * (60 if countdown[3] == "小时" else 1)
+                target = published.astimezone(TZ) + timedelta(minutes=minutes)
+                if target.strftime("%H:%M") == countdown[1].zfill(5):
+                    match = countdown
         if kind == "livestream" and not require_broadcast and not match:
             label = re.search(r"(?:开播|直播|播出)(结束)?时间\s*[:：]?\s*", line)
             if not label:
@@ -357,7 +366,10 @@ def official_opening(event, body, *, require_broadcast=False):
         if match:
             completed=kind=="test" and re.search(r"完毕|完成",match[2])
             side="end" if completed else "start"
-            point,inferred=_calendar_value(event,match[1])
+            if match is countdown:
+                point, inferred = ("minute", target.replace(second=0, microsecond=0).isoformat()), True
+            else:
+                point,inferred=_calendar_value(event,match[1])
             existing = event.get(side+"Time") or event.get(side+"Date")
             if existing:
                 if kind != "livestream":
@@ -373,6 +385,8 @@ def official_opening(event, body, *, require_broadcast=False):
                 if inferred:
                     event[side+"TimeConfidence"]="official_rule"
                     event["calendarYearBasis"]="按发布本场直播、预下载或资格通知的官方公告日期核实年份。"
+                    if match is countdown:
+                        event["calendarYearBasis"]="开播时刻与官方发文时间加倒计时一致，据此确定日期。"
                 event.update(milestoneKind=marker,originalTimeText=match[0],sourceText=short(original,350))
             if kind != "livestream" or require_broadcast:
                 return

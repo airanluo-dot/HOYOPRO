@@ -460,6 +460,48 @@ def room_links(body):
     return re.findall(r'https://webstatic\.mihoyo\.com/bbs/event/live/[a-zA-Z0-9_./?&%#=-]+', unescape(body))
 
 
+def pinned_code(game, src, post):
+    """An issuer may explicitly direct readers to a pinned reply during a redemption window."""
+    from .parser import SCHEDULE_SPAN, code_expiries, instant, window_fields
+
+    def window(record, body):
+        deadlines = list(code_expiries(record, body))
+        if len(deadlines) == 1 and (span := SCHEDULE_SPAN.search(deadlines[0][1])) and span["first"]:
+            return window_fields(record, span)
+        return {}
+
+    period = window(post, post["text"])
+    start, end = instant(period.get("startTime")), instant(period.get("endTime"))
+    now = datetime.now(CN)
+    if not start or not end or not start <= now < end:
+        return
+    uid, key = post["metadata"]["uid"], post["id"].split(":", 1)[1]
+    data = api(url_at("https://bbs-api.miyoushe.com/post/wapi/getPostReplies", post_id=key, size=20, order_type=1))
+    pin = str(data["pin_reply_id"])
+    if str(data["post_owner_uid"]) != uid:
+        raise ValueError("发码帖作者不符")
+    if pin in ("", "0"):
+        return
+    item = next((r for r in rows(data) if str(r["reply"]["reply_id"]) == pin), None)
+    if (not item or not pin.isdigit() or item.get("is_lz") is not True or str(item["reply"]["post_id"]) != key
+            or not verified(dict(post=item["reply"], user=item.get("user")), src, uid)):
+        raise ValueError("发码置顶回复归属无法核实")
+    reply = item["reply"]
+    inserts = reply.get("struct_content") or []
+    if isinstance(inserts, str):
+        inserts = json.loads(inserts)
+    body = "".join(op["insert"] for op in inserts if isinstance(op.get("insert"), str)).strip() or reply["content"]
+    published = from_unix(reply["created_at"])
+    confirmed = window({"publishedAt": published}, body)
+    codes = re.findall(r"(?m)^[ \t]*(?:兑换码|礼包码)[：:][ \t]*([A-Za-z0-9]{6,32})[ \t]*$", body)
+    if (not published or instant(published) > now or len(codes) != 1 or codes[0].isdigit() or
+            any(confirmed.get(k) != period[k] for k in ("startTime", "endTime"))):
+        raise ValueError("官号置顶兑换码或有效期未与原帖核实")
+    return doc(game, src, key+"-reply-"+pin, "兑换码 · "+codes[0], body,
+               post["url"]+"#:~:text="+codes[0], published, eventType="code", code=codes[0], uid=uid,
+               expiresEvidenceUrl=post["url"], evidenceTimeText=period["originalTimeText"], **period)
+
+
 def miyoushe(game, src):
     from .supply_table import supply_table_metadata
     categories = {}
@@ -520,7 +562,14 @@ def miyoushe(game, src):
             if data.get("is_last") or not items or not following or following == next_offset:
                 break
             next_offset = following
-    return output.collect(src["authors"], author)
+    output.collect(src["authors"], author)
+    if not output.error:
+        def supplement(post):
+            if code := pinned_code(game, src, post):
+                output.append(code)
+        invitations = [p for p in output if re.search(r"评论区[^。\n]{0,20}(?:兑换码|礼包码)", p["text"])]
+        output.collect(invitations, supplement)
+    return output
 
 
 def launcher(game, src):

@@ -60,16 +60,17 @@ def read_state(path):
     return data
 
 
-def initial_enrichment(before, after):
+def same_source_content(before, after):
+    """Source edit timestamps can drift while the article and its evidence are identical."""
     metadata = after.get("metadata") or {}
     fields = {"articleCover","imageSections","bodyLeadImage"}.intersection(metadata).difference(before.get("metadata") or {})
     if (metadata.get("eventType") == "code" and metadata.get("startTime") == before.get("publishedAt")
             and not before.get("metadata", {}).get("startTime")):
         fields.update(("startTime", "startTimePrecision"))
-    if not fields:
-        return False
-    legacy = {key:value for key,value in metadata.items() if key not in fields}
-    return dict(after,metadata=legacy) == before
+    fields.add("revisedAt")
+    def content(row):
+        return dict(row, metadata={k:v for k,v in (row.get("metadata") or {}).items() if k not in fields})
+    return content(before) == content(after)
 
 
 def version_reward(event):
@@ -127,7 +128,7 @@ def ingest(state, game, documents, reports, now):
                 changed = digest != old.get("hash")
                 if (changed or old.get("parserVersion") != PARSER_VERSION or
                         old.get("parserBannerName") != game.get("bannerName")):
-                    revised = changed and not (old and initial_enrichment(old["raw"],doc))
+                    revised = changed and not (old and same_source_content(old["raw"],doc))
                     notice, events = parse_document(doc, checked, extra_hosts, game_name=game.get("name"),
                                                    banner_name=game.get("bannerName"))
                     revisions = old.get("revisions", [])
@@ -144,6 +145,8 @@ def ingest(state, game, documents, reports, now):
                                             "firstDiscoveredAt": first, "updatedAt": updated,
                                             "revisions": revisions, "archive": archive, "parserVersion": PARSER_VERSION,
                                             "parserBannerName":game.get("bannerName"), "announcement": notice, "events": events}
+                    if not revised and "posterCode" in old:
+                        state["records"][uid]["posterCode"] = old["posterCode"]
                 state["records"][uid]["lastVerifiedAt"] = checked
         report = dict(report)
         if not partial:

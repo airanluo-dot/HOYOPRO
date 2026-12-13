@@ -12,14 +12,14 @@ RECRUIT_WINDOW = re.compile(
 )
 CODE_LINE = re.compile(
     r"(?m)^[✨⭐★* \t]*(?:(?:公测|版本)?前瞻(?:特别)?)?(?:兑换码|礼包码)[ \t]*[：:][ \t]*"
-    r"(?P<code>[A-Z0-9]{6,32})(?:[，,]\s*兑换可得(?P<reward>[^\n。；;]{1,100})|"
-    r"[（(](?P<items>[^\n（）()]{1,100})[）)])[。 \t]*$"
+    r"(?P<code>[A-Za-z0-9]{6,32})(?:[，,]\s*兑换可得(?P<reward>[^\n。；;]{1,100})|"
+    r"[（(](?P<items>[^\n（）()]{1,100})[）)])?[。 \t]*$"
 )
 CODE_EXPIRY = re.compile(r"^[*※ \t]*(?:本次)?(?:兑换码|礼包码)(?:有效期|使用期限|有效至|将于)[^\n]{1,120}$")
 CODE_BLOCK = re.compile(
     r"(?m)^[*※ \t]*(?:本次|本期)?(?:前瞻(?:特别)?节目|直播)?(?:兑换码|礼包码)"
     r"(?:[（(][^）)\n]{1,60}[）)])?[：:][ \t]*\n"
-    r"(?P<codes>(?:[ \t]*[A-Z0-9]{6,32}[ \t]*\n){1,12})(?P<expiry>[^\n]{1,140})$")
+    r"(?P<codes>(?:[ \t]*[A-Za-z0-9]{6,32}[ \t]*\n){1,12})(?P<expiry>[^\n]{1,140})$")
 PRELOAD_CONFIRM = re.compile(r"《[^》\n]{1,40}》预下载现已开启")
 PROMO_NAME = re.compile(r"官网活动页(?:面)?参与「([^」\n]{2,40})」活动")
 ACTIVITY_WINDOW = re.compile(r"(?m)^[✨⭐★* ▌【\t]*活动时间[】 \t：:]+([^\n]+)")
@@ -130,13 +130,13 @@ def compound_notice(raw, now, extra_hosts, notice, events):
                         known.add(code)
         for match in CODE_LINE.finditer(body):
             code = match["code"]
-            if code in known:
+            reward = (match["reward"] or match["items"] or "").strip()
+            if code in known or (not reward and (code.isdigit() or not notice)):
                 continue
             excerpt = match[0].strip()
             next_line = body[match.end():].lstrip("\r\n").split("\n", 1)[0]
             if CODE_EXPIRY.fullmatch(next_line):
                 excerpt += "\n" + next_line
-            reward = (match["reward"] or match["items"]).strip()
             _, event = _section(raw, now, extra_hosts, "code", "兑换码 · " + code,
                                 excerpt, code, code=code, reward=reward)
             if event:

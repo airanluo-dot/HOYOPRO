@@ -252,6 +252,77 @@ class Rooms(unittest.TestCase):
 
 
 class BroadcastEvidence(unittest.TestCase):
+    def test_pinned_author_code_requires_same_post_game_identity_and_validity_window(self):
+        label = "兑换码有效期：2034年12月31日20:00-1月1日23:59"
+        original = article("装扮上新", "请在本帖评论区领取兑换码\n"+label)
+        author = dict(uid=AUTHOR, certification=dict(type=1, label=FEED["authors"][AUTHOR]))
+        reply = dict(game_id=123, uid=AUTHOR, post_id="1", reply_id="82", created_at=int(NOW.timestamp())-60,
+                     struct_content=json.dumps([dict(insert="兑换码：windyblue\n"+label)]))
+        owner = dict(reply=reply, user=author, is_lz=True)
+        player = dict(owner, is_lz=False, reply=dict(reply, uid="9", reply_id="20"))
+        valid = dict(post_owner_uid=AUTHOR, pin_reply_id="82", list=[player, owner])
+        with patch.object(sources, "api") as api, patch.object(sources, "datetime", wraps=datetime) as clock:
+            for when in (NOW-timedelta(days=1), NOW+timedelta(days=3)):
+                clock.now.return_value = when
+                self.assertIsNone(sources.pinned_code(GAME, FEED, original))
+                api.assert_not_called()
+            clock.now.return_value = NOW
+            api.return_value = valid
+            result = sources.pinned_code(GAME, FEED, original)
+            _, (gift,) = parse_document(result, NOW.isoformat())
+            self.assertEqual((gift["code"], status(gift, NOW)), ("windyblue", "active"))
+            self.assertEqual(gift["endTime"], "2035-01-01T23:59:00+08:00")
+            self.assertNotEqual(gift["startTime"], gift["publishedAt"])
+            self.assertEqual(gift["expiresEvidenceUrl"], original["url"])
+            api.return_value = dict(valid, pin_reply_id="0")
+            self.assertIsNone(sources.pinned_code(GAME, FEED, original))
+            for bad in (dict(valid, post_owner_uid="9"), dict(valid, pin_reply_id="20"),
+                        dict(valid, list=[dict(owner, user=dict(author, certification={}))]),
+                        *(dict(valid, list=[dict(owner, reply=dict(reply, **fields))]) for fields in
+                          (dict(is_deleted=1), dict(post_id="9"), dict(game_id=999), dict(uid="9"),
+                           dict(struct_content=reply["struct_content"].replace("23:59","21:40"))))):
+                api.return_value = bad
+                with self.assertRaises(ValueError):
+                    sources.pinned_code(GAME, FEED, original)
+
+    def test_upstream_edit_timestamp_alone_does_not_displace_real_archives(self):
+        post = article(revisedAt=NOW.isoformat())
+        reports = [dict(sourceId=FEED["id"], ok=True)]
+        state, _ = snapshot([post], reports)
+        before, = state["records"].values()
+        newer = article(revisedAt=(NOW+timedelta(seconds=1)).isoformat())
+        snapshot([newer], reports, state, NOW+timedelta(minutes=1))
+        row, = state["records"].values()
+        self.assertEqual((row["revisions"], row["archive"], row["updatedAt"], row["sourceHash"]),
+                         ([], [], before["updatedAt"], before["sourceHash"]))
+        self.assertNotEqual(row["lastVerifiedAt"], before["lastVerifiedAt"])
+        snapshot([dict(newer, text="官方更正")], reports, state, NOW+timedelta(minutes=2))
+        changed, = state["records"].values()
+        self.assertEqual((len(changed["revisions"]), changed["archive"][0]["raw"]), (1, newer))
+
+    def test_standalone_codes_keep_case_and_never_inherit_activity_dates(self):
+        body = ("活动时间：12月25日-1月20日\n兑换码：MIXED33case\n头像预览\n"
+                "礼包码：GiftWithCase\n※每个账号限用一次。")
+        _, events = parse_document(article("每日签到正式上线", body), NOW.isoformat())
+        gifts = [e for e in events if e["eventType"] == "code"]
+        self.assertEqual([e["code"] for e in gifts], ["MIXED33case", "GiftWithCase"])
+        self.assertTrue(all(status(e, NOW) == "unknown" and not e["endDate"] for e in gifts))
+        _, (direct,) = parse_document(article("兑换码", "兑换码：MIXED33case"), NOW.isoformat())
+        self.assertEqual(direct["codes"], ["MIXED33case"])
+        for line in ("兑换码示例：Example12", "兑换码：Example12（示例）请勿使用", "兑换码：12345678"):
+            self.assertFalse(parse_document(article("每日签到正式上线", line), NOW.isoformat())[1])
+
+    def test_relative_broadcast_requires_clock_and_matching_official_countdown(self):
+        for clock, expected in [("00:00（3小时后）", "2035-01-01T00:00:00+08:00"),
+                                ("23:00（2小时后）", "2034-12-31T23:00:00+08:00"),
+                                ("23:00（3小时后）", None), ("23:00", None)]:
+            doc = article("公测前瞻特别节目即将开始", "前瞻特别节目将于"+clock+"正式开播。")
+            _, (event,) = parse_document(doc, NOW.isoformat())
+            self.assertEqual(event["startTime"], expected)
+            self.assertIsNone(event["endTime"])
+            if expected:
+                self.assertEqual(event["startTimeConfidence"], "official_rule")
+
     def test_code_deadline_language_precision_and_rollover(self):
         for phrase, precision, date in [
             ("兑换码将于11月22日 23:59:59失效", "second", "2034-11-22T23:59:59+08:00"),
