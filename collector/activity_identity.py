@@ -37,6 +37,10 @@ def same_activity_window(a, b):
         if left and right and left != right:
             return False
 
+    if a.get("endVersion") or b.get("endVersion"):
+        return (all(a.get(k) and a[k] == b.get(k) for k in ("startVersion", "endVersion", "startCondition", "endCondition"))
+                and a.get("reward") == b.get("reward"))
+
     period = a.get("limitedToVersion")
     if period and period == b.get("limitedToVersion"):
         return (a.get("endCondition") == b.get("endCondition") == period + "版本结束前" and

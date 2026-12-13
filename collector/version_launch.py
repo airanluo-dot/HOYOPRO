@@ -3,6 +3,7 @@ import re
 import unicodedata
 
 from .parser import CLOCK_TAG, DATE_TOKEN, FOREIGN_ZONE, TZ, VERSION, _calendar_value, instant, put_time, short, valid_day
+from .version_windows import release_number
 
 SUBJECT = re.compile(r"(?:《(?P<game>[^》\n]{1,60})》\s*)?(?:全新\s*)?[vV]?"
                      r"(?P<version>\d{1,2}\.\d{1,2}(?:\.\d{1,2})?)\s*版本\s*"
@@ -92,3 +93,47 @@ def opening_evidence_available(event, as_of):
         if (exact and exact > as_of) or (valid_day(value) and value > day):
             return False
     return True
+
+
+def checked_version(raw, verified, now):
+    """A version statement fetched before it took effect needs another check."""
+    meta = raw.get("metadata") or {}
+    number = release_number(meta.get("currentVersion"))
+    if (not number or raw.get("sourceTier") not in ("P0", "P1", "P2")
+            or meta.get("kind") in ("homepage", "resource") or meta.get("derivedSection") or meta.get("resourceType")
+            or meta.get("timezone", "Asia/Shanghai") != "Asia/Shanghai" or TEST_SERVER.search(raw["title"])
+            or re.search(r"预下载|预更新|前瞻|预告", raw["title"])):
+        return None
+    effective = instant(meta.get("versionEffectiveAt") or raw.get("publishedAt") or verified)
+    if effective and effective <= min(now, instant(verified)):
+        return meta.get("server", "CN"), number
+    return None
+
+
+def period_versions(documents, events, now, observed=None):
+    """Keep the highest confirmed release per server. Only fresh evidence can show availability."""
+    launches = [e for e in events if e.get("milestoneKind") == "version_launch"]
+    conflicts = {(e["server"], release_number(e["version"])) for e in launches if e["status"] == "conflict"}
+    latest = {}
+    fresh = set()
+
+    def record(server, number, url, current):
+        if number and (server, number) not in conflicts:
+            latest[server] = max(latest.get(server, ()), (number, current, url))
+
+    for raw in documents:
+        server = (raw.get("metadata") or {}).get("server", "CN")
+        if not raw["isStale"] and raw.get("sourceTier") in ("P0", "P1", "P2"):
+            fresh.add((server, raw["url"]))
+        if proof := checked_version(raw, raw["lastVerifiedAt"], now):
+            record(*proof, raw["url"], not raw["isStale"])
+    for e in launches:
+        url = e.get("actualOpenSourceUrl")
+        if e["status"] == "ended" and e.get("actualOpenConfirmed") and url:
+            record(e["server"], release_number(e["version"]), url, (e["server"], url) in fresh)
+    if observed:
+        server, version, article, corroboration = observed
+        # A patch and a downloaded package alone don't establish a playable release.
+        if (server, article) in fresh and (server, corroboration) in fresh:
+            record(server, release_number(version), article, True)
+    return latest

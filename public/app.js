@@ -338,6 +338,10 @@ function eventTiming(e) {
   const s = timeState(e,now());
   if (e.isStale && !['ended','cancelled'].includes(s)) return '<span class="timing">当前状态待重新核实</span>';
   if (s==='scheduled_today') return '<span class="timing">'+STATES.scheduled_today+'</span>';
+  if (e.startVersion && e.endVersion && !e.endTime && !e.endDate && ['upcoming','active'].includes(s)) {
+    const span = e.originalTimeText || e.startCondition + '至' + e.endCondition;
+    return '<span class="timing">' + esc(stateLabel(e,now()) + ' · ' + span) + '</span>';
+  }
   const side = relevantSide(e,now());
   if (!side) return '<span class="timing">' + esc(stateLabel(e,now())) + '</span>';
   const p = endpoint(e,side);
@@ -399,6 +403,7 @@ function allGames(games) {
 function scheduleRow(e,section,group) {
   const g = gameById.get(e.gameId);
   const up = [names(e.upCharacters),names(e.upEquipment),names(e.upBangboo)].filter(Boolean).join(' / ');
+  const gift = e.eventType==='reward' && e.reward;
   const options = section==='banners' ? bannerOptions(e).map(([label,roster])=>'<p class="up-list">'+esc(label)+' · '+esc(roster)+'</p>').join('') : '';
   const status = section==='banners' ? bannerLabel(e,now(),group) : '';
   const side = relevantSide(e,now());
@@ -407,6 +412,7 @@ function scheduleRow(e,section,group) {
   const absolute = point?.trusted && Number.isFinite(point.exact) ? '<span class="entry-date">' + esc(formatStamp(e[side+'Time'])) + (side === 'end' ? ' 截止':' 开始') + '</span>' : '';
   return '<li class="entry"'+publishedEnd(e)+(launchDay?' data-version-launch-day="'+esc(launchDay)+'"':'')+'><div class="entry-main"><div class="meta">' + esc([g?.name,typeName(e),status,e.isStale ? '数据可能过期':''].filter(Boolean).join(' / ')) + '</div>' +
     itemButton(e) + (up ? '<p class="up-list">UP · ' + esc(up) + '</p>' : '') +
+    (gift ? '<p class="reward-detail">' + esc(gift) + '</p>' : '') +
     options + '</div><div class="entry-time">' + absolute + eventTiming(e) + '</div></li>';
 }
 function moreLabel(expanded,total) {
@@ -931,8 +937,10 @@ function openEvent(id,refresh=false) {
       bannerLabel(e,now(),bannerGroup(e,gameById.get(e.gameId),now(),[...eventById.values()])) : stateLabel(e,now())],
     ['时间适用范围',e.availabilityScope==='limited_rewards' ? '限时奖励' : e.availabilityScope==='permanent' ? '永久开放内容' : null],
     ['限时结束后',e.permanentContentNote],
-    ['所属版本',e.version],['适用服务器',e.server],['开始',timeLabel(e,'start',now())],['结束',timeLabel(e,'end',now())],
-    ['UP 角色',names(e.upCharacters)],['UP 装备',names(e.upEquipment)],['奖励',Array.isArray(e.rewards) ? names(e.rewards) : e.rewards],
+    ['所属版本',e.startVersion && e.endVersion && e.startVersion!==e.endVersion ? e.startVersion+' 至 '+e.endVersion : e.version],
+    ['适用服务器',e.server],['开始',timeLabel(e,'start',now())],['结束',timeLabel(e,'end',now())],
+    ['UP 角色',names(e.upCharacters)],['UP 装备',names(e.upEquipment)],
+    ['奖励',Array.isArray(e.rewards) ? names(e.rewards) : e.rewards || (e.eventType==='reward' && e.reward)],
     ['UP 邦布',names(e.upBangboo)],...bannerOptions(e),
     ['参与条件',e.conditions],['核实时间',e.lastVerifiedAt ? formatStamp(e.lastVerifiedAt) : null]
   ].filter(([,v]) => v && typeof v !== 'object');
@@ -951,6 +959,7 @@ function openEvent(id,refresh=false) {
     external(e.sourceUrl,'查看官方原文') +
     (artSource && artSource !== e.sourceUrl ? '<p>'+external(artSource,'查看配图原文')+'</p>' : '') +
     (e.supplyTableImageUrl ? '<p>'+external(e.supplyTableImageUrl,'查看官方补给时间表')+'</p>' : '') +
+    (e.versionPeriodUpcoming && e.startConditionSourceUrl && e.startConditionSourceUrl!==e.sourceUrl ? '<p>'+external(e.startConditionSourceUrl,'查看当前版本依据')+'</p>' : '') +
     (e.startConditionMet && e.startConditionSourceUrl!==e.sourceUrl && e.startConditionSourceUrl ? '<p>'+external(e.startConditionSourceUrl,e.startCondition==='公测开服后'?'查看公测开服依据':'查看版本开放依据')+'</p>' : '') +
     (e.actualOpenSourceUrl && e.actualOpenSourceUrl!==e.sourceUrl ? '<p>'+external(e.actualOpenSourceUrl,'查看官方开服确认')+'</p>' : '') +
     (e.endConditionSourceUrl && e.endConditionSourceUrl!==e.sourceUrl ? '<p>'+external(e.endConditionSourceUrl,'查看版本时限依据')+'</p>' : ''),refresh);

@@ -17,6 +17,8 @@ from email.utils import parsedate_to_datetime
 from html.parser import HTMLParser
 from pathlib import Path
 
+from .version_windows import LOGIN_REWARD, LOGIN_SPAN
+
 CN = timezone(timedelta(hours=8))
 MAX_BODY = 12 * 1024 * 1024
 ALLOWED = {"hk4e-ann-api.mihoyo.com", "hkrpg-ann-api.mihoyo.com",
@@ -330,12 +332,12 @@ INCLUDE = re.compile(r"活动|免费|领取|奖励|福利|版本|更新|补给|�
 def relevant(title, body="", game_name=None, published=None):
     if EXCLUDE.search(title):
         return False
-    if INCLUDE.search(title):
+    if INCLUDE.search(title) or LOGIN_REWARD.search(title):
         return True
     if body:
         from .banner_windows import short_wish_name
         from .signal_channels import permanent_channel_notice
-        if short_wish_name(title, body) or permanent_channel_notice(title, body):
+        if short_wish_name(title, body) or permanent_channel_notice(title, body) or LOGIN_SPAN.search(body):
             return True
     from .version_launch import version_launch_statements
     return bool(body and version_launch_statements(title, body, game_name, published))

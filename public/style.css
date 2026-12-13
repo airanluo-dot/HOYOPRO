@@ -159,7 +159,7 @@ dialog::backdrop { background:rgba(14,17,24,.48); }
 }
 .precision-head { margin-top:24px; font-size:1rem; }
 .entry-date { display:block; margin-bottom:3px; color:var(--muted); font-size:.8125rem; }
-.up-list { color:var(--muted); font-size:.875rem; line-height:1.55; margin-top:4px; }
+.up-list,.reward-detail { color:var(--muted); font-size:.875rem; line-height:1.55; margin-top:4px; }
 
 .hero-record {font:inherit;letter-spacing:inherit;text-wrap:inherit;}
 .hero-record:hover {text-decoration:underline;text-underline-offset:4px;}

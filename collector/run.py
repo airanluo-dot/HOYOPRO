@@ -24,7 +24,8 @@ from .cn_banner_details import reconcile_shadow_banners
 from .compound_notice import same_preload_confirmation
 from .activity_identity import ACTIVITY_TYPES, activity_title, same_activity_window
 from .announcements import merge_announcements
-from .version_launch import opening_evidence_available
+from .version_launch import checked_version, opening_evidence_available, period_versions
+from .version_windows import release_number
 from .templates import observed_version
 from .parser import (PARSER_VERSION, PRIORITY, TZ, instant, news_display_until, parse_document,
                      safe_url, short, stable, status, valid_day)
@@ -65,6 +66,14 @@ def initial_art_enrichment(before, after):
         return False
     legacy = {key:value for key,value in metadata.items() if key not in fields}
     return dict(after,metadata=legacy) == before
+
+
+def version_reward(event):
+    """Only an explicit, bounded official reward can outlive the news listing."""
+    return (event.get("eventType") == "reward" and event.get("sourceTier") in ("P0", "P1", "P2")
+            and all(event.get(side + "TimePrecision") == "relative" and event.get(side + "TimeConfidence") == "official"
+                    and release_number(event.get(side + "Version")) for side in ("start", "end"))
+            and not any(event.get(k) for k in ("endTime", "endDate", "cancelled", "reviewRequired", "conflict")))
 
 
 def ingest(state, game, documents, reports, now):
@@ -136,7 +145,13 @@ def ingest(state, game, documents, reports, now):
             "parserVersion": PARSER_VERSION, "refreshIntervalMinutes": NORMAL_REFRESH_MINUTES}
     # A listing page can drop a live event. Preserve it and its verification time.
     # Keep past records bounded after an extended absence, except future deadlines.
-    oldest = instant(now) - timedelta(days=RETAIN_DAYS)
+    generated = instant(now)
+    oldest = generated - timedelta(days=RETAIN_DAYS)
+    confirmed = defaultdict(tuple)
+    for row in state["records"].values():
+        if row["raw"]["gameId"] == game["id"] and (proof := checked_version(row["raw"], row["lastVerifiedAt"], generated)):
+            server, number = proof
+            confirmed[server] = max(confirmed[server], number)
     for key, row in list(state["records"].items()):
         if row["raw"]["sourceId"] not in verified_sources:
             continue
@@ -144,6 +159,9 @@ def ingest(state, game, documents, reports, now):
             continue
         has_future = any((e.get("endTime") or e.get("startTime") or e.get("endDate") or e.get("startDate") or "")[:10] >= now[:10]
                          for e in row["events"])
+        # No number of elapsed days proves that the last eligible version has ended.
+        if any(version_reward(e) and confirmed[e["server"]] <= release_number(e["endVersion"]) for e in row["events"]):
+            continue
         # An official public launch remains a lifecycle fact after it leaves the feed.
         if not has_future and row["raw"].get("metadata", {}).get("lifecycle") != "正式运营":
             del state["records"][key]
@@ -205,6 +223,9 @@ def linked(a, b, reprints=None):
                      or a.get("startAfterDate") and a["startAfterDate"] == b.get("startAfterDate")))
     if same_activity_window(a, b):
         return True
+    if a.get("endVersion") or b.get("endVersion"):
+        # A reused login headline and nearby publication dates don't identify the same offer.
+        return False
     boundary = lambda e: (e["startTime"], e["startDate"], e["endTime"], e["endDate"])
     if any(boundary(a)) and boundary(a) == boundary(b):
         return True
@@ -365,15 +386,6 @@ def latest(values):
     return max(valid, key=instant) if valid else None
 
 
-def release_number(value):
-    if not isinstance(value, str) or not re.fullmatch(r"\d+(?:\.\d+)+", value):
-        return None
-    parts = [int(n) for n in value.split(".")]
-    while len(parts) > 1 and parts[-1] == 0:
-        parts.pop()
-    return tuple(parts)
-
-
 def listed_banner(event, game, now):
     if event["eventType"] != "banner" or event.get("isStale") or "conflict" in (event.get("startEvidenceState"), event.get("endEvidenceState")):
         return False
@@ -404,18 +416,35 @@ def listed_banner(event, game, now):
                 (published and published <= now and published.astimezone(TZ).date() >= today - timedelta(days=14)))
 
 
-def resolve_version_window(event, game, clock):
+def resolve_version_window(event, game, clock, releases=None):
     """An explicit version-only deadline may be known to have passed without an exact end instant."""
-    current = release_number(game.get("currentVersion"))
-    limit = release_number(event.get("limitedToVersion"))
-    if (not current or not limit or not game.get("versionSourceUrl") or
-            event.get("cancelled") or event.get("conflict") or event.get("reviewRequired") or
-            event.get("endTime") or event.get("endDate")):
+    if any(event.get(key) for key in ("cancelled", "conflict", "reviewRequired", "endTime", "endDate")):
+        return
+    first = release_number(event.get("startVersion"))
+    limit = release_number(event.get("endVersion") or event.get("limitedToVersion"))
+    current, source = release_number(game.get("currentVersion")), game.get("versionSourceUrl")
+    fresh = not game.get("currentVersionStale")
+    if first:
+        if (event["eventType"] not in ACTIVITY_TYPES or event.get("sourceTier") not in ("P0", "P1", "P2")
+                or not event.get("server") or not limit or first > limit):
+            return
+        if releases is not None:
+            current, fresh, source = releases.get(event["server"], (None, False, None))
+        elif event["server"] != game.get("versionServer"):
+            return
+    if not current or not source or not limit:
         return
     if current > limit:
-        event.update(endedByRule=True, status="ended", endConditionSourceUrl=game["versionSourceUrl"])
-    elif current == limit and not game.get("currentVersionStale") and status(event, clock) != "upcoming":
-        event.update(versionPeriodActive=True, status="active", endConditionSourceUrl=game["versionSourceUrl"])
+        event.update(endedByRule=True, status="ended", endConditionSourceUrl=source)
+    elif not fresh:
+        return
+    elif first:
+        event.update(startConditionMet=current >= first, startConditionServer=event["server"],
+                     startConditionSourceUrl=source, versionPeriodUpcoming=current < first,
+                     versionPeriodActive=current >= first)
+        event["status"] = status(event, clock)
+    elif current == limit and status(event, clock) != "upcoming":
+        event.update(versionPeriodActive=True, status="active", endConditionSourceUrl=source)
 
 
 def track_changes(state, now):
@@ -463,15 +492,16 @@ def materialize(registry, state, now):
             if row["announcement"]:
                 notice = dict(row["announcement"], displayUntil=display_until, lastVerifiedAt=verified, isStale=stale)
                 notice_rows.append((notice, raw))
-            if generated_ms > display_until:
+            in_feed = generated_ms <= display_until
+            if not in_feed and not any(map(version_reward, row["events"])):
                 continue
-            if meta.get("articleCover") and (instant(raw.get("publishedAt")) or generated) <= generated:
+            if in_feed and meta.get("articleCover") and (instant(raw.get("publishedAt")) or generated) <= generated:
                 cover_documents.append(raw)
             if raw.get("metadata", {}).get("kind") == "resource":
                 resources.append(dict(raw["metadata"], displayUntil=display_until, title=raw["title"], sourceUrl=raw["url"], lastVerifiedAt=verified, isStale=stale))
             as_of = min(generated, instant(verified))
             from_document = [dict(copy.deepcopy(e), displayUntil=display_until, lastVerifiedAt=verified, isStale=stale) for e in row["events"]
-                             if opening_evidence_available(e, as_of)]
+                             if (in_feed or version_reward(e)) and opening_evidence_available(e, as_of)]
             bind_event_art(raw, from_document)
             document_events[uid] = from_document
             events.extend(from_document)
@@ -534,6 +564,8 @@ def materialize(registry, state, now):
                 and (not use_observed or observed[4])):
             key = public["versionServer"], release_number(public["currentVersion"])
             openings.setdefault(key, public["versionSourceUrl"])
+        witness = (public["versionServer"], observed[1], observed[3], observed[4]) if use_observed else None
+        releases = period_versions(raw_documents, events, generated, witness)
         # A later beta or reservation notice cannot undo a confirmed public launch.
         live_update = next((entry for entry in lifecycle_updates if entry[1]["lifecycle"] == "正式运营"), None)
         if game["lifecycle"] not in ("正式运营", "停止运营") and lifecycle_updates:
@@ -557,12 +589,20 @@ def materialize(registry, state, now):
             elif condition == "公测开服后" and launch_source and e["server"] == "CN":
                 e.update(startConditionMet=True, startConditionSourceUrl=launch_source, startConditionServer="CN")
                 e["status"] = status(e, generated)
-            elif public.get("currentVersion") and condition == public["currentVersion"] + "版本更新后":
+            elif not e.get("startVersion") and public.get("currentVersion") and condition == public["currentVersion"] + "版本更新后":
                 e["startConditionMet"] = not public.get("currentVersionStale")
                 e["startConditionSourceUrl"] = public.get("versionSourceUrl")
                 e["status"] = status(e, generated)
             if not banner_update or e["startConditionMet"]:
-                resolve_version_window(e, public, generated)
+                resolve_version_window(e, public, generated, releases)
+            if version_reward(e) and (e.get("versionPeriodActive") or e.get("versionPeriodUpcoming")):
+                # The post still ages out normally. A current version check can sustain its
+                # reward after it leaves a healthy rolling feed, without re-dating the post.
+                report = source_map.get((gid, e["adapterId"]), {})
+                checked = instant(report.get("lastSuccessAt"))
+                if report.get("ok") and checked and checked >= cutoff:
+                    e["isStale"] = False
+                    e.pop("displayUntil", None)
             if (e.get("publicLaunch") and launch_source and e["server"] == "CN" and
                     e.get("startDate") and e["startDate"] <= generated.astimezone(TZ).date().isoformat()):
                 e.update(actualOpenConfirmed=True, actualOpenSourceUrl=launch_source)
@@ -570,6 +610,7 @@ def materialize(registry, state, now):
             if (e.get("publicLaunch") and e["status"] == "upcoming" and not lifecycle_updates
                     and public["lifecycle"] not in ("正式运营", "停止运营")):
                 public.update(lifecycle="即将上线", lifecycleSourceUrl=e["sourceUrl"])
+        events = [e for e in events if generated_ms <= e.get("displayUntil", generated_ms)]
         events.sort(key=lambda e: (e["priority"], e.get("startTime") or e.get("startDate") or "~", e["eventId"]))
         # Older text-only notices remain available on the game page. Keep the overview small.
         visible = [e for e in events if e["status"] in ("upcoming", "active","deadline", "scheduled_today") or listed_banner(e, public, generated) or

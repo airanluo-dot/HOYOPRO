@@ -38,6 +38,9 @@
 | eventId / gameId / eventType | 稳定字符串。事件包括 banner、activity、reward、code、web、version、maintenance、preload、livestream、cycle、shop、claim、test、launch、development |
 | title / description / sourceText | 官方标题或命名、文本摘要、关键原文依据；派生的维护和领取节点会在名称中说明含义 |
 | version / versionName | 可为空的字符串，只从版本公告或事件归属中提取 |
+| startVersion / endVersion | 可选。原文明确给出的起止版本，含首尾两个版本。此时 version 记录起始版本 |
+| endCondition / endedByRule | 结束条件原文及其是否已满足。已核实进入后续版本时，endConditionSourceUrl 给出依据 |
+| versionPeriodUpcoming / versionPeriodActive | 可选。经同一游戏、同一区服的版本证据确认尚未进入窗口或已在窗口内 |
 | server / timezone | 服务范围与时区。国服时间按 Asia/Shanghai 解释；没有明确时间的海外演示不生成国服日程 |
 | startTime / endTime | 明确时刻的 ISO 8601 字符串（带偏移）或 null |
 | startDate / endDate | 日期精度的 YYYY-MM-DD 或 null。与同侧时刻互斥 |
@@ -92,7 +95,11 @@ python3 -m collector.run --reparse
 
 解析器升级会重新检查留存的官方正文，即使旧公告已经退出最新来源列表。重算沿用上次真实核实的时间。活动在明确的截止时刻退出当前列表；截止已确认而开始尚待核对的事项可以出现在截止日程。仅限指定版本的事项可根据官方版本证据结束，具体时刻只有在原文给出时才写入。限时奖励结束后的常驻玩法保留为另一层说明。
 
-`games/{id}/banners.json` 同时提供在期卡池、已公布的卡池预告及仍有依据但开放时间待核实的阵容。使用 `status` 和官方起止条件区分在期与预告。`availableCharacters` 表示官方公布的可获取角色，概率提升角色另列于 `upCharacters`。`startAfterDate` 表示官方公布的日期下界。`events.json` 和 `cycles.json` 提供已确认在期或即将开始的记录，活动分片还包含独立的领取和商店截止节点。游戏详情与各分片统一保留官方发布九周以内的资讯，缺少发布日期时从首次采集算起。公告和关联事件共用同一展示截止时间（`displayUntil`，Unix 毫秒），再次采集不会延长期限。
+`games/{id}/banners.json` 同时提供在期卡池、已公布的卡池预告及仍有依据但开放时间待核实的阵容。使用 `status` 和官方起止条件区分在期与预告。`availableCharacters` 表示官方公布的可获取角色，概率提升角色另列于 `upCharacters`。`startAfterDate` 表示官方公布的日期下界。`events.json` 和 `cycles.json` 提供已确认在期或即将开始的记录，活动分片还包含独立的领取和商店截止节点。
+
+登录赠礼按独立的 `reward` 事件处理。原文仅给出版本区间时，起止精度均为 `relative`，时间和日期字段均为 `null`。同服的当前版本低于起始版本时显示预告（`upcoming`）。确认开服并处于区间内时显示可领取（`active`），确认进入更高版本后结束（`ended`）。预下载、预定上线日期和预计维护结束时间均不触发领取。原文给出确切领取截止时间时沿用该时间。
+
+公告和关联事件通常共用九周展示期（`displayUntil`，Unix 毫秒），从官方发布日期或缺失时的首次采集时间算起。再次采集不会延长期限。对有明确起止版本的官方赠礼，若来源正常且近期核实的同服版本仍支持预告或领取，赠礼事件省略 `displayUntil`。原公告仍按期退出，原文的 `lastVerifiedAt` 保留实际核实时间。仅凭经过天数不会清理尚无版本结束证据的赠礼原文。
 
 `editorialAssets` 保存官方来源地址、原始图片、确认依据及原文标题。多个子活动共享一篇公告时，只接受与当前子标题有明确对应的图。`assets/events.json` 用 `eventIds` 标出每张图对应的事件，用 `preferredFor` 标出适合当前版式的已确认图片。`assets/games.json` 的 `gallerySrc` 专用于游戏级主图。
 

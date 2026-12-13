@@ -108,8 +108,16 @@ export function timeState(e, now) {
   const hasStarted=conditionMet || (pastStart && !start.condition);
   if (permanent) return hasStarted ? 'permanent' : 'unknown';
   const endAhead=end.trusted && (end.exact>now || (end.day && end.day>today));
+  // Only the collector's same-server opening evidence can advance a relative interval.
+  if (!e.isStale && ['reward','activity','web'].includes(e.eventType) && e.startVersion && e.endVersion &&
+      start.trusted && end.trusted && start.condition && end.condition &&
+      start.precision==='relative' && end.precision==='relative' && e.startConditionSourceUrl &&
+      e.server && e.startConditionServer===e.server) {
+    if (e.versionPeriodUpcoming===true && !e.versionPeriodActive && e.startConditionMet===false) return 'upcoming';
+    if (e.versionPeriodActive===true && !e.versionPeriodUpcoming && conditionMet) return 'active';
+  }
   const versionWindow = e.versionPeriodActive===true && e.limitedToVersion && e.endCondition &&
-    !Number.isFinite(end.exact) && !end.day && end.confidence!=='estimated';
+    !e.startVersion && !Number.isFinite(end.exact) && !end.day && end.confidence!=='estimated';
   if ((hasStarted && endAhead) || versionWindow) return 'active';
   if (endAhead) return 'deadline';
   if ([start,end].some(v=>v.confidence==='estimated')) return 'estimated';
@@ -118,6 +126,10 @@ export function timeState(e, now) {
 }
 export function stateLabel(e, now) {
   const state=timeState(e,now);
+  if (e.eventType==='reward' && e.startVersion && e.endVersion && !e.endTime && !e.endDate) {
+    if (state==='upcoming') return '预告';
+    if (state==='active') return '可领取';
+  }
   if (state==='ended' && (e.milestoneKind==='version_launch' || e.publicLaunch) && e.actualOpenConfirmed===true) return '已上线';
   if (state==='deadline' && !['claim','shop'].includes(e.eventType)) return e.startEvidenceState==='not_announced' ? '截止时间已确认，开始时间待官方公布' : '截止时间已确认，开始时间未核实';
   if (state==='unknown') {

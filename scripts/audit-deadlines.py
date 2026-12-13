@@ -18,7 +18,7 @@ ROOT = Path(__file__).resolve().parents[1]
 CN = timezone(timedelta(hours=8))
 DAY = r'(?:(?P<year>20\d\d)\s*[年./-]\s*)?(?P<month>\d{1,2})\s*[月./-]\s*(?P<day>\d{1,2})[日号]?(?:[ \t]*(?P<hour>\d{1,2}):(?P<minute>\d\d)(?::(?P<second>\d\d))?)?'
 CONNECT = re.compile(r'\s*(?:[~～—–﹣-]|起?至|起?到)\s*')
-DATE = re.compile(DAY)
+DATE = re.compile(DAY + r'(?!\d|\.\d|\s*版本)')
 HEAD = re.compile(r'^[\s▶●◆◇✨☆※>➤【〔〓▌|\[()一二三四五六七八九十0-9、.]*'
                   r'(?P<label>(?:整体|限时|本次)?活动(?:开放|开启|参与)?时间|'
                   r'(?:活动)?(?:祈愿|跃迁|调频|补给)时间|(?:开放|开启)时间|网页活动时间|'
@@ -31,7 +31,7 @@ FAMILIES = {
     'launch_subject': re.compile(r'原声|主题曲|歌曲|音乐活动|签约计划|全新绮思|网页活动|系统更新|篇章|角色展示'),
     'recap': re.compile(r'回顾|录播|回放|重播'),
 }
-COND = re.compile(r'\d+(?:\.\d+)?版本(?:更新(?:完成)?后|开启后)|(?:更新|维护)(?:完成)?后|今日|即日|即刻')
+COND = re.compile(r'\d+(?:\.\d+){1,2}\s*版本\s*(?:更新(?:完成)?后|开启后|开服后)|(?:更新|维护)(?:完成)?后|今日|即日|即刻')
 OFFLINE = re.compile(r'线下|展台|观展|活动地点|展会|打卡地点')
 NONLIMIT = re.compile(r'永久开放|永久开启|永久有效|常驻玩法|另行通知|长期有效')
 GENERIC_POOL = {'神铸赋形','流光定影','铭心之萃','武器活动祈愿','活动祈愿'}
@@ -245,7 +245,11 @@ def audit(state,api,registry,as_of,pages):
             elif not actual and matches and not identity:flags.append('parent_has_other_sections')
             if not actual and et in ('banner','cycle','activity','web','reward') and now_ver and e.get('version'):
                 def version(t):return tuple(int(n) for n in re.findall(r'\d+',t)[:2])
-                if version(e['version'])<version(now_ver) and not NONLIMIT.search(raw.get('text','')):
+                # Check an explicit ending release against the article before using it.
+                limit = e.get('endVersion')
+                if not limit or not re.search(r'(?<![\d.])'+re.escape(limit)+r'\s*版本\s*结束前',normal(raw.get('text'))):
+                    limit = e['version']
+                if version(limit)<version(now_ver) and not NONLIMIT.search(raw.get('text','')):
                     flags.append('older_version_review')
             if et in ('activity','web','reward') and OFFLINE.search(title):flags.append('offline_scope_review')
             if actual and is_past(actual,as_of) and e['status'] not in ('awaiting_confirmation','conflict'):

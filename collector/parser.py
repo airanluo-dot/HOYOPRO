@@ -5,8 +5,10 @@ import unicodedata
 from datetime import date, datetime, timedelta, timezone
 from urllib.parse import urlsplit
 
+from .version_windows import DELIMITER, LOGIN_REWARD, LOGIN_SPAN, VERSION_SPAN, release_number, version_fields
+
 TZ = timezone(timedelta(hours=8))
-PARSER_VERSION = "1.9.2"
+PARSER_VERSION = "1.10.0"
 PRIORITY = {"launch": 0, "test": 0, "version": 0, "banner": 1, "livestream": 1,
             "reward": 1, "code": 1, "activity": 2, "maintenance": 2, "preload": 2,
             "cycle": 2, "claim": 2, "shop": 2, "web": 2, "development": 3}
@@ -85,7 +87,7 @@ TYPES = [
     ("test", r"测试招募|测试资格|测试定档|测试开服|测试开启|测试公告|开启测试|测试现已开启|测试报名|测试预告|测试[」”](?:现已)?(?:正式)?开启|测试时间"),
     ("launch", r"公测定档|公测开启|公测现已开启|公测时间|^《[^》]+》(全平台|全球)?正式上线[！!。]?$"),
     ("version", r"(?:\d+\.\d+版本(?:「[^」]+」)?(?:版本)?更新(?:说明|公告)|版本更新(?:公告|说明)|\d+\.\d+版本[「“][^」”]+[」”]现已(?:开启|上线))"),
-    ("reward", r"免费领取|免费获取|登录即领|登录奖励|签到奖励|登录赠礼|登录福利|自选五星"),
+    ("reward", r"免费领取|免费获取|登录奖励|签到奖励|登录赠礼|登录福利|自选五星|" + LOGIN_REWARD.pattern),
     ("activity", r"活动|限时开启"),
     ("development", r"实机演示|实机展示|首次公开|首曝|预约开启|开启预约|预约现已开启|开发进度|官方首支|首支预告|正式亮相|gameplay demo|first\s+reveal"),
 ]
@@ -180,9 +182,9 @@ def labeled_sections(body):
 
 
 CONDITION = r"(?:(?:[0-9]+(?:\.[0-9xX]+)+|本|新|当前|下)?版本(?:更新|开启)(?:完成)?后|(?:更新|维护)(?:结束|完成)?后|(?:公测)?开服后|即日起)"
-DELIMITER = r"(?:[~～—–−－-]+|至|到)"
-SCHEDULE_SPAN = re.compile(r"(?:自|从)?\s*(?:(?P<first>" + DATE_TOKEN + r")(?!版本|[\d.]))?\s*(?P<condition>" + CONDITION
-                           + r")?\s*(?:起)?\s*" + DELIMITER + r"\s*(?P<last>" + DATE_TOKEN + r")(?![\d:])")
+CALENDAR_TOKEN = DATE_TOKEN + r"(?![\d:]|\.\d|\s*版本)"
+SCHEDULE_SPAN = re.compile(r"(?:自|从)?\s*(?:(?P<first>" + CALENDAR_TOKEN + r"))?\s*(?P<condition>" + CONDITION
+                           + r")?\s*(?:起)?\s*" + DELIMITER + r"\s*(?P<last>" + CALENDAR_TOKEN + r")")
 CLOCK_TAG = re.compile(r"[（(](?:服务器时间|北京时间|(?:GMT|UTC)\s*\+0?8(?::00)?|星期[一二三四五六日天]|周[一二三四五六日天])[)）]", re.I)
 FOREIGN_ZONE = re.compile(r"(?:UTC|GMT)\s*(?:[−-]\d|\+(?!0?8(?:\D|$))\d)|(?:日本|韩国|美东|太平洋)时间|\b(?:JST|PST|PDT|EST|EDT)\b",re.I)
 STRIP_LABEL = " \t:：=【】[]〓▶▌◆■●◇▽▼＊*•>「」★☆⭐"
@@ -242,7 +244,7 @@ def window_fields(event, match):
     return result
 
 
-def _scope_rows(body):
+def _scope_rows(body, *, reward=False):
     lines=[line.strip() for line in body.splitlines() if line.strip()]
     for i,line in enumerate(lines):
         if len(line)>700:
@@ -251,7 +253,17 @@ def _scope_rows(body):
         if not label or OTHER_LABEL.search(line[:label.start()]):
             continue
         prefix=line[:label.start()].strip(STRIP_LABEL)
-        if SIDE_SUBJECT.search(prefix) or any(re.search(p,line[:label.end()]) for p in MILESTONE_LABELS.values()):
+        heading = line[:label.end()]
+        if reward:
+            previous = lines[i-1].strip(STRIP_LABEL) if i else ""
+            if (re.search(r"祈愿|跃迁|调频|补给时间|概率提升|卡池|招募|预下载", heading) or
+                    re.fullmatch(r"[^。!?！？，,]{0,45}(?:祈愿|跃迁|调频|卡池)(?:活动)?", previous)):
+                continue
+        if SIDE_SUBJECT.search(prefix):
+            continue
+        if reward and heading.endswith("奖励领取时间"):
+            prefix = ""
+        elif any(re.search(p, heading) for p in MILESTONE_LABELS.values()):
             continue
         span=line[label.end():].lstrip(STRIP_LABEL).removeprefix("为").lstrip(STRIP_LABEL)
         # Join only adjacent rows directly under an actual time heading, including a
@@ -294,7 +306,7 @@ def _single_boundaries(e, body):
                 if e["eventType"] not in ("shop","claim") and any(re.search(p,line[:m.end()]) for p in MILESTONE_LABELS.values()):
                     continue
                 span=line[m.end():].lstrip(STRIP_LABEL).removeprefix("为").removeprefix("至").lstrip(STRIP_LABEL)
-                found=re.match(DATE_TOKEN,span)
+                found=re.match(CALENDAR_TOKEN,span)
                 if found and len(prefix)<45:
                     point,inferred=_calendar_value(e,found[0],following=side=="end")
                     array.append((point,m[0]+found[0],inferred))
@@ -312,8 +324,23 @@ def _single_boundaries(e, body):
     _select_point(e,"start",starts);_select_point(e,"end",ends)
 
 
-def choose_window(e, body):
-    body=CLOCK_TAG.sub(" ",body)
+def _login_gifts(body):
+    from .version_launch import TEST_SERVER
+    for match in LOGIN_SPAN.finditer(body):
+        prefix = re.split(r"[。！？!?；;\n]", body[max(0, match.start()-60):match.start()])[-1]
+        gift = match["gift"].strip()
+        if (not gift or re.search(r"概率|抽奖|有机会|参与抽取", gift) or
+                re.search(r"预计|可能|暂定|计划|假设", prefix) or
+                FOREIGN_ZONE.search(prefix + match[0]) or TEST_SERVER.search(prefix + match[0])):
+            continue
+        fields = version_fields(match, bounded=True)
+        fields.update(reward=gift, sourceText=match[0])
+        yield fields
+
+
+def choose_window(e, body, *, official_window=False):
+    original = body
+    body=CLOCK_TAG.sub(" ",unicodedata.normalize("NFKC", body))
     body=re.sub(r"(?<=\d)\s+(?=[年月日])", "", body)
     choices=[]
     if e["eventType"]=="banner" and "祈愿时间" in body:
@@ -321,10 +348,15 @@ def choose_window(e, body):
         match=WINDOW.search(table)
         if match and match.start()<120:
             choices.append((-1,match[0]))
-    choices.extend(_scope_rows(body))
+    choices.extend(_scope_rows(body, reward=e["eventType"] == "reward"))
     parsed=[]
     for rank,span in choices:
         if FOREIGN_ZONE.search(span):
+            continue
+        # A dotted release like 4.9 must never become April 9.
+        version_span = VERSION_SPAN.fullmatch(span.rstrip("。！! \t"))
+        if version_span:
+            parsed.append((rank, version_fields(version_span, bounded=official_window)))
             continue
         match=SCHEDULE_SPAN.match(span.lstrip("（("))
         if match:
@@ -349,23 +381,24 @@ def choose_window(e, body):
             e["endCondition"] = e["limitedToVersion"] + "版本结束前"
             e["originalTimeText"] = e["timeRange"] = span
             e.update(startTimePrecision="relative",endTimePrecision="relative",startTimeConfidence="official",endTimeConfidence="official")
-        elif re.fullmatch(r"([0-9.]+版本更新后)\s*(?:至|~|-)\s*(\d+(?:\.[0-9xX]+)+版本结束前)[。！!\s]*",span):
-            m=re.match(r"([0-9.]+版本更新后)\s*(?:至|~|-)\s*(\d+(?:\.[0-9xX]+)+版本结束前)",span)
-            e.update(startCondition=m[1],endCondition=m[2],startTimePrecision="relative",endTimePrecision="relative",
-                     startTimeConfidence="official",endTimeConfidence="official",timeRange=span,originalTimeText=span)
-            if VERSION.match(m[1]) and VERSION.match(m[2]) and VERSION.match(m[1])[1] == VERSION.match(m[2])[1]:
-                e["limitedToVersion"] = VERSION.match(m[1])[1]
         elif re.match(r"(?:即日起|自本公告发布之日起|截止|截至|至)",span):
-            m=re.match(r"(?:即日起|自本公告发布之日起)?\s*(?:截止至?|截至|至)\s*("+DATE_TOKEN+")",span)
+            m=re.match(r"(?:即日起|自本公告发布之日起)?\s*(?:截止至?|截至|至)\s*("+CALENDAR_TOKEN+")",span)
             if m:
                 point,inferred=_calendar_value(e,m[1],following=True)
                 _select_point(e,"end",[(point,m[0],inferred)])
+    if official_window and e["eventType"] == "reward" and not (e.get("endTime") or e.get("endDate")):
+        parsed.extend((2, fields) for fields in _login_gifts(original))
     if parsed:
         rank=min(pair[0] for pair in parsed)
         pick=[obj for r,obj in parsed if r==rank]
-        signatures={tuple(p.get(k) for k in ("startTime","endTime","startDate","endDate","startCondition","timeRange")) for p in pick}
+        signatures={tuple(p.get(k) for k in ("startTime","endTime","startDate","endDate","startCondition","reward"))
+                    + (p.get("endCondition") or p.get("timeRange"),) for p in pick}
         if len(signatures)==1:
-            e.update(pick[0])
+            fields = pick[0]
+            if fields.get("startVersion") and e.get("version") and release_number(e["version"]) != release_number(fields["startVersion"]):
+                e["reviewRequired"] = True
+            else:
+                e.update(fields)
         else:
             e["reviewRequired"]=True
         return
@@ -397,7 +430,7 @@ def status(event, now):
         if event["eventType"] == "maintenance" and not event.get("actualOpenConfirmed"):
             return "awaiting_confirmation"
         return "ended"
-    if (start and start > now) or (sd and sd > today):
+    if event.get("versionPeriodUpcoming") or (start and start > now) or (sd and sd > today):
         return "upcoming"
     if ed == today or (sd == today and not event.get("startConditionMet")):
         # A date alone can't establish the exact moment today's boundary was crossed.
@@ -428,6 +461,33 @@ def structured_times(e, metadata):
     e["originalTimeText"] = short(metadata["evidenceTimeText"], 400)
 
 
+def _prefer_claim_deadline(event, body):
+    """A scoped, explicit claim cutoff takes precedence over a broad release interval."""
+    if event["eventType"] != "reward" or not event.get("endVersion"):
+        return
+    if not (event["endTime"] or event["endDate"]):
+        ends = []
+        for line in labeled_sections(body):
+            if FOREIGN_ZONE.search(line):
+                continue
+            match = re.match(r"【?(?:奖励)?(?:领取|领奖)截止(?:时间|日期)?[】 \t:：]*(" + CALENDAR_TOKEN + ")", line)
+            if match:
+                point, inferred = _calendar_value(event, match[1], following=True)
+                ends.append((point, match[0], inferred))
+        _select_point(event, "end", ends)
+    if event["endTime"] or event["endDate"]:
+        for key in ("startVersion", "endVersion", "endCondition", "limitedToVersion"):
+            event.pop(key, None)
+        event["timeRange"] = event["startCondition"]
+        event["sourceText"] = event["originalTimeText"]
+
+
+def _clear_parent_window(child):
+    for key in ("startCondition", "startConditionMet", "endCondition", "startVersion", "endVersion", "limitedToVersion",
+                "calendarYearBasis", "availabilityScope", "endEvidenceState", "permanentContentNote", "reward"):
+        child.pop(key, None)
+
+
 def milestones(main, body):
     for subtype, pattern in MILESTONE_LABELS.items():
         if main["eventType"] == subtype:
@@ -442,7 +502,7 @@ def milestones(main, body):
                 continue
             span = line[label.end():].lstrip(STRIP_LABEL).removeprefix("为").removeprefix("至").lstrip(STRIP_LABEL)
             window = SCHEDULE_SPAN.match(span)
-            single = re.match(DATE_TOKEN, span)
+            single = re.match(CALENDAR_TOKEN, span)
             if window:
                 fields = window_fields(main, window) or {}
                 if not (fields.get("endTime") or fields.get("endDate")):
@@ -462,12 +522,13 @@ def milestones(main, body):
         distinct = {(m.get("endTime"), m.get("endDate")) for m in matches}
         if len(distinct) != 1:
             continue
+        if main["eventType"] == "reward" and subtype == "claim" and (main["endTime"], main["endDate"]) in distinct:
+            continue
         e = dict(main)
         for side in ("start", "end"):
             e[side + "Time"] = e[side + "Date"] = None
             e[side + "TimePrecision"] = e[side + "TimeConfidence"] = "unknown"
-        for key in ("startCondition","startConditionMet","endCondition","limitedToVersion","calendarYearBasis","endEvidenceState","permanentContentNote"):
-            e.pop(key,None)
+        _clear_parent_window(e)
         e.update(assets=[], eventId=main["eventId"] + "-" + subtype, eventType=subtype, priority=2,
                  title=main["title"] + (" · 奖励领取截止" if subtype == "claim" else " · 活动商店关闭"),
                  relatedEvents=[main["eventId"]], timeRange=None, availabilityScope="limited")
@@ -520,10 +581,8 @@ def scoped_children(parent, extra):
                    startTime=None,endTime=None,startDate=None,endDate=None,reviewRequired=False,
                    startTimeConfidence="unknown",endTimeConfidence="unknown",startTimePrecision="unknown",endTimePrecision="unknown",
                    originalTimeText=None,timeRange=None)
-        for key in ("startCondition","endCondition","limitedToVersion","availabilityScope","permanentContentNote",
-                    "endEvidenceState","calendarYearBasis"):
-            sub.pop(key,None)
-        choose_window(sub,unicodedata.normalize("NFKC",body))
+        _clear_parent_window(sub)
+        choose_window(sub,body)
         if not sub.get("endTime") and not sub.get("endDate"):
             continue
         sub["sourceText"]=sub["originalTimeText"]
@@ -543,8 +602,7 @@ def code_deadline(parent, body):
                  sourceText=match[0],description=match[0],originalTimeText=match[0],relatedEvents=[parent["eventId"]],assets=[],
                  startTime=None,startDate=None,startTimePrecision="unknown",startTimeConfidence="unknown",endTime=None,endDate=None,
                  upCharacters=[],upEquipment=[],reviewRequired=False,timeRange=None)
-    for key in ("startCondition","endCondition","calendarYearBasis","endEvidenceState","availabilityScope","limitedToVersion","permanentContentNote"):
-        child.pop(key,None)
+    _clear_parent_window(child)
     put_time(child,"end",point)
     if inferred:
         child["endTimeConfidence"]="official_rule"
@@ -613,8 +671,15 @@ def _parse_document(raw, now, extra_hosts, keep_release_notice, banner_name=None
         return None, []
     if metadata.get("kind") == "resource":
         return None, []
-    if not kind and not only_notice and metadata.get("kind") not in ("homepage", "resource"):
-        if "活动时间" in body[:800] and not re.search("攻略|社区|小程序|周边|招募作者", title):
+    from .version_launch import TEST_SERVER
+    official_window = (raw.get("sourceTier") in ("P0", "P1", "P2") and not metadata.get("derivedSection")
+                       and metadata.get("kind") != "homepage" and metadata.get("timezone", "Asia/Shanghai") == "Asia/Shanghai"
+                       and not TEST_SERVER.search(title))
+    if (not kind or (kind == "activity" and "登录" in title)) and not only_notice and metadata.get("kind") != "homepage":
+        if (official_window and not re.search(r"攻略|社区|小程序|周边|前瞻|回顾|一览|总览|汇总|概率|跃迁|祈愿|调频", title)
+                and next(_login_gifts(body), None)):
+            kind = "reward"
+        elif "活动时间" in body[:800] and not re.search("攻略|社区|小程序|周边|招募作者", title):
             kind = "activity"
     if not kind and not keep_release_notice and (metadata.get("kind") in ("homepage", "resource") or not (only_notice or metadata.get("isProgressNotice") or
                         re.search(r"版本新增|更新修复|已知问题|版本游戏优化|资格发放|规则调整|公测PV|每日签到|福利大派送", title, re.I))):
@@ -650,17 +715,18 @@ def _parse_document(raw, now, extra_hosts, keep_release_notice, banner_name=None
             primary_text = metadata.get("timeScopeText", body)
             if kind in ("activity","web","reward"):
                 primary_text,extra=activity_sections(title,primary_text)
-            choose_window(e, unicodedata.normalize("NFKC", primary_text))
+            choose_window(e, primary_text, official_window=official_window and kind in ("activity", "web", "reward"))
         if kind in ("test", "livestream", "preload") and e["timezone"] == "Asia/Shanghai":
             from .templates import official_opening
             official_opening(e, body)
         structured_times(e, metadata)
+        _prefer_claim_deadline(e, body)
     limited = kind in ("activity","reward","web") and re.search(r"[^\n。]{0,20}限时(?:活动|奖励)(?:期)?结束后[^\n。]{0,160}(?:常时传略|常驻玩法|常驻奖励)[^\n。]{0,100}",body)
     if limited:
         e.update(availabilityScope="limited_rewards",permanentContentNote=limited[0].lstrip("※● "))
     if e.get("availabilityScope") != "permanent" and not (e["endTime"] or e["endDate"] or e.get("endCondition")):
         e["endEvidenceState"] = "not_announced" if re.search(r"(?:活动|测试)?(?:结束|截止)时间(?:尚未公布|待公布|将?另行通知|待定)",body) else "unverified"
-    if e["originalTimeText"]:
+    if e["originalTimeText"] and not e.get("reward"):
         e["sourceText"] = e["originalTimeText"]
     if kind == "launch":
         from .templates import public_launch

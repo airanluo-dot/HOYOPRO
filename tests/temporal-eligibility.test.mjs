@@ -84,6 +84,44 @@ test('verified rules support active and ended version windows without manufactur
   assert.match(timeLabel({...e,endedByRule:true},'end',at),/7\.2版本结束前/);
   assert.doesNotMatch(timeLabel(e,'end',at),/\d:\d/);
 });
+test('a version-bound login gift stays approximate and needs same-server opening evidence',()=>{
+  const gift={...base,eventType:'reward',server:'CN',version:'4.8',startVersion:'4.8',endVersion:'5.0',
+    startCondition:'4.8版本更新后',endCondition:'5.0版本结束前',startTimePrecision:'relative',endTimePrecision:'relative',
+    startTimeConfidence:'official',endTimeConfidence:'official',startConditionServer:'CN',
+    startConditionSourceUrl:'https://sr.mihoyo.com/news/1'};
+  const preview={...gift,status:'upcoming',versionPeriodUpcoming:true,startConditionMet:false};
+  const active={...gift,status:'active',versionPeriodActive:true,startConditionMet:true};
+  for (const [event,label] of [[preview,'预告'],[active,'可领取']]) {
+    assert.equal(timeState(event,at),event.status);
+    assert.equal(stateLabel(event,at),label);
+    assert.equal(timeLabel(event,'start',at),'4.8版本更新后');
+    assert.equal(timeLabel(event,'end',at),'5.0版本结束前');
+    assert.deepEqual(listedEvents([event],at),[event]);
+    assert.deepEqual(schedule([event],at),{starting:[],ending:[],approximate:[event],unknown:[]});
+    assert.equal(listedBanner(event,game,at),false);
+    assert.deepEqual(listedEvents([{...event,isStale:true}],at),[]);
+    for (const change of [{startConditionServer:'global'},{startConditionSourceUrl:null},{endTimeConfidence:'unknown'},
+      {isStale:true},{eventType:'banner'},{versionPeriodUpcoming:true,versionPeriodActive:true}])
+      assert.equal(timeState({...event,...change},at),'unknown');
+  }
+  assert.equal(timeState({...active,startConditionMet:false},at),'unknown');
+  assert.equal(timeState({...active,...end(-10)},at),'ended');
+  const ended={...gift,endedByRule:true};
+  assert.equal(timeState(ended,at),'ended');
+  assert.deepEqual(listedEvents([ended],at),[]);
+  assert.deepEqual(everyList(ended),[]);
+});
+test('an exact login deadline retains its own precision and expiry',()=>{
+  const guest={...base,gameId:'zzz',title:'「特别访客」活动说明',version:'3.4',
+    startCondition:'3.4版本更新后',startConditionMet:true,startTimePrecision:'relative',startTimeConfidence:'official',
+    endTime:'2027-02-24T05:59:00+08:00',endTimePrecision:'minute',endTimeConfidence:'official'};
+  const cutoff=Date.parse(guest.endTime);
+  assert.equal(timeState(guest,cutoff-1),'active');
+  assert.equal(timeLabel(guest,'end',cutoff-1),'2027.02.24 05:59');
+  assert.deepEqual(schedule([guest],cutoff-1).ending,[guest]);
+  assert.equal(timeState(guest,cutoff),'ended');
+  assert.deepEqual(listedEvents([guest],cutoff),[]);
+});
 test('unparsed dates, conflicting evidence and an explicit official non-announcement are distinct',()=>{
   assert.match(timeLabel(base,'end',at),/未核实/);
   assert.match(timeLabel({...base,endEvidenceState:'unverified'},'end',at),/未核实/);
