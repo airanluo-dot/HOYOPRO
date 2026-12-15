@@ -8,7 +8,7 @@ from urllib.parse import urlsplit
 from .version_windows import DELIMITER, LOGIN_REWARD, LOGIN_SPAN, VERSION_SPAN, release_number, version_fields
 
 TZ = timezone(timedelta(hours=8))
-PARSER_VERSION = "1.11.1"
+PARSER_VERSION = "1.11.2"
 PRIORITY = {"launch": 0, "test": 0, "version": 0, "banner": 1, "livestream": 1,
             "reward": 1, "code": 1, "activity": 2, "maintenance": 2, "preload": 2,
             "cycle": 2, "claim": 2, "shop": 2, "web": 2, "development": 3}
@@ -823,7 +823,7 @@ def _parse_document(raw, now, extra_hosts, keep_release_notice, banner_name=None
         children += rotations
     if kind in ("version", "preload", "maintenance"):
         from .templates import patch_times
-        children += patch_times(e, body)
+        children += patch_times(e, body, official_window=official_window)
     if kind == "development" and "公测定档" in body:
         from .templates import public_launch
         release = dict(e,assets=[],eventType="launch",eventId=e["eventId"] + "-launch",priority=0,

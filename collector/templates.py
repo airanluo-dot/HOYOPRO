@@ -40,7 +40,7 @@ def public_launch(e, body):
                  originalTimeText=match[0], sourceText=match[0])
 
 
-def patch_times(e, body):
+def patch_times(e, body, *, official_window=False):
     """The patching job and the first moment players can log in are distinct."""
     version = e.get("version")
     if not version:
@@ -56,21 +56,39 @@ def patch_times(e, body):
     maintenance = re.search(r"(?:更新开始时间|版本更新时间|更新时间)[】〓:： \t\n]*(" + DATE_TOKEN +
                             r")(?:\s*[（(]UTC\+8[)）])?.{0,12}?[，,。\s\n]*预计(?:需要|将持续)?\s*(\d{1,2}(?:\.\d)?)\s*(?:个)?小时",
                             body[:12000])
+    section_layout = maintenance is None
+    if section_layout:
+        # Only fill a missing official maintenance window. Never replace a correction or reopening.
+        if (not official_window or e.get("eventType") != "maintenance" or e.get("server") != "CN"
+                or any(e.get(key) for key in ("actualOpenConfirmed", "startTime", "endTime", "startDate", "endDate"))):
+            return []
+        # Match the statement directly under the heading, not a compensation or news timestamp.
+        maintenance = re.search(
+            r"(?:〓|【)\s*(?:版本)?更新维护信息\s*(?:〓|】)\s*(" + DATE_TOKEN
+            + r")(?:\s*[（(]UTC\+8[)）])?\s*(?:起|开始)\s*[，,]\s*预计\s*(\d{1,2}(?:\.\d)?)\s*(?:个)?小时(?:内)?(?:完成|结束)",
+            body[:12000],
+        )
     if not maintenance:
         return []
     start = time_value(maintenance[1])
     if not start or start[0] == "day":
         return []
-    child = dict(e, assets=[], eventId=e["eventId"] + "-maintenance", title=version + "版本更新维护", eventType="maintenance",
-                 priority=2, startTime=None, endTime=None, startDate=None, endDate=None, timeRange=None,
-                 startTimePrecision="unknown", endTimePrecision="unknown", startTimeConfidence="unknown", endTimeConfidence="unknown",
-                 relatedEvents=[e["eventId"]], originalTimeText=maintenance[0], sourceText=maintenance[0], actualOpenConfirmed=False)
-    put_time(child, "start", start)
-    end = instant(start[1]) + timedelta(hours=float(maintenance[2]))
-    child.update(endTime=end.isoformat(), endTimePrecision=start[0], endTimeConfidence="official_rule",
-                 expectedEndTime=end.isoformat(), endIsExpected=True)
-    e["relatedEvents"].append(child["eventId"])
-    return [child]
+    if section_layout:
+        if float(maintenance[2]) <= 0:
+            return []
+        # This notice already represents the window; don't add a second event.
+        target = e
+    else:
+        target = dict(e, assets=[], eventId=e["eventId"] + "-maintenance", title=version + "版本更新维护", eventType="maintenance",
+                      priority=2, startTime=None, endTime=None, startDate=None, endDate=None, timeRange=None,
+                      startTimePrecision="unknown", endTimePrecision="unknown", startTimeConfidence="unknown", endTimeConfidence="unknown",
+                      relatedEvents=[e["eventId"]], actualOpenConfirmed=False)
+        e["relatedEvents"].append(target["eventId"])
+    put_time(target, "start", start)
+    end = (instant(start[1]) + timedelta(hours=float(maintenance[2]))).isoformat()
+    target.update(endTime=end, endTimePrecision=start[0], endTimeConfidence="official_rule",
+                  expectedEndTime=end, endIsExpected=True, originalTimeText=maintenance[0], sourceText=maintenance[0])
+    return [] if section_layout else [target]
 
 
 def split_warps(e, body):
