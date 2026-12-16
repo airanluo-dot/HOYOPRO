@@ -3,7 +3,7 @@ import re
 import unicodedata
 from datetime import date, timedelta
 
-from .parser import DATE_TOKEN, FUZZY, TZ, WINDOW, instant, put_time, short, stable, time_value
+from .parser import DATE_TOKEN, FOREIGN_ZONE, FUZZY, TZ, WINDOW, _calendar_value, instant, put_time, short, stable, time_value
 
 
 def public_launch(e, body):
@@ -40,6 +40,37 @@ def public_launch(e, body):
                  originalTimeText=match[0], sourceText=match[0])
 
 
+PATCH_DAY = r"(?:20\d\d年)?\d{1,2}月\d{1,2}日"
+PATCH_RANGE = re.compile(
+    r"(?P<label>维护时间[】：:\s]*|将于)(?P<day>" + PATCH_DAY + r")(?:[（(]周[一二三四五六日天][)）])?\s*"
+    r"(?P<start>\d{1,2}:\d{2})\s*[~～至]\s*(?P<last>" + PATCH_DAY + r")?\s*(?P<end>\d{1,2}:\d{2})(?![\d:])"
+)
+
+
+def maintenance_range(e, body):
+    """A labelled maintenance range remains a plan, even when both clocks are explicit."""
+    match = PATCH_RANGE.search(body[:3000])
+    if not match or FOREIGN_ZONE.search(body[:match.end()+20]):
+        return
+    if match["label"] == "将于" and not re.match(r"\s*进行停服(?:更新)?维护", body[match.end():]):
+        return
+    start, inferred = _calendar_value(e, match["day"] + match["start"], following=True)
+    if not start:
+        return
+    end, _ = _calendar_value(e, (match["last"] or match["day"]) + match["end"], start, following=True)
+    if not end or instant(end[1]) <= instant(start[1]):
+        return
+    put_time(e, "start", start)
+    put_time(e, "end", end)
+    if inferred:
+        e["startTimeConfidence"] = "official_rule"
+    e.update(endIsExpected=True, expectedEndTime=end[1], sourceText=match[0], originalTimeText=match[0])
+    scope = re.search(r"【维护范围】[ \t]*([^\n。]{1,60}服)", body)
+    if scope:
+        e["server"] = "CN" if scope[1] == "国服" else scope[1]
+        e["title"] += "（" + scope[1] + "）"
+
+
 def patch_times(e, body, *, official_window=False):
     """The patching job and the first moment players can log in are distinct."""
     version = e.get("version")
@@ -53,15 +84,15 @@ def patch_times(e, body, *, official_window=False):
             put_time(e, "end", time_value(match[1]))
             e["originalTimeText"] = e["sourceText"] = match[0]
             break
+    # A maintenance notice is itself the window, regardless of the heading used.
+    standalone = e["eventType"] == "maintenance"
+    if not official_window or (standalone and any(e.get(k) for k in (
+            "actualOpenConfirmed", "startTime", "endTime", "startDate", "endDate"))):
+        return []
     maintenance = re.search(r"(?:更新开始时间|版本更新时间|更新时间)[】〓:： \t\n]*(" + DATE_TOKEN +
                             r")(?:\s*[（(]UTC\+8[)）])?.{0,12}?[，,。\s\n]*预计(?:需要|将持续)?\s*(\d{1,2}(?:\.\d)?)\s*(?:个)?小时",
                             body[:12000])
-    section_layout = maintenance is None
-    if section_layout:
-        # Only fill a missing official maintenance window. Never replace a correction or reopening.
-        if (not official_window or e.get("eventType") != "maintenance" or e.get("server") != "CN"
-                or any(e.get(key) for key in ("actualOpenConfirmed", "startTime", "endTime", "startDate", "endDate"))):
-            return []
+    if not maintenance and standalone and e.get("server") == "CN":
         # Match the statement directly under the heading, not a compensation or news timestamp.
         maintenance = re.search(
             r"(?:〓|【)\s*(?:版本)?更新维护信息\s*(?:〓|】)\s*(" + DATE_TOKEN
@@ -69,14 +100,15 @@ def patch_times(e, body, *, official_window=False):
             body[:12000],
         )
     if not maintenance:
+        if standalone and e.get("server") == "CN":
+            maintenance_range(e, body)
+        return []
+    if float(maintenance[2]) <= 0:
         return []
     start = time_value(maintenance[1])
     if not start or start[0] == "day":
         return []
-    if section_layout:
-        if float(maintenance[2]) <= 0:
-            return []
-        # This notice already represents the window; don't add a second event.
+    if standalone:
         target = e
     else:
         target = dict(e, assets=[], eventId=e["eventId"] + "-maintenance", title=version + "版本更新维护", eventType="maintenance",
@@ -88,7 +120,7 @@ def patch_times(e, body, *, official_window=False):
     end = (instant(start[1]) + timedelta(hours=float(maintenance[2]))).isoformat()
     target.update(endTime=end, endTimePrecision=start[0], endTimeConfidence="official_rule",
                   expectedEndTime=end, endIsExpected=True, originalTimeText=maintenance[0], sourceText=maintenance[0])
-    return [] if section_layout else [target]
+    return [] if standalone else [target]
 
 
 def split_warps(e, body):

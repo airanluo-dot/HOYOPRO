@@ -2,7 +2,7 @@ import {galleryControls, mountGallery} from './gallery.mjs';
 import {mountOfficialMedia,unmountOfficialMedia} from './inline-media.mjs';
 import {renderNavigation} from './navigation.mjs';
 import { TYPES, STATES, DAY, epoch, formatStamp, beijingDay, endpoint, timeLabel, timeState, stateLabel,
-  schedule, listedEvents, listedBanner, bannerGroup, bannerLabel, rankHighlights, countdownText, relevantSide, pendingStart, pickFeature, isStale, eventTitle } from './model.mjs';
+  schedule, listedEvents, openingNoticeVisible, listedBanner, bannerGroup, bannerLabel, rankHighlights, countdownText, relevantSide, pendingStart, pickFeature, isStale, eventTitle } from './model.mjs';
 
 const $ = id => document.getElementById(id);
 const main = $('main'), panel = $('panel');
@@ -292,6 +292,7 @@ function publishedEnd(e) {
   const age = displayDeadline(e);
   if (!building || !e || e.availabilityScope==='permanent' || e.cancelled || e.conflict || e.reviewRequired ||
       ['cancelled','postponed','conflict','unverified'].includes(e.status)) return age;
+  if (Number.isFinite(e.openingNoticeUntil)) return age+' data-published-end="'+e.openingNoticeUntil+'"';
   const end=endpoint(e,'end'), maintenance=e.eventType==='maintenance' && !e.actualOpenConfirmed;
   if (!end.trusted && !(maintenance && end.confidence==='estimated')) return age;
   const value=Number.isFinite(end.exact) ? end.exact : end.day;
@@ -345,7 +346,7 @@ function eventTiming(e) {
   const side = relevantSide(e,now());
   if (!side) return '<span class="timing">' + esc(stateLabel(e,now())) + '</span>';
   const p = endpoint(e,side);
-  const verb = s === 'deadline' ? '截止' : side === 'end' ? '结束' : '开始';
+  const verb = side==='end' && e.endIsExpected ? '预计结束' : s === 'deadline' ? '截止' : side === 'end' ? '结束' : '开始';
   if (p.trusted && Number.isFinite(p.exact) && p.exact > now()) {
     if (building) return '<span class="timing" data-ssr-deadline="'+p.exact+'" data-ssr-boundary="'+side+'" data-ssr-verb="'+verb+'">'+verb+'于 <time datetime="'+new Date(p.exact).toISOString()+'">'+esc(timeLabel(e,side,now()))+'</time></span>';
     return '<span class="timing" title="' + esc(timeLabel(e,side,now())) + '">距' + verb + ' <span class="digits" data-until="' + p.exact + '">' + countdownText(p.exact-now()) + '</span></span>';
@@ -409,7 +410,7 @@ function scheduleRow(e,section,group) {
   const side = relevantSide(e,now());
   const point = side && endpoint(e,side);
   const launchDay = building && !e.isStale && e.milestoneKind==='version_launch' && pendingStart(timeState(e,now())) && point?.day;
-  const absolute = point?.trusted && Number.isFinite(point.exact) ? '<span class="entry-date">' + esc(formatStamp(e[side+'Time'])) + (side === 'end' ? ' 截止':' 开始') + '</span>' : '';
+  const absolute = point?.trusted && Number.isFinite(point.exact) ? '<span class="entry-date">' + esc(formatStamp(e[side+'Time'])) + (side === 'end' ? (e.endIsExpected ? ' 预计结束' : ' 截止') : ' 开始') + '</span>' : '';
   return '<li class="entry"'+publishedEnd(e)+(launchDay?' data-version-launch-day="'+esc(launchDay)+'"':'')+'><div class="entry-main"><div class="meta">' + esc([g?.name,typeName(e),status,e.isStale ? '数据可能过期':''].filter(Boolean).join(' / ')) + '</div>' +
     itemButton(e) + (up ? '<p class="up-list">UP · ' + esc(up) + '</p>' : '') +
     (gift ? '<p class="reward-detail">' + esc(gift) + '</p>' : '') +
@@ -519,6 +520,8 @@ function detailsPage() {
   const future = [...scheduleGroups.starting, ...scheduleGroups.approximate.filter(e => pendingStart(timeState(e,now())))];
   const live = canOperate(g);
   const sections = detailSections(g);
+  const openings = events.filter(e=>openingNoticeVisible(e,now()));
+  if (live && openings.length && !sections.includes('other')) sections.push('other');
   const feature = sections.length > 0 && !statusLabel(g).includes('过期') && pickFeature(ongoing,[g],now());
   const byType = types => ongoing.filter(e => types.includes(e.eventType));
   const permanent = events.filter(e => !e.isStale && timeState(e,now()) === 'permanent' &&
@@ -528,7 +531,7 @@ function detailsPage() {
     activities:byType(['activity','reward','web','shop','claim','code']).concat(permanent),
     upcoming:future,
     cycles:byType(['cycle']),
-    other:byType(['version','maintenance','preload','livestream','development','test','launch']),
+    other:byType(['version','maintenance','preload','livestream','development','test','launch']).concat(openings),
     milestones:ongoing
   };
   const visible = sections
@@ -567,6 +570,7 @@ function nextBoundary() {
   for (const a of items(data.detail?.announcements)) visit(a.displayUntil + 1);
   for (const e of eventById.values()) {
     visit(e.displayUntil + 1);
+    visit(e.openingNoticeUntil);
     for (const side of ['start','end']) {
       const point = endpoint(e,side);
       if (point.trusted && Number.isFinite(point.exact)) {
@@ -938,7 +942,7 @@ function openEvent(id,refresh=false) {
     ['时间适用范围',e.availabilityScope==='limited_rewards' ? '限时奖励' : e.availabilityScope==='permanent' ? '永久开放内容' : null],
     ['限时结束后',e.permanentContentNote],
     ['所属版本',e.startVersion && e.endVersion && e.startVersion!==e.endVersion ? e.startVersion+' 至 '+e.endVersion : e.version],
-    ['适用服务器',e.server],['开始',timeLabel(e,'start',now())],['结束',timeLabel(e,'end',now())],
+    ['适用服务器',e.server],['开始',timeLabel(e,'start',now())],[e.endIsExpected?'预计结束':'结束',timeLabel(e,'end',now())],
     ['UP 角色',names(e.upCharacters)],['UP 装备',names(e.upEquipment)],
     ['奖励',Array.isArray(e.rewards) ? names(e.rewards) : e.rewards || (e.eventType==='reward' && e.reward)],
     ['UP 邦布',names(e.upBangboo)],...bannerOptions(e),

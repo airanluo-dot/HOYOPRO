@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { DAY, timeState, timeLabel, stateLabel, listedEvents, listedBanner, bannerGroup, bannerLabel, schedule, rankHighlights, pickFeature } from '../public/model.mjs';
+import { DAY, timeState, timeLabel, stateLabel, openingNoticeVisible, listedEvents, listedBanner, bannerGroup, bannerLabel, schedule, rankHighlights, pickFeature } from '../public/model.mjs';
 
 const at = Date.parse('2026-11-30T12:00:00+08:00');
 const iso = seconds => new Date(at+seconds*1000).toISOString();
@@ -164,6 +164,17 @@ test('estimated maintenance never proves reopening; an official reopening supers
   assert.equal(timeState(e,at),'awaiting_confirmation');
   assert.deepEqual(listedEvents([e],at),[]);
   assert.equal(timeState({...e,...end(3600),actualOpenConfirmed:true},at),'ended');
+  assert.equal(stateLabel({...e,actualOpenConfirmed:true},at),'已开服');
+});
+test('the opening notice expires at the 04:00 Beijing reset without changing the historical status',()=>{
+  const reset=Date.parse('2026-12-17T04:00:00+08:00');
+  const e={...base,eventType:'maintenance',actualOpenConfirmed:true,openingNoticeUntil:reset};
+  assert.equal(openingNoticeVisible(e,reset-1000),true);
+  assert.equal(openingNoticeVisible(e,reset),false);
+  assert.equal(stateLabel(e,reset),'已开服');
+  assert.deepEqual(everyList(e),[]);
+  for(const extra of [{actualOpenConfirmed:false},{conflict:true},{cancelled:true},{openingNoticeUntil:null}])
+    assert.equal(openingNoticeVisible({...e,...extra},reset-1000),false);
 });
 test('a version scheduled by date stays eligible on its Beijing launch day until opening is confirmed',()=>{
   const game={id:'zzz'}, eve=Date.parse('2026-12-01T23:59:59+08:00'), midnight=eve+1000;

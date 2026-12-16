@@ -285,7 +285,7 @@ def add_source(match, e):
             match["editorialAssets"].append(asset)
 
 
-def merge_version_launch(reports):
+def merge_version_launch(reports, windows=None):
     # Only an explicitly announced reschedule with known chronology supersedes earlier dates.
     corrections = [e for e in reports if e.get("launchRescheduled") and instant(e["publishedAt"])]
     amendment = max(corrections, key=lambda e: instant(e["publishedAt"]), default=None)
@@ -314,15 +314,12 @@ def merge_version_launch(reports):
                                  and instant(primary["publishedAt"]) > instant(e["publishedAt"])) for e in undated_delays)
     if len(dates) > 1 or len(times) > 1 or (dates and unresolved_delay) or any(e.get("reviewRequired") for e in current):
         merged.update(conflict=True, startTimeConfidence="unverified")
-    for proof in current:
-        if not proof.get("actualOpenConfirmed"):
-            continue
+    proofs = [e for e in current if e.get("actualOpenConfirmed")]
+    for proof in proofs:
         # Publication is an upper bound for “already open”, never the opening time itself.
         observed = instant(proof["publishedAt"]) or instant(proof["lastVerifiedAt"])
         if observed and (any(t > observed for t in times) or any(d > observed.astimezone(TZ).date().isoformat() for d in dates)):
             merged.update(conflict=True, startTimeConfidence="unverified")
-        else:
-            merged.update(actualOpenConfirmed=True, actualOpenSourceUrl=proof["sourceUrl"])
     for e in current:
         if e is not primary:
             add_source(merged, e)
@@ -335,7 +332,36 @@ def merge_version_launch(reports):
     if merged.get("conflict"):
         merged.pop("actualOpenConfirmed", None)
         merged.pop("actualOpenSourceUrl", None)
+    elif proofs:
+        # A later repost must not restart an already expired opening notice.
+        proof = min(proofs, key=lambda e: (not bool(e["startTime"]), instant(e["publishedAt"]) or instant(e["firstDiscoveredAt"])))
+        merged.update(actualOpenConfirmed=True, actualOpenSourceUrl=proof["sourceUrl"])
+        if windows:
+            confirm_patch(windows, merged, proof)
     return merged
+
+
+def confirm_patch(windows, launch, proof):
+    """Only the actual launch statement can close the matching version update."""
+    # Publication bounds the observation. It never supplies the time players could log in.
+    observed = instant(proof["startTime"]) or instant(proof["publishedAt"]) or instant(proof["firstDiscoveredAt"])
+    day = valid_day(launch["startDate"]) or observed.astimezone(TZ).date()
+    matching = [w for (start, expected), w in windows.items()
+                if start <= observed and start.astimezone(TZ).date() <= day <= expected.astimezone(TZ).date()
+                and not re.search(r"临时维护|紧急维护", w["title"])
+                and not (w.get("conflict") or w["reviewRequired"] or w["cancelled"])]
+    if len(matching) != 1:
+        return
+    window, = matching
+    window.update(actualOpenConfirmed=True, actualOpenSourceUrl=proof["sourceUrl"], description=proof["sourceText"], endIsExpected=False,
+                  endTime=proof["startTime"], endTimePrecision="unknown", endTimeConfidence="unknown")
+    if proof["startTime"]:
+        window.update(endTimePrecision=proof["startTimePrecision"], endTimeConfidence=proof["startTimeConfidence"])
+    # Expire only the notice at the next daily reset. Rechecking the post must not extend it.
+    reset = observed.astimezone(TZ).replace(hour=4, minute=0, second=0, microsecond=0)
+    if reset <= observed:
+        reset += timedelta(days=1)
+    window["openingNoticeUntil"] = int(reset.timestamp() * 1000)
 
 
 def merge_events(items, raw_documents=()):
@@ -347,6 +373,8 @@ def merge_events(items, raw_documents=()):
             reprints[(raw["gameId"], raw["id"])] = (published.astimezone(TZ).date(), stable(body))
     groups = defaultdict(list)
     launches = defaultdict(list)
+    patches = defaultdict(dict)
+    aliases = {}
     def source_order(event):
         table = event.get("supplyTableImageUrl")
         verified_table = table and table == event.get("windowEvidenceUrl") and event.get("endTime") and not event.get("conflict")
@@ -358,12 +386,26 @@ def merge_events(items, raw_documents=()):
         if e.get("milestoneKind") == "version_launch" and release_number(e.get("version")):
             launches[(e["gameId"], e["server"], release_number(e["version"]))].append(e)
             continue
+        if e["eventType"] == "maintenance" and e.get("endIsExpected") and release_number(e.get("version")):
+            # The preview and the patch notes may come from the very same adapter.
+            windows = patches[e["gameId"], e["server"], release_number(e["version"])]
+            slot = instant(e["startTime"]), instant(e["expectedEndTime"])
+            if slot in windows:
+                match = windows[slot]
+                add_source(match, e)
+                aliases[e["eventId"]] = match["eventId"]
+                match["relatedEvents"].extend(e["relatedEvents"])
+            else:
+                windows[slot] = e
+            continue
         candidates = groups[group_identity(e)]
         match = next((prior for prior in candidates if linked(prior, e, reprints)), None)
         if not match:
             candidates.append(e)
             continue
         add_source(match, e)
+        if e["eventType"] in ("version", "preload"):
+            aliases[e["eventId"]] = match["eventId"]
         for side in ("start", "end"):
             old = match[side + "Time"] or match[side + "Date"]
             new = e[side + "Time"] or e[side + "Date"]
@@ -377,7 +419,15 @@ def merge_events(items, raw_documents=()):
                 match.pop(side + "EvidenceState", None)
                 if side == "start" and e.get("milestoneKind") == "broadcast_start":
                     match["milestoneKind"] = e["milestoneKind"]
-    return [e for candidates in groups.values() for e in candidates] + [merge_version_launch(reports) for reports in launches.values()]
+    merged = [e for candidates in groups.values() for e in candidates]
+    for key, reports in launches.items():
+        merged.append(merge_version_launch(reports, patches.get(key)))
+    for windows in patches.values():
+        merged.extend(windows.values())
+    for e in merged:
+        if e.get("relatedEvents"):
+            e["relatedEvents"] = list(dict.fromkeys(aliases.get(i, i) for i in e["relatedEvents"]))
+    return merged
 
 
 def apply_corrections(events):
@@ -555,6 +605,16 @@ def materialize(registry, state, now):
         notices = [n for n in merge_announcements(notice_rows) if generated_ms <= n["displayUntil"]]
         for notice in notices:
             copies = [notice, *notice.get("additionalSources", ())]
+            # An illustrated summary can omit the schedule shown in its verified full edition.
+            if len(copies) > 1 and notice["eventType"] == "maintenance":
+                rows = [e for copy_ in copies for e in document_events[copy_["id"]] if e["eventType"] == "maintenance"]
+                timed = [e for e in rows if e.get("endIsExpected")]
+                for brief in rows:
+                    if (len(timed) == 1 and brief["version"] == timed[0]["version"] and brief["server"] == timed[0]["server"]
+                            and not any(brief.get(k) for k in ("startTime", "endTime", "startDate", "endDate",
+                                                              "actualOpenConfirmed", "cancelled", "reviewRequired", "conflict"))):
+                        add_source(timed[0], brief)
+                        events.remove(brief)
             for target, other in permutations(copies, 2):
                 bind_event_art(state["records"][other["id"]]["raw"], document_events[target["id"]],
                                mirror_events=document_events[other["id"]])

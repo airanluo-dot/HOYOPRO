@@ -8,7 +8,7 @@ from urllib.parse import urlsplit
 from .version_windows import DELIMITER, LOGIN_REWARD, LOGIN_SPAN, VERSION_SPAN, release_number, version_fields
 
 TZ = timezone(timedelta(hours=8))
-PARSER_VERSION = "1.11.2"
+PARSER_VERSION = "1.11.3"
 PRIORITY = {"launch": 0, "test": 0, "version": 0, "banner": 1, "livestream": 1,
             "reward": 1, "code": 1, "activity": 2, "maintenance": 2, "preload": 2,
             "cycle": 2, "claim": 2, "shop": 2, "web": 2, "development": 3}
@@ -76,7 +76,7 @@ def stable(*parts):
 
 TYPES = [
     ("preload", r"预下载|预更新"),
-    ("maintenance", r"停服维护|版本更新维护|停机维护|维护公告|维护说明|临时维护"),
+    ("maintenance", r"停服维护|版本更新维护|版本维护通知|停服更新公告|停机维护|维护公告|维护说明|临时维护"),
     ("livestream", r"前瞻特别节目|前瞻直播|前瞻节目|版本前瞻"),
     ("code", r"兑换码"),
     ("claim", r"奖励领取截止"),
@@ -778,7 +778,7 @@ def _parse_document(raw, now, extra_hosts, keep_release_notice, banner_name=None
                 e.update(endTime=None, endDate=None, sourceText=fixed[0], originalTimeText=fixed[0])
                 put_time(e, "end", time_value(fixed[1]))
     if kind == "maintenance":
-        e["actualOpenConfirmed"] = bool(re.search(r"(?:维护(?:现已|已经)完成|服务器现已开放)", title))
+        e["actualOpenConfirmed"] = official_window and bool(re.search(r"(?:维护(?:现已|已经)完成|服务器现已开放)", title))
     if kind == "banner":
         for key in ("upCharacters", "upEquipment"):
             e[key] = [short(n, 85) for n in metadata.get(key, []) if isinstance(n, str) and n in title + body]

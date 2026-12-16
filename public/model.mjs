@@ -63,6 +63,7 @@ export function timeLabel(e, side, now) {
   const point=endpoint(e,side);
   if (e.conflict || e.reviewRequired || e.status==='conflict') return '时间存在冲突，待核实';
   if (side==='end' && e.availabilityScope==='permanent') return '永久开放';
+  if (side==='end' && e.eventType==='maintenance' && e.actualOpenConfirmed && !e.endTime && !e.endDate) return '官方未公布具体时刻';
   if (point.confidence==='unverified' || e[side+'EvidenceState']==='conflict') return '时间待核实';
   const prefix=point.confidence==='estimated' ? '预估 · ' : point.confidence==='official_rule' ? '按官方规则 · ' : '';
   if (point.trusted || point.confidence==='estimated') {
@@ -131,6 +132,7 @@ export function stateLabel(e, now) {
     if (state==='active') return '可领取';
   }
   if (state==='ended' && (e.milestoneKind==='version_launch' || e.publicLaunch) && e.actualOpenConfirmed===true) return '已上线';
+  if (state==='ended' && e.eventType==='maintenance' && e.actualOpenConfirmed===true) return '已开服';
   if (state==='deadline' && !['claim','shop'].includes(e.eventType)) return e.startEvidenceState==='not_announced' ? '截止时间已确认，开始时间待官方公布' : '截止时间已确认，开始时间未核实';
   if (state==='unknown') {
     if (e.startEvidenceState==='not_announced' && e.endEvidenceState==='not_announced') return '时间待官方公布';
@@ -140,6 +142,9 @@ export function stateLabel(e, now) {
   }
   if (state==='awaiting_confirmation' && e.eventType==='maintenance') return '实际开服待官方确认';
   return STATES[state] || '待核实';
+}
+export function openingNoticeVisible(e, now) {
+  return e.eventType==='maintenance' && e.actualOpenConfirmed===true && e.openingNoticeUntil>now && timeState(e,now)==='ended';
 }
 export function relevantSide(event, now) {
   const state=timeState(event,now);

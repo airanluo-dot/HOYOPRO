@@ -64,9 +64,13 @@
 | assets / upCharacters / upEquipment | 官方素材对象数组，以及有明确说明的角色、武器或装备名数组 |
 | code / codes / reward | 可空兑换码、同条公告中的代码列表、可核实的奖励原文 |
 | parserVersion / isEstimated / isStale / reviewRequired | 解析器版本、预估标记、核实过期与待复核标记 |
-| expectedEndTime / endIsExpected / actualOpenConfirmed | 可选的维护预计结束时间、预计标记和实际开服确认 |
+| expectedEndTime / endIsExpected | 原定维护结束时间，以及当前 `endTime` 是否为预计值 |
+| actualOpenConfirmed / actualOpenSourceUrl | 官方是否已确认开服及对应的官方原文 |
+| openingNoticeUntil | 详情页开服通知的撤下时间，Unix 毫秒。到达北京时间下一次 04:00 时撤下，历史状态保留 |
 
 事件仅公布季度或季节时保留原文。仅公布日期时当天具体时刻未知。采集器不会把公告上架、下架时间或文章发布时间当作活动起止。同日不同池按池名、物品和版本区分；同名复刻需要额外的版本或时间证据。多源时间冲突保留两边依据并退出重点展示。特殊维护按明确公布的开始和预计耗时生成预计维护结束，计时到点仍等待官方复核。
+
+同一游戏、区服、版本的维护预告和更新说明公布了相同的开始与预计结束时刻时，合并为一条维护记录。官方确认版本开放后，对应的上线和维护记录均为 `ended`，并保留开服依据。若官方未给出实际时刻，维护的 `endTime` 留空，原预计时刻仅保留在 `expectedEndTime` 中。
 
 ## 本地验证与恢复
 
