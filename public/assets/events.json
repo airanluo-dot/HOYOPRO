@@ -1,0 +1,2217 @@
+{
+  "https://fastcdn.mihoyo.com/content-v2/hk4e/168331/a89fceebf76eefea16ab4f9646a030e9_6306089606793396881.jpg": {
+    "eventIds": [
+      "915cbbae6f13a369a9a4bb7a"
+    ],
+    "hasText": true,
+    "height": 320,
+    "preferredFor": [],
+    "small": "assets/event-c305d77bb1d07f08-small.webp",
+    "source": "https://ys.mihoyo.com/main/news/detail/168331",
+    "src": "assets/event-c305d77bb1d07f08.webp",
+    "theme": {
+      "background": "#cbdaff",
+      "dark": false,
+      "foreground": "#182030",
+      "link": "#00499c",
+      "seed": "#558def"
+    },
+    "themeAlgorithm": "mcu-celebi-score-hct-v1",
+    "themeArtworkSha256": "7e05e7926e08a54fb74b5da37b3f6fd4f5cfbf708a418cdac471a0a032c5d903",
+    "width": 690
+  },
+  "https://fastcdn.mihoyo.com/content-v2/hk4e/168332/bb5484a8fd3c45476729fc4d6fcf9a8c_125839832601583572.jpg": {
+    "eventIds": [
+      "67808eac68cb31fbdb739a46"
+    ],
+    "hasText": true,
+    "height": 320,
+    "preferredFor": [],
+    "small": "assets/event-5edcde995de3c079-small.webp",
+    "source": "https://ys.mihoyo.com/main/news/detail/168332",
+    "src": "assets/event-5edcde995de3c079.webp",
+    "theme": {
+      "background": "#d8d2ff",
+      "dark": false,
+      "foreground": "#1f1d30",
+      "link": "#483c9f",
+      "seed": "#4d41a4"
+    },
+    "themeAlgorithm": "mcu-celebi-score-hct-v1",
+    "themeArtworkSha256": "f35e53c8994d2fa92f0abaa6a2c7d9a2f7ad7cac5f332ff42c252d178ac19baa",
+    "width": 690
+  },
+  "https://fastcdn.mihoyo.com/content-v2/hk4e/168333/7ec139fb0cd10651e5c87cdbb285ebad_6243253008512212.jpg": {
+    "eventIds": [
+      "e16867e49980709a2993ec25"
+    ],
+    "hasText": true,
+    "height": 320,
+    "preferredFor": [],
+    "small": "assets/event-ea0378d105f0e9b1-small.webp",
+    "source": "https://ys.mihoyo.com/main/news/detail/168333",
+    "src": "assets/event-ea0378d105f0e9b1.webp",
+    "theme": {
+      "background": "#ffd5af",
+      "dark": false,
+      "foreground": "#2d1c09",
+      "link": "#654421",
+      "seed": "#eebf92"
+    },
+    "themeAlgorithm": "mcu-celebi-score-hct-v1",
+    "themeArtworkSha256": "47da2fe71410acfffee04dd4f24da9671534593e1877478467e6cf58f605c051",
+    "width": 690
+  },
+  "https://fastcdn.mihoyo.com/content-v2/hk4e/168337/7462c0f9bc0993efb070dfd1708a7c97_473883230095422421.jpg": {
+    "eventIds": [
+      "dcc20073a87fb5e87a897134"
+    ],
+    "hasText": true,
+    "height": 320,
+    "preferredFor": [
+      "dcc20073a87fb5e87a897134"
+    ],
+    "small": "assets/event-915d7f3c43bf372b-small.webp",
+    "source": "https://ys.mihoyo.com/main/news/detail/168337",
+    "src": "assets/event-915d7f3c43bf372b.webp",
+    "theme": {
+      "background": "#e8c9ff",
+      "dark": false,
+      "foreground": "#251c2d",
+      "link": "#5a416f",
+      "seed": "#b194c8"
+    },
+    "themeAlgorithm": "mcu-celebi-score-hct-v1",
+    "themeArtworkSha256": "c3caaca2192af72cab81feb5ca059ce4b5e2696a0182d314c2b5e56fa38d46cc",
+    "width": 690
+  },
+  "https://fastcdn.mihoyo.com/content-v2/hk4e/168339/38ef7394026e2583db986c823cebf001_8432061748934879771.jpg": {
+    "eventIds": [
+      "cb12f6840276e15a9c933801"
+    ],
+    "hasText": true,
+    "height": 390,
+    "preferredFor": [],
+    "small": "assets/event-ad877adf4e360b89-small.webp",
+    "source": "https://ys.mihoyo.com/main/news/detail/168339",
+    "src": "assets/event-ad877adf4e360b89.webp",
+    "theme": {
+      "background": "#ffca98",
+      "dark": false,
+      "foreground": "#2d1c09",
+      "link": "#704000",
+      "seed": "#bb7b34"
+    },
+    "themeAlgorithm": "mcu-celebi-score-hct-v1",
+    "themeArtworkSha256": "c9d156ddda1c2623935b320d534ec6eeb89913c652f7ac52e2a48e50bc9966a8",
+    "width": 1080
+  },
+  "https://fastcdn.mihoyo.com/content-v2/hk4e/168377/d8c2743a5b34bde7072580676b9f328c_7551801664453774901.jpg": {
+    "eventIds": [
+      "024fdd4744b400975e722aac"
+    ],
+    "hasText": true,
+    "height": 900,
+    "preferredFor": [
+      "024fdd4744b400975e722aac"
+    ],
+    "small": "assets/event-a55092761d9137b7-small.webp",
+    "source": "https://ys.mihoyo.com/main/news/detail/168377",
+    "src": "assets/event-a55092761d9137b7.webp",
+    "theme": {
+      "background": "#5c4200",
+      "dark": true,
+      "foreground": "#fff5e9",
+      "link": "#f9cb6f",
+      "seed": "#a7812d"
+    },
+    "themeAlgorithm": "mcu-celebi-score-hct-v1",
+    "themeArtworkSha256": "d6f32e6e1fabe2ca98a28e96a20eff9e5d42c5f9db9cafc4c843b94094ce9ca2",
+    "width": 1600
+  },
+  "https://fastcdn.mihoyo.com/content-v2/hk4e/168433/d1f90704a129580932649791d1dfa48f_7167776017879064225.jpg": {
+    "eventIds": [
+      "a1c35ef971995bb3dfc95e9b"
+    ],
+    "hasText": true,
+    "height": 900,
+    "preferredFor": [
+      "a1c35ef971995bb3dfc95e9b"
+    ],
+    "small": "assets/event-8a961a3ee0e1a7fb-small.webp",
+    "source": "https://ys.mihoyo.com/main/news/detail/168433",
+    "src": "assets/event-8a961a3ee0e1a7fb.webp",
+    "theme": {
+      "background": "#4a0796",
+      "dark": true,
+      "foreground": "#fcf4ff",
+      "link": "#dec8ff",
+      "seed": "#7d2fe8"
+    },
+    "themeAlgorithm": "mcu-celebi-score-hct-v1",
+    "themeArtworkSha256": "cc2f0c32fc3fd55c7cab773bab4d3a515be64f8429dd593bbe4aadf73c6e6dfe",
+    "width": 1600
+  },
+  "https://fastcdn.mihoyo.com/content-v2/hkrpg/168423/e35671c2b10e7332d940466cd1cdfcbf_565496337952000656.jpg": {
+    "eventIds": [
+      "0fb3afb330876a64ee1e744d"
+    ],
+    "hasText": true,
+    "height": 426,
+    "preferredFor": [],
+    "small": "assets/event-bbceb4856e01b17d-small.webp",
+    "source": "https://sr.mihoyo.com/news/168423",
+    "src": "assets/event-bbceb4856e01b17d.webp",
+    "theme": {
+      "background": "#513302",
+      "dark": true,
+      "foreground": "#fff5ec",
+      "link": "#fac98b",
+      "seed": "#9a733d"
+    },
+    "themeAlgorithm": "mcu-celebi-score-hct-v1",
+    "themeArtworkSha256": "4b8bb1ec17f2ac20ac22ef1e505d61a453adaae242907ac30bc664730fb4b6a7",
+    "width": 1146
+  },
+  "https://fastcdn.mihoyo.com/content-v2/hkrpg/168449/2054dc6cf4ca676c918c8541724a1c0e_7211183854872947661.jpg": {
+    "eventIds": [
+      "62a139cc5691889c52440021-a115e348ba"
+    ],
+    "hasText": true,
+    "height": 298,
+    "preferredFor": [],
+    "small": "assets/event-ace1bfcdfe8c152f-small.webp",
+    "source": "https://sr.mihoyo.com/news/168449",
+    "src": "assets/event-ace1bfcdfe8c152f.webp",
+    "theme": {
+      "background": "#ffc7c1",
+      "dark": false,
+      "foreground": "#311917",
+      "link": "#90201f",
+      "seed": "#eb1224"
+    },
+    "themeAlgorithm": "mcu-celebi-score-hct-v1",
+    "themeArtworkSha256": "4806b48b737e20eeed31fbe1adc5f98f19f2219778fec270edd45154b22436fb",
+    "width": 1600
+  },
+  "https://fastcdn.mihoyo.com/content-v2/hkrpg/168449/ce00458ceb0df1ae7cf94eee776b8d2f_1046201297621309563.jpg": {
+    "eventIds": [
+      "62a139cc5691889c52440021-3878d57e42"
+    ],
+    "hasText": true,
+    "height": 298,
+    "preferredFor": [],
+    "small": "assets/event-a6cda848b6c4393c-small.webp",
+    "source": "https://sr.mihoyo.com/news/168449",
+    "src": "assets/event-a6cda848b6c4393c.webp",
+    "theme": {
+      "background": "#4a3e76",
+      "dark": true,
+      "foreground": "#faf4ff",
+      "link": "#d7caff",
+      "seed": "#2e2259"
+    },
+    "themeAlgorithm": "mcu-celebi-score-hct-v1",
+    "themeArtworkSha256": "570031dce6468ac2994a03fe68fc94c74527f268b57a6830f23f655d7686f8c4",
+    "width": 1600
+  },
+  "https://fastcdn.mihoyo.com/content-v2/hkrpg/168449/de79e52cafc739516e688a5a354982e2_9137064241385681541.jpg": {
+    "eventIds": [
+      "62a139cc5691889c52440021-58ce3cb5f4"
+    ],
+    "hasText": true,
+    "height": 298,
+    "preferredFor": [],
+    "small": "assets/event-ba48967d7a9eae4e-small.webp",
+    "source": "https://sr.mihoyo.com/news/168449",
+    "src": "assets/event-ba48967d7a9eae4e.webp",
+    "theme": {
+      "background": "#edd99f",
+      "dark": false,
+      "foreground": "#261f07",
+      "link": "#584a1d",
+      "seed": "#fae7b4"
+    },
+    "themeAlgorithm": "mcu-celebi-score-hct-v1",
+    "themeArtworkSha256": "febaca36aad6da00b02dbc22e95bc6e2367e6009508045ec816a448935e3d43b",
+    "width": 1600
+  },
+  "https://fastcdn.mihoyo.com/content-v2/hkrpg/168450/315bb5bca80486b5a6c2b0cf27074cf6_1982505514703301036.jpg": {
+    "eventIds": [
+      "dd5f6fbd9186f6f1587a7571"
+    ],
+    "hasText": true,
+    "height": 426,
+    "preferredFor": [],
+    "small": "assets/event-0813d50d62543144-small.webp",
+    "source": "https://sr.mihoyo.com/news/168450",
+    "src": "assets/event-0813d50d62543144.webp",
+    "theme": {
+      "background": "#304189",
+      "dark": true,
+      "foreground": "#f7f5ff",
+      "link": "#c7cfff",
+      "seed": "#2e3f87"
+    },
+    "themeAlgorithm": "mcu-celebi-score-hct-v1",
+    "themeArtworkSha256": "799dbd94186213068726cdea01d4d906b0b25c1b8e916faebc155cca3e5414c2",
+    "width": 1146
+  },
+  "https://fastcdn.mihoyo.com/content-v2/hyg/167607/462dc45b7e6a8be38f48840ed1a0e086_1589642597927389804.jpg": {
+    "eventIds": [
+      "b7a69594fbc345a39428d9cc"
+    ],
+    "hasText": true,
+    "height": 675,
+    "preferredFor": [
+      "b7a69594fbc345a39428d9cc"
+    ],
+    "small": "assets/event-543e1cb57b50f844-small.webp",
+    "source": "https://planet.mihoyo.com/news/detail/167607",
+    "src": "assets/event-543e1cb57b50f844.webp",
+    "theme": {
+      "background": "#b7ee60",
+      "dark": false,
+      "foreground": "#1a220e",
+      "link": "#375400",
+      "seed": "#99ce43"
+    },
+    "themeAlgorithm": "mcu-celebi-score-hct-v1",
+    "themeArtworkSha256": "be76a401ed3c5ef21bdc334ff42492c70155c9ebd36f75b428cff7fc1633329d",
+    "width": 1200
+  },
+  "https://fastcdn.mihoyo.com/content-v2/hyg/167608/264b9a939d14804cb61084b1d5a29c22_1389797352493934289.png": {
+    "eventIds": [
+      "c2dbf2462b51d0f9b8ba94dc"
+    ],
+    "hasText": true,
+    "height": 675,
+    "preferredFor": [
+      "c2dbf2462b51d0f9b8ba94dc"
+    ],
+    "small": "assets/event-f12d990bdf8d104a-small.webp",
+    "source": "https://planet.mihoyo.com/news/detail/167608",
+    "src": "assets/event-f12d990bdf8d104a.webp",
+    "theme": {
+      "background": "#b9deff",
+      "dark": false,
+      "foreground": "#11212d",
+      "link": "#005077",
+      "seed": "#55a3d9"
+    },
+    "themeAlgorithm": "mcu-celebi-score-hct-v1",
+    "themeArtworkSha256": "5be84ef5562153b7fc79739c45328204257b8bbaccfa1ca55f956606bbff418f",
+    "width": 1200
+  },
+  "https://fastcdn.mihoyo.com/content-v2/hyg/167609/59015deb14f1b75eecba5989b81aa817_8560350464226020849.png": {
+    "eventIds": [
+      "7841f36e32bd321559f935f3"
+    ],
+    "hasText": true,
+    "height": 675,
+    "preferredFor": [
+      "7841f36e32bd321559f935f3"
+    ],
+    "small": "assets/event-d9391d9e5f1ed895-small.webp",
+    "source": "https://planet.mihoyo.com/news/detail/167609",
+    "src": "assets/event-d9391d9e5f1ed895.webp",
+    "theme": {
+      "background": "#b8ed6c",
+      "dark": false,
+      "foreground": "#1a220e",
+      "link": "#355400",
+      "seed": "#82b339"
+    },
+    "themeAlgorithm": "mcu-celebi-score-hct-v1",
+    "themeArtworkSha256": "d1ce9607768a2c9c852ddbd841f88b56950e491e42a8b74ce474213165005324",
+    "width": 1200
+  },
+  "https://fastcdn.mihoyo.com/content-v2/hyg/167610/f512c1cde85af2dcc899bd3e0a39e53c_1195367268009842813.jpg": {
+    "eventIds": [
+      "1c08af84267d4452ebe38bd8"
+    ],
+    "hasText": true,
+    "height": 675,
+    "preferredFor": [
+      "1c08af84267d4452ebe38bd8"
+    ],
+    "small": "assets/event-f92e7d3725769a33-small.webp",
+    "source": "https://planet.mihoyo.com/news/detail/167610",
+    "src": "assets/event-f92e7d3725769a33.webp",
+    "theme": {
+      "background": "#1d2fb0",
+      "dark": true,
+      "foreground": "#f8f5ff",
+      "link": "#caceff",
+      "seed": "#3445c5"
+    },
+    "themeAlgorithm": "mcu-celebi-score-hct-v1",
+    "themeArtworkSha256": "504f5483beb39ffd86660c0211a453b85da4a1ef5c8f0f5f9a98204577ae7c5d",
+    "width": 1200
+  },
+  "https://fastcdn.mihoyo.com/content-v2/hyg/167631/2c04307c1429088ed5d6cb6a3598d2b2_5140797807398647694.jpg": {
+    "eventIds": [
+      "728e5889b96a347681b68b7b"
+    ],
+    "hasText": true,
+    "height": 675,
+    "preferredFor": [
+      "728e5889b96a347681b68b7b"
+    ],
+    "small": "assets/event-c324861cc952e04e-small.webp",
+    "source": "https://planet.mihoyo.com/news/detail/167631",
+    "src": "assets/event-c324861cc952e04e.webp",
+    "theme": {
+      "background": "#f7dc75",
+      "dark": false,
+      "foreground": "#261f07",
+      "link": "#5a4a00",
+      "seed": "#fade77"
+    },
+    "themeAlgorithm": "mcu-celebi-score-hct-v1",
+    "themeArtworkSha256": "697d621becad670b61fbdc94c3717a32fe1e6c143ae4ca8dc11a64a02ff17734",
+    "width": 1200
+  },
+  "https://fastcdn.mihoyo.com/content-v2/nap/167525/2f3de27b49ec4f1e49e6369ae621bc47_4651053506162411515.png": {
+    "eventIds": [
+      "f77e7949df8cec53f12c3f4a"
+    ],
+    "hasText": true,
+    "height": 529,
+    "preferredFor": [
+      "f77e7949df8cec53f12c3f4a"
+    ],
+    "small": "assets/event-61ef09cfd3abce8c-small.webp",
+    "source": "https://zzz.mihoyo.com/news/167525",
+    "src": "assets/event-61ef09cfd3abce8c.webp",
+    "theme": {
+      "background": "#ffcbc7",
+      "dark": false,
+      "foreground": "#311918",
+      "link": "#911f23",
+      "seed": "#e64e4e"
+    },
+    "themeAlgorithm": "mcu-celebi-score-hct-v1",
+    "themeArtworkSha256": "4e4f319f455df560f71f17fadc8d2f3676dcdf757ab17bb31d525ffb4eed529d",
+    "width": 940
+  },
+  "https://fastcdn.mihoyo.com/content-v2/nap/167543/3f1c902a29bcd1faa70b27e079184c15_8084795523427164858.png": {
+    "eventIds": [
+      "d579f39f9490930d978b9869"
+    ],
+    "hasText": true,
+    "height": 529,
+    "preferredFor": [
+      "d579f39f9490930d978b9869"
+    ],
+    "small": "assets/event-6554bc4f8702f2d8-small.webp",
+    "source": "https://zzz.mihoyo.com/news/167543",
+    "src": "assets/event-6554bc4f8702f2d8.webp",
+    "theme": {
+      "background": "#ffc7c6",
+      "dark": false,
+      "foreground": "#311919",
+      "link": "#911e2c",
+      "seed": "#ed4455"
+    },
+    "themeAlgorithm": "mcu-celebi-score-hct-v1",
+    "themeArtworkSha256": "420bf141ba188b92ef28b3786e719f6a9d2aa732e05af2032ebe414f02ce9c7f",
+    "width": 940
+  },
+  "https://fastcdn.mihoyo.com/content-v2/nap/167550/8df1ac0f10c7c992c805370fa5465311_1788249335906600055.png": {
+    "eventIds": [
+      "288dd694e4088557534140af"
+    ],
+    "hasText": true,
+    "height": 529,
+    "preferredFor": [
+      "288dd694e4088557534140af"
+    ],
+    "small": "assets/event-7fbac5759815c5ce-small.webp",
+    "source": "https://zzz.mihoyo.com/news/167550",
+    "src": "assets/event-7fbac5759815c5ce.webp",
+    "theme": {
+      "background": "#ffc4df",
+      "dark": false,
+      "foreground": "#2e1924",
+      "link": "#8b1a62",
+      "seed": "#e74ca9"
+    },
+    "themeAlgorithm": "mcu-celebi-score-hct-v1",
+    "themeArtworkSha256": "163dd7c78cffa925c9f3321ed07122ccd4c2e52ed9d4c817ad665f76e7d2d585",
+    "width": 940
+  },
+  "https://fastcdn.mihoyo.com/content-v2/nap/167555/125bcf593cd84ceaf7ea46fb3f2516b5_4972999287522677788.png": {
+    "eventIds": [
+      "c1c3bbfcd177ea3e47ab03bf"
+    ],
+    "hasText": true,
+    "height": 529,
+    "preferredFor": [
+      "c1c3bbfcd177ea3e47ab03bf"
+    ],
+    "small": "assets/event-9af6b83816361863-small.webp",
+    "source": "https://zzz.mihoyo.com/news/167555",
+    "src": "assets/event-9af6b83816361863.webp",
+    "theme": {
+      "background": "#ffc9d4",
+      "dark": false,
+      "foreground": "#30191e",
+      "link": "#901a45",
+      "seed": "#e75d85"
+    },
+    "themeAlgorithm": "mcu-celebi-score-hct-v1",
+    "themeArtworkSha256": "d607ca545a8e8b1fb8be2804ef7f009b9bd654a6684f8781fdab07b136c04c85",
+    "width": 940
+  },
+  "https://fastcdn.mihoyo.com/content-v2/nap/167557/10888bf6a055b59441e19769a03c11aa_3916400962689937461.png": {
+    "eventIds": [
+      "088e1fb48f72a1b64a22b8d9"
+    ],
+    "hasText": true,
+    "height": 529,
+    "preferredFor": [
+      "088e1fb48f72a1b64a22b8d9"
+    ],
+    "small": "assets/event-e2539dcbd416902b-small.webp",
+    "source": "https://zzz.mihoyo.com/news/167557",
+    "src": "assets/event-e2539dcbd416902b.webp",
+    "theme": {
+      "background": "#4f3d12",
+      "dark": true,
+      "foreground": "#fff5e8",
+      "link": "#eace96",
+      "seed": "#86744f"
+    },
+    "themeAlgorithm": "mcu-celebi-score-hct-v1",
+    "themeArtworkSha256": "a8efb6dfb50db898b89db3dc30e08237cc035730ace01a0de99daaa256e0089e",
+    "width": 940
+  },
+  "https://fastcdn.mihoyo.com/content-v2/nap/167558/62cc236501466ca7c17459b0509b908c_7797812790881789198.png": {
+    "eventIds": [
+      "6b63dae4ca61a763d68496f3"
+    ],
+    "hasText": true,
+    "height": 529,
+    "preferredFor": [
+      "6b63dae4ca61a763d68496f3"
+    ],
+    "small": "assets/event-9c97eda8da699328-small.webp",
+    "source": "https://zzz.mihoyo.com/news/167558",
+    "src": "assets/event-9c97eda8da699328.webp",
+    "theme": {
+      "background": "#4a2baf",
+      "dark": true,
+      "foreground": "#faf4ff",
+      "link": "#d6cbff",
+      "seed": "#6744e0"
+    },
+    "themeAlgorithm": "mcu-celebi-score-hct-v1",
+    "themeArtworkSha256": "68a276c4edd31fc069467c5a60943060ceabf5652ebf388e0d318e46270b406a",
+    "width": 940
+  },
+  "https://fastcdn.mihoyo.com/content-v2/nap/167673/5b2efa847580ddf9cb6ed2ebf5a31ca8_2790975628610742855.png": {
+    "eventIds": [
+      "212c992283bac72c6068a682"
+    ],
+    "hasText": true,
+    "height": 529,
+    "preferredFor": [
+      "212c992283bac72c6068a682"
+    ],
+    "small": "assets/event-b1c6e230c58465c3-small.webp",
+    "source": "https://zzz.mihoyo.com/news/167673",
+    "src": "assets/event-b1c6e230c58465c3.webp",
+    "theme": {
+      "background": "#ffccbe",
+      "dark": false,
+      "foreground": "#311913",
+      "link": "#8e2503",
+      "seed": "#c53708"
+    },
+    "themeAlgorithm": "mcu-celebi-score-hct-v1",
+    "themeArtworkSha256": "90ad6029cec0e5e2aafca1b27dc772e36b0740b8cca795f030c4f3b0247271c5",
+    "width": 940
+  },
+  "https://fastcdn.mihoyo.com/content-v2/nap/168330/ffc059654de1356e6e756c230c516d3b_8030477752001820361.png": {
+    "eventIds": [
+      "a2001bc9f40816b9df4d9f98"
+    ],
+    "hasText": true,
+    "height": 529,
+    "preferredFor": [
+      "a2001bc9f40816b9df4d9f98"
+    ],
+    "small": "assets/event-0261abdd2ac284f6-small.webp",
+    "source": "https://zzz.mihoyo.com/news/168330",
+    "src": "assets/event-0261abdd2ac284f6.webp",
+    "theme": {
+      "background": "#e5dd84",
+      "dark": false,
+      "foreground": "#222008",
+      "link": "#524d00",
+      "seed": "#f3eb90"
+    },
+    "themeAlgorithm": "mcu-celebi-score-hct-v1",
+    "themeArtworkSha256": "b0b3a4ac4dd00c03ebe19b577d956d6598cd5d52762943fc7099236874d9c871",
+    "width": 940
+  },
+  "https://fastcdn.mihoyo.com/content-v2/nap/168434/84c51dcffbcecb731bfa79dee6cb313c_6558291395458549709.png": {
+    "eventIds": [
+      "26657b20b582ffd135186494"
+    ],
+    "hasText": true,
+    "height": 529,
+    "preferredFor": [
+      "26657b20b582ffd135186494"
+    ],
+    "small": "assets/event-6d23d04e74e0ea0b-small.webp",
+    "source": "https://zzz.mihoyo.com/news/168434",
+    "src": "assets/event-6d23d04e74e0ea0b.webp",
+    "theme": {
+      "background": "#fccf63",
+      "dark": false,
+      "foreground": "#281e06",
+      "link": "#604800",
+      "seed": "#d8ae46"
+    },
+    "themeAlgorithm": "mcu-celebi-score-hct-v1",
+    "themeArtworkSha256": "52924cbbd227d758517b12e537c4e9abec682ab0686c71efa615766c98784fdc",
+    "width": 940
+  },
+  "https://fastcdn.mihoyo.com/content-v2/nap/168436/c58497ecc913fdf78b034c47a3e04a68_6597828716265109658.png": {
+    "eventIds": [
+      "aa530db59c4f462104f9946a"
+    ],
+    "hasText": true,
+    "height": 529,
+    "preferredFor": [
+      "aa530db59c4f462104f9946a"
+    ],
+    "small": "assets/event-5dbb258aac22f031-small.webp",
+    "source": "https://zzz.mihoyo.com/news/168436",
+    "src": "assets/event-5dbb258aac22f031.webp",
+    "theme": {
+      "background": "#ffcf97",
+      "dark": false,
+      "foreground": "#2c1c08",
+      "link": "#6b4200",
+      "seed": "#efa84a"
+    },
+    "themeAlgorithm": "mcu-celebi-score-hct-v1",
+    "themeArtworkSha256": "c0961566135acee79a7b5ed602d9853d1ed4d9525cc2e3b2edb3757bfff86038",
+    "width": 940
+  },
+  "https://fastcdn.mihoyo.com/content-v2/nap/168437/d260ebf922dc0fb4cfda7c595feb767d_1419862921760678235.png": {
+    "eventIds": [
+      "b2fe67d944aa4f45a52cc6c3"
+    ],
+    "hasText": true,
+    "height": 529,
+    "preferredFor": [
+      "b2fe67d944aa4f45a52cc6c3"
+    ],
+    "small": "assets/event-6e8ae8dd62c0591d-small.webp",
+    "source": "https://zzz.mihoyo.com/news/168437",
+    "src": "assets/event-6e8ae8dd62c0591d.webp",
+    "theme": {
+      "background": "#353a9e",
+      "dark": true,
+      "foreground": "#f8f5ff",
+      "link": "#ccceff",
+      "seed": "#585ec2"
+    },
+    "themeAlgorithm": "mcu-celebi-score-hct-v1",
+    "themeArtworkSha256": "c1cb436d022544e6e727ebd0614beb51712271113a8252e864ef2539477f161d",
+    "width": 940
+  },
+  "https://fastcdn.mihoyo.com/content-v2/nap/168488/27406096bfa254ffab89c630ba1d6f2d_5262896361729573233.png": {
+    "eventIds": [
+      "274be77f4fa752a517aa4a0d"
+    ],
+    "hasText": true,
+    "height": 529,
+    "preferredFor": [
+      "274be77f4fa752a517aa4a0d"
+    ],
+    "small": "assets/event-f7162f4fa1fa30b5-small.webp",
+    "source": "https://zzz.mihoyo.com/news/168488",
+    "src": "assets/event-f7162f4fa1fa30b5.webp",
+    "theme": {
+      "background": "#e2cbff",
+      "dark": false,
+      "foreground": "#241c2e",
+      "link": "#6229a9",
+      "seed": "#6c26c0"
+    },
+    "themeAlgorithm": "mcu-celebi-score-hct-v1",
+    "themeArtworkSha256": "4e6905f79ce4d90a81c3c83d125f58fc593fc564ba3f822af67abd523923fd22",
+    "width": 940
+  },
+  "https://sdk-webstatic.mihoyo.com/upload/ann/2024/08/15/fe6251f7e7d93e3670d59fa03f4066df_7611091712380344688.jpg": {
+    "eventIds": [
+      "cb12f6840276e15a9c933801"
+    ],
+    "hasText": true,
+    "height": 390,
+    "preferredFor": [
+      "cb12f6840276e15a9c933801"
+    ],
+    "small": "assets/event-a787e2af61cf8a49-small.webp",
+    "source": "https://hk4e-ann-api.mihoyo.com/common/hk4e_cn/announcement/api/getAnnContent?game=hk4e&game_biz=hk4e_cn&lang=zh-cn&bundle_id=hk4e_cn&platform=pc&region=cn_gf01&level=60&channel_id=1#:~:text=%E3%80%8C%E4%B8%83%E5%9C%A3%E5%8F%AC%E5%94%A4%E3%80%8D%E9%93%B8%E5%A2%83%E7%A0%94%E7%82%BC%EF%BC%9A%E5%A5%95%E6%80%9D%E5%B7%A7%E6%88%98",
+    "src": "assets/event-a787e2af61cf8a49.webp",
+    "theme": {
+      "background": "#ffcb92",
+      "dark": false,
+      "foreground": "#2d1c08",
+      "link": "#6d4200",
+      "seed": "#c78633"
+    },
+    "themeAlgorithm": "mcu-celebi-score-hct-v1",
+    "themeArtworkSha256": "7aa1357038eee23f55f266f373e7dee78bbde334373a537e0522825625f83929",
+    "width": 1080
+  },
+  "https://sdk-webstatic.mihoyo.com/upload/ann/2025/10/23/d030bb81196ef3fff410d9f9c4d6120d_5245917935282258365_transformed.jpg": {
+    "eventIds": [
+      "a1c35ef971995bb3dfc95e9b"
+    ],
+    "hasText": true,
+    "height": 390,
+    "preferredFor": [],
+    "small": "assets/event-2ffa0f665c33f16e-small.webp",
+    "source": "https://hk4e-ann-api.mihoyo.com/common/hk4e_cn/announcement/api/getAnnContent?game=hk4e&game_biz=hk4e_cn&lang=zh-cn&bundle_id=hk4e_cn&platform=pc&region=cn_gf01&level=60&channel_id=1#:~:text=%E3%80%8C%E5%B9%BD%E5%A2%83%E5%8D%B1%E6%88%98%E3%80%8D%E6%B4%BB%E5%8A%A8%EF%BC%9A%E7%B4%8A%E4%B9%B1%E5%9C%B0%E8%84%89%E6%8C%91%E6%88%98",
+    "src": "assets/event-2ffa0f665c33f16e.webp",
+    "theme": {
+      "background": "#440396",
+      "dark": true,
+      "foreground": "#fcf4ff",
+      "link": "#dcc9ff",
+      "seed": "#7328e5"
+    },
+    "themeAlgorithm": "mcu-celebi-score-hct-v1",
+    "themeArtworkSha256": "c74e8d932fe956182ceaf5208456a9780d2b25daea5d40c5ac8cb155b50f4115",
+    "width": 1080
+  },
+  "https://sdk-webstatic.mihoyo.com/upload/ann/2026/11/20/8f2df9d059600ccfac5bcbe8eb4b0488_7622266670577015279_transformed.png": {
+    "eventIds": [
+      "0fb3afb330876a64ee1e744d"
+    ],
+    "hasText": true,
+    "height": 400,
+    "preferredFor": [],
+    "small": "assets/event-968669df0a6c1752-small.webp",
+    "source": "https://hkrpg-ann-api.mihoyo.com/common/hkrpg_cn/announcement/api/getAnnContent?game=hkrpg&game_biz=hkrpg_cn&lang=zh-cn&bundle_id=hkrpg_cn&platform=pc&region=prod_gf_cn&level=60&channel_id=1#:~:text=4.8%E7%89%88%E6%9C%AC%E3%80%8C%E6%97%A0%E5%90%8D%E5%8B%8B%E7%A4%BC%E3%80%8D%E6%9B%B4%E6%96%B0",
+    "src": "assets/event-968669df0a6c1752.webp",
+    "theme": {
+      "background": "#64232b",
+      "dark": true,
+      "foreground": "#fff4f3",
+      "link": "#ffc2c5",
+      "seed": "#66242c"
+    },
+    "themeAlgorithm": "mcu-celebi-score-hct-v1",
+    "themeArtworkSha256": "715b32ad97325baa4399eb0ce896adc7323ff4cb275b252a3de9852885081dc9",
+    "width": 1380
+  },
+  "https://sdk-webstatic.mihoyo.com/upload/ann/2026/11/24/e8479ddb5500ce4454aea19aa4015bc6_1606403294588075939_transformed.png": {
+    "eventIds": [
+      "dd5f6fbd9186f6f1587a7571"
+    ],
+    "hasText": true,
+    "height": 298,
+    "preferredFor": [],
+    "small": "assets/event-04a7bf2f83779dfe-small.webp",
+    "source": "https://hkrpg-ann-api.mihoyo.com/common/hkrpg_cn/announcement/api/getAnnContent?game=hkrpg&game_biz=hkrpg_cn&lang=zh-cn&bundle_id=hkrpg_cn&platform=pc&region=prod_gf_cn&level=60&channel_id=1#:~:text=%E3%80%8C%E4%BA%8C%E7%9B%B8%E4%B9%90%E5%9B%AD%E6%B8%B8%E6%A2%A6%E8%AE%B0%E3%80%8D%E6%B4%BB%E5%8A%A8%E8%AF%B4%E6%98%8E",
+    "src": "assets/event-04a7bf2f83779dfe.webp",
+    "theme": {
+      "background": "#003ca2",
+      "dark": true,
+      "foreground": "#f6f5ff",
+      "link": "#c3d0ff",
+      "seed": "#175fec"
+    },
+    "themeAlgorithm": "mcu-celebi-score-hct-v1",
+    "themeArtworkSha256": "e326cc9f285d0748dc014256564b38f928415cb7bb938d976280b34e41a68fab",
+    "width": 1600
+  },
+  "https://sdk-webstatic.mihoyo.com/upload/ann/2026/11/27/05563659f20ac368032e6ef1aaaab09c_5400606948534970819.jpg": {
+    "eventIds": [
+      "c186880306e019f33ab530e2-4510d2a3d0"
+    ],
+    "hasText": true,
+    "height": 222,
+    "preferredFor": [],
+    "small": "assets/event-ebe241828945e9aa-small.webp",
+    "source": "https://announcement-api.mihoyo.com/common/nap_cn/announcement/api/getAnnContent?game=nap&game_biz=nap_cn&lang=zh-cn&bundle_id=nap_cn&platform=pc&region=prod_gf_cn&level=60&channel_id=1#:~:text=3.4%E7%89%88%E6%9C%AC%E9%99%90%E6%97%B6%E9%A2%91%E6%AE%B5",
+    "src": "assets/event-ebe241828945e9aa.webp",
+    "theme": {
+      "background": "#0039a0",
+      "dark": true,
+      "foreground": "#f6f5ff",
+      "link": "#c4d0ff",
+      "seed": "#3760ce"
+    },
+    "themeAlgorithm": "mcu-celebi-score-hct-v1",
+    "themeArtworkSha256": "6de74812954ac01f66112ce8437b7fdf78d6075c75571bef62ccd4eac8e707cf",
+    "width": 1590
+  },
+  "https://sdk-webstatic.mihoyo.com/upload/ann/2026/11/27/433e22460ed38280cac44b1a187d3a68_5054854421209254039_transformed.png": {
+    "eventIds": [
+      "c186880306e019f33ab530e2-eca5373598"
+    ],
+    "hasText": true,
+    "height": 222,
+    "preferredFor": [],
+    "small": "assets/event-defb201c92b09321-small.webp",
+    "source": "https://announcement-api.mihoyo.com/common/nap_cn/announcement/api/getAnnContent?game=nap&game_biz=nap_cn&lang=zh-cn&bundle_id=nap_cn&platform=pc&region=prod_gf_cn&level=60&channel_id=1#:~:text=3.4%E7%89%88%E6%9C%AC%E9%99%90%E6%97%B6%E9%A2%91%E6%AE%B5",
+    "src": "assets/event-defb201c92b09321.webp",
+    "theme": {
+      "background": "#003a9d",
+      "dark": true,
+      "foreground": "#f6f5ff",
+      "link": "#c3d0ff",
+      "seed": "#1b5ee4"
+    },
+    "themeAlgorithm": "mcu-celebi-score-hct-v1",
+    "themeArtworkSha256": "52361f52d9832cb2944da49d4da02709b9acb2ee8838da99d21f9c71cd1a2577",
+    "width": 1590
+  },
+  "https://sdk-webstatic.mihoyo.com/upload/ann/2026/11/27/4e907cd1f072fc0f4e1223258a36ef9f_6845997372483505226_transformed.png": {
+    "eventIds": [
+      "c186880306e019f33ab530e2-bfd36a5e70"
+    ],
+    "hasText": true,
+    "height": 222,
+    "preferredFor": [],
+    "small": "assets/event-68635e225d88cfd0-small.webp",
+    "source": "https://announcement-api.mihoyo.com/common/nap_cn/announcement/api/getAnnContent?game=nap&game_biz=nap_cn&lang=zh-cn&bundle_id=nap_cn&platform=pc&region=prod_gf_cn&level=60&channel_id=1#:~:text=3.4%E7%89%88%E6%9C%AC%E9%99%90%E6%97%B6%E9%A2%91%E6%AE%B5",
+    "src": "assets/event-68635e225d88cfd0.webp",
+    "theme": {
+      "background": "#773202",
+      "dark": true,
+      "foreground": "#fff4f0",
+      "link": "#ffc5a8",
+      "seed": "#ac5a2a"
+    },
+    "themeAlgorithm": "mcu-celebi-score-hct-v1",
+    "themeArtworkSha256": "15c433074761aed1ca5e4674c9a8f17c51aad9375ac223ed78e06fc2d880d237",
+    "width": 1590
+  },
+  "https://sdk-webstatic.mihoyo.com/upload/ann/2026/11/27/855958b69b9eca815026a1224c40dff8_2489054095456787678_transformed.png": {
+    "eventIds": [
+      "c186880306e019f33ab530e2-7526fd8e2c"
+    ],
+    "hasText": true,
+    "height": 222,
+    "preferredFor": [],
+    "small": "assets/event-c988d89bdc8a71e6-small.webp",
+    "source": "https://announcement-api.mihoyo.com/common/nap_cn/announcement/api/getAnnContent?game=nap&game_biz=nap_cn&lang=zh-cn&bundle_id=nap_cn&platform=pc&region=prod_gf_cn&level=60&channel_id=1#:~:text=3.4%E7%89%88%E6%9C%AC%E9%99%90%E6%97%B6%E9%A2%91%E6%AE%B5",
+    "src": "assets/event-c988d89bdc8a71e6.webp",
+    "theme": {
+      "background": "#cfd1ff",
+      "dark": false,
+      "foreground": "#1d1e30",
+      "link": "#2e3ab9",
+      "seed": "#333fc8"
+    },
+    "themeAlgorithm": "mcu-celebi-score-hct-v1",
+    "themeArtworkSha256": "289d860439f3d04cf321d1143ee00a2eb93bf577f6508df0a668c05fd75631cf",
+    "width": 1590
+  },
+  "https://sdk-webstatic.mihoyo.com/upload/ann/2026/11/30/39d650d57005f446904098e4efc63443_8562958246357934451_transformed.png": {
+    "eventIds": [
+      "f77e7949df8cec53f12c3f4a"
+    ],
+    "hasText": true,
+    "height": 222,
+    "preferredFor": [],
+    "small": "assets/event-179510eb50067818-small.webp",
+    "source": "https://announcement-api.mihoyo.com/common/nap_cn/announcement/api/getAnnContent?game=nap&game_biz=nap_cn&lang=zh-cn&bundle_id=nap_cn&platform=pc&region=prod_gf_cn&level=60&channel_id=1#:~:text=%E3%80%8C%E7%82%B9%E6%98%A0%E8%BF%94%E7%A4%BC%E3%80%8D%E6%B4%BB%E5%8A%A8%E8%AF%B4%E6%98%8E",
+    "src": "assets/event-179510eb50067818.webp",
+    "theme": {
+      "background": "#ffccb9",
+      "dark": false,
+      "foreground": "#311a10",
+      "link": "#773a1f",
+      "seed": "#c07454"
+    },
+    "themeAlgorithm": "mcu-celebi-score-hct-v1",
+    "themeArtworkSha256": "55aa83fd34f98c848f5e4529384688785f53b4e7944b74e7b53c90864a8b3da2",
+    "width": 1590
+  },
+  "https://sdk-webstatic.mihoyo.com/upload/ann/2026/11/30/479d3495969fdf1aa70367298b3ae6c4_3732766882729152907.jpg": {
+    "eventIds": [
+      "d579f39f9490930d978b9869"
+    ],
+    "hasText": true,
+    "height": 222,
+    "preferredFor": [],
+    "small": "assets/event-fd36b8f52d07e9db-small.webp",
+    "source": "https://announcement-api.mihoyo.com/common/nap_cn/announcement/api/getAnnContent?game=nap&game_biz=nap_cn&lang=zh-cn&bundle_id=nap_cn&platform=pc&region=prod_gf_cn&level=60&channel_id=1#:~:text=%E3%80%8C%E6%88%8F%E6%A2%A6%E4%B8%8D%E7%9F%A5%E5%BD%92%E5%A4%84%E3%80%8D%E6%B4%BB%E5%8A%A8%E8%AF%B4%E6%98%8E",
+    "src": "assets/event-fd36b8f52d07e9db.webp",
+    "theme": {
+      "background": "#8a1829",
+      "dark": true,
+      "foreground": "#fff4f3",
+      "link": "#ffc3c3",
+      "seed": "#f73e56"
+    },
+    "themeAlgorithm": "mcu-celebi-score-hct-v1",
+    "themeArtworkSha256": "89bb05a28d19bed2d66e7f451ec71befccf1c10a509b6fd2bf42d580d627ca10",
+    "width": 1590
+  },
+  "https://sdk-webstatic.mihoyo.com/upload/ann/2026/11/30/606b4b1dda0910b6bfad3fa0681525a3_7964491332666985241_transformed.png": {
+    "eventIds": [
+      "288dd694e4088557534140af"
+    ],
+    "hasText": true,
+    "height": 222,
+    "preferredFor": [],
+    "small": "assets/event-f400252ce25282a0-small.webp",
+    "source": "https://announcement-api.mihoyo.com/common/nap_cn/announcement/api/getAnnContent?game=nap&game_biz=nap_cn&lang=zh-cn&bundle_id=nap_cn&platform=pc&region=prod_gf_cn&level=60&channel_id=1#:~:text=%E3%80%8C%E7%89%B9%E5%88%AB%E8%AE%BF%E5%AE%A2%E3%80%8D%E6%B4%BB%E5%8A%A8%E8%AF%B4%E6%98%8E",
+    "src": "assets/event-f400252ce25282a0.webp",
+    "theme": {
+      "background": "#ffc3e9",
+      "dark": false,
+      "foreground": "#2c1a26",
+      "link": "#861b73",
+      "seed": "#fc74db"
+    },
+    "themeAlgorithm": "mcu-celebi-score-hct-v1",
+    "themeArtworkSha256": "3f5ab85c7dcce21b443483bbcb783a988da7bcc550210561e19d675009747fc0",
+    "width": 1016
+  },
+  "https://sdk-webstatic.mihoyo.com/upload/ann/2026/11/30/8adc0f2391d5ef3d8d3ea7fa88506208_501850384150169732_transformed.png": {
+    "eventIds": [
+      "088e1fb48f72a1b64a22b8d9"
+    ],
+    "hasText": true,
+    "height": 222,
+    "preferredFor": [],
+    "small": "assets/event-4f76e8b639a673fe-small.webp",
+    "source": "https://announcement-api.mihoyo.com/common/nap_cn/announcement/api/getAnnContent?game=nap&game_biz=nap_cn&lang=zh-cn&bundle_id=nap_cn&platform=pc&region=prod_gf_cn&level=60&channel_id=1#:~:text=3.4%E7%89%88%E6%9C%AC%E3%80%8C%E4%B8%BD%E9%83%BD%E5%9F%8E%E5%8B%9F%E3%80%8D%E8%AF%B4%E6%98%8E",
+    "src": "assets/event-4f76e8b639a673fe.webp",
+    "theme": {
+      "background": "#4d3e13",
+      "dark": true,
+      "foreground": "#fff5e5",
+      "link": "#e6d097",
+      "seed": "#9b9383"
+    },
+    "themeAlgorithm": "mcu-celebi-score-hct-v1",
+    "themeArtworkSha256": "a82e2c78876b9a49a4917699e7537471e8459eedaa0582cac7ad4433142dc07b",
+    "width": 1016
+  },
+  "https://sdk-webstatic.mihoyo.com/upload/ann/2026/11/30/9fee5d74b66a1b393f36a808e793fa1d_3801116279264471665_transformed.png": {
+    "eventIds": [
+      "6b63dae4ca61a763d68496f3"
+    ],
+    "hasText": true,
+    "height": 222,
+    "preferredFor": [],
+    "small": "assets/event-516e0a84a55dc7fa-small.webp",
+    "source": "https://announcement-api.mihoyo.com/common/nap_cn/announcement/api/getAnnContent?game=nap&game_biz=nap_cn&lang=zh-cn&bundle_id=nap_cn&platform=pc&region=prod_gf_cn&level=60&channel_id=1#:~:text=%E3%80%8C%E6%BD%9C%E8%83%BD%E9%A2%84%E6%BC%94%C2%B7%E6%83%8A%E9%9B%B7%E9%A3%9E%E7%BE%BD%E3%80%8D%E6%B4%BB%E5%8A%A8%E8%AF%B4%E6%98%8E",
+    "src": "assets/event-516e0a84a55dc7fa.webp",
+    "theme": {
+      "background": "#5b2b97",
+      "dark": true,
+      "foreground": "#fcf4ff",
+      "link": "#e1c7ff",
+      "seed": "#b787f7"
+    },
+    "themeAlgorithm": "mcu-celebi-score-hct-v1",
+    "themeArtworkSha256": "e95d3c8e9d3f5463fadc22183eb075dfbcb7396e3aed59412045ae93f978ffd6",
+    "width": 1016
+  },
+  "https://sdk-webstatic.mihoyo.com/upload/ann/2026/11/30/bdd285b6385e780c72e1fd17b5962dec_8267247028037065159_transformed.png": {
+    "eventIds": [
+      "c1c3bbfcd177ea3e47ab03bf"
+    ],
+    "hasText": true,
+    "height": 222,
+    "preferredFor": [],
+    "small": "assets/event-2903cad99e08c5c7-small.webp",
+    "source": "https://announcement-api.mihoyo.com/common/nap_cn/announcement/api/getAnnContent?game=nap&game_biz=nap_cn&lang=zh-cn&bundle_id=nap_cn&platform=pc&region=prod_gf_cn&level=60&channel_id=1#:~:text=%E3%80%8C%E5%85%A8%E6%96%B0%E6%94%BE%E9%80%81%E3%80%8D%E6%B4%BB%E5%8A%A8%E8%AF%B4%E6%98%8E",
+    "src": "assets/event-2903cad99e08c5c7.webp",
+    "theme": {
+      "background": "#c4d8fa",
+      "dark": false,
+      "foreground": "#15202f",
+      "link": "#394c68",
+      "seed": "#c0d2f1"
+    },
+    "themeAlgorithm": "mcu-celebi-score-hct-v1",
+    "themeArtworkSha256": "1c9a67aaa6ad323373f126dad816ce43f08afbeb28d170464f4385b063055a8f",
+    "width": 1016
+  },
+  "https://sdk-webstatic.mihoyo.com/upload/ann/2026/12/01/96642e365e2d780b5ac5001868cf618d_3222976547431215820_transformed.png": {
+    "eventIds": [
+      "e7f189f4a8bfc09e3ca778da"
+    ],
+    "hasText": true,
+    "height": 222,
+    "preferredFor": [
+      "e7f189f4a8bfc09e3ca778da"
+    ],
+    "small": "assets/event-08270b731c288bd3-small.webp",
+    "source": "https://announcement-api.mihoyo.com/common/nap_cn/announcement/api/getAnnContent?game=nap&game_biz=nap_cn&lang=zh-cn&bundle_id=nap_cn&platform=pc&region=prod_gf_cn&level=60&channel_id=1#:~:text=%E3%80%8C%E5%9B%9E%E5%BD%92%E4%B8%BD%E9%83%BD%20%E6%A2%A6%E7%8E%B0%E6%96%B0%E7%94%9F%E3%80%8D%E6%B4%BB%E5%8A%A8%E8%AF%B4%E6%98%8E",
+    "src": "assets/event-08270b731c288bd3.webp",
+    "theme": {
+      "background": "#f1d411",
+      "dark": false,
+      "foreground": "#242007",
+      "link": "#574b00",
+      "seed": "#fee126"
+    },
+    "themeAlgorithm": "mcu-celebi-score-hct-v1",
+    "themeArtworkSha256": "c82c0166b131beb0df0c24f9dd78e58abf82ead0deffd7c2b738b3c7a5d701b7",
+    "width": 1016
+  },
+  "https://sdk-webstatic.mihoyo.com/upload/ann/2026/12/03/73caa5abd12fe6ad6e4b2670516c9132_7490225685927656705_transformed.jpg": {
+    "eventIds": [
+      "915cbbae6f13a369a9a4bb7a"
+    ],
+    "hasText": true,
+    "height": 533,
+    "preferredFor": [
+      "915cbbae6f13a369a9a4bb7a"
+    ],
+    "small": "assets/event-0d5006d55354b393-small.webp",
+    "source": "https://hk4e-ann-api.mihoyo.com/common/hk4e_cn/announcement/api/getAnnContent?game=hk4e&game_biz=hk4e_cn&lang=zh-cn&bundle_id=hk4e_cn&platform=pc&region=cn_gf01&level=60&channel_id=1#:~:text=%E3%80%8C%E6%9E%81%E5%A4%9C%E5%88%9D%E6%99%93%E6%97%B6%E3%80%8D%E7%A5%88%E6%84%BF%EF%BC%9A%E3%80%8C%E9%9C%9C%E5%86%95%E6%98%AD%E8%8B%8F%C2%B7%E5%AE%89%E5%A8%9C%E4%B8%9D%E5%A1%94%E5%A4%8F%28%E5%86%B0%29%E3%80%8D%E6%A6%82%E7%8E%87UP%EF%BC%81",
+    "src": "assets/event-0d5006d55354b393.webp",
+    "theme": {
+      "background": "#d2dcff",
+      "dark": false,
+      "foreground": "#191f30",
+      "link": "#0044aa",
+      "seed": "#457aef"
+    },
+    "themeAlgorithm": "mcu-celebi-score-hct-v1",
+    "themeArtworkSha256": "2846c84ef04073ef920f7e0c4c6aba96246ff4955f3a59beddb5195b8c673b40",
+    "width": 1080
+  },
+  "https://sdk-webstatic.mihoyo.com/upload/ann/2026/12/03/7e3fdef6efbcc04cb7a5838251740f13_3752341651882613383_transformed.jpg": {
+    "eventIds": [
+      "dcc20073a87fb5e87a897134"
+    ],
+    "hasText": true,
+    "height": 390,
+    "preferredFor": [],
+    "small": "assets/event-ddcc022809966ae3-small.webp",
+    "source": "https://hk4e-ann-api.mihoyo.com/common/hk4e_cn/announcement/api/getAnnContent?game=hk4e&game_biz=hk4e_cn&lang=zh-cn&bundle_id=hk4e_cn&platform=pc&region=cn_gf01&level=60&channel_id=1#:~:text=%E3%80%8C%E7%95%99%E9%A6%88%E7%BA%AA%E8%A1%8C%E3%80%8D%E6%B4%BB%E5%8A%A8%E8%AF%B4%E6%98%8E",
+    "src": "assets/event-ddcc022809966ae3.webp",
+    "theme": {
+      "background": "#f0c6ff",
+      "dark": false,
+      "foreground": "#271b2c",
+      "link": "#6a3285",
+      "seed": "#d394ee"
+    },
+    "themeAlgorithm": "mcu-celebi-score-hct-v1",
+    "themeArtworkSha256": "529f28503f68397909681f4cc38b484ca230464ac853848499a8e6e12d7fa0f0",
+    "width": 1080
+  },
+  "https://sdk-webstatic.mihoyo.com/upload/ann/2026/12/03/ace35f3322fde393e9d2ea23450e8336_8895065986918612189_transformed.jpg": {
+    "eventIds": [
+      "024fdd4744b400975e722aac"
+    ],
+    "hasText": true,
+    "height": 390,
+    "preferredFor": [],
+    "small": "assets/event-cac6055fb88c5fd5-small.webp",
+    "source": "https://hk4e-ann-api.mihoyo.com/common/hk4e_cn/announcement/api/getAnnContent?game=hk4e&game_biz=hk4e_cn&lang=zh-cn&bundle_id=hk4e_cn&platform=pc&region=cn_gf01&level=60&channel_id=1#:~:text=%E3%80%8C%E8%AF%A6%E5%AF%BB%E6%AE%8A%E5%BC%82%E4%B9%8B%E7%90%86%E3%80%8D%E6%B4%BB%E5%8A%A8%EF%BC%9A%E5%B7%AE%E5%BC%82%E6%A0%A1%E5%AF%B9%E6%8C%91%E6%88%98",
+    "src": "assets/event-cac6055fb88c5fd5.webp",
+    "theme": {
+      "background": "#5f3d00",
+      "dark": true,
+      "foreground": "#fff5ec",
+      "link": "#ffc87c",
+      "seed": "#c69348"
+    },
+    "themeAlgorithm": "mcu-celebi-score-hct-v1",
+    "themeArtworkSha256": "1f6d9eda3903bde207f1c54ed8344862fd8bb39aa53c586157d08d03e5ee0e3e",
+    "width": 1080
+  },
+  "https://sdk-webstatic.mihoyo.com/upload/ann/2026/12/03/fe0b65f44955ca025b6884595a9a2340_8667704666267201552_transformed.jpg": {
+    "eventIds": [
+      "67808eac68cb31fbdb739a46"
+    ],
+    "hasText": true,
+    "height": 533,
+    "preferredFor": [
+      "67808eac68cb31fbdb739a46"
+    ],
+    "small": "assets/event-dbee372c08a011da-small.webp",
+    "source": "https://hk4e-ann-api.mihoyo.com/common/hk4e_cn/announcement/api/getAnnContent?game=hk4e&game_biz=hk4e_cn&lang=zh-cn&bundle_id=hk4e_cn&platform=pc&region=cn_gf01&level=60&channel_id=1#:~:text=%E3%80%8C%E5%A5%89%E6%98%9F%E6%89%A7%E4%BB%AA%E3%80%8D%E7%A5%88%E6%84%BF%EF%BC%9A%E3%80%8C%E5%86%AC%E5%AE%AB%E4%BE%8D%E5%BD%B1%C2%B7%E8%BE%BE%E5%A6%AE%E5%8D%A1%28%E9%9B%B7%29%E3%80%8D%E6%A6%82%E7%8E%87UP%EF%BC%81",
+    "src": "assets/event-dbee372c08a011da.webp",
+    "theme": {
+      "background": "#d9d2ff",
+      "dark": false,
+      "foreground": "#201d30",
+      "link": "#4839a6",
+      "seed": "#4c3daa"
+    },
+    "themeAlgorithm": "mcu-celebi-score-hct-v1",
+    "themeArtworkSha256": "f2eb3e461b6ae3c8df0ada11c17b40c318b2e45447af31f0f350db4bc7f3baea",
+    "width": 1080
+  },
+  "https://sdk-webstatic.mihoyo.com/upload/ann/2026/12/07/eeca19073d1610c524c4e65d35096cbc_3192297416304343115_transformed.png": {
+    "eventIds": [
+      "212c992283bac72c6068a682"
+    ],
+    "hasText": true,
+    "height": 222,
+    "preferredFor": [],
+    "small": "assets/event-03a6be3a65b930e7-small.webp",
+    "source": "https://announcement-api.mihoyo.com/common/nap_cn/announcement/api/getAnnContent?game=nap&game_biz=nap_cn&lang=zh-cn&bundle_id=nap_cn&platform=pc&region=prod_gf_cn&level=60&channel_id=1#:~:text=%E3%80%8C%E7%95%85%E6%89%80%E6%AC%B2%E8%A8%80%E8%8C%B6%E8%AF%9D%E4%BC%9A%21%E3%80%8D%E6%B4%BB%E5%8A%A8%E8%AF%B4%E6%98%8E",
+    "src": "assets/event-03a6be3a65b930e7.webp",
+    "theme": {
+      "background": "#ffcc84",
+      "dark": false,
+      "foreground": "#2b1d07",
+      "link": "#684400",
+      "seed": "#cc8e24"
+    },
+    "themeAlgorithm": "mcu-celebi-score-hct-v1",
+    "themeArtworkSha256": "af418e7d6b988e5a0d0b0e3863f0811a218a1b8741096728b0e98fff8837448e",
+    "width": 1016
+  },
+  "https://sdk-webstatic.mihoyo.com/upload/ann/2026/12/09/db46229af4f63e72a38e9404c2eb16f6_7949064397833704442_transformed.jpg": {
+    "eventIds": [
+      "e16867e49980709a2993ec25"
+    ],
+    "hasText": true,
+    "height": 533,
+    "preferredFor": [
+      "e16867e49980709a2993ec25"
+    ],
+    "small": "assets/event-ca8c2b8d77b7e10f-small.webp",
+    "source": "https://hk4e-ann-api.mihoyo.com/common/hk4e_cn/announcement/api/getAnnContent?game=hk4e&game_biz=hk4e_cn&lang=zh-cn&bundle_id=hk4e_cn&platform=pc&region=cn_gf01&level=60&channel_id=1#:~:text=%E3%80%8C%E7%A5%9E%E9%93%B8%E8%B5%8B%E5%BD%A2%E3%80%8D%E7%A5%88%E6%84%BF%EF%BC%9A%E3%80%8C%E5%BC%93%C2%B7%E9%93%B6%E6%98%BC%E3%80%8D%E3%80%8C%E5%8F%8C%E6%89%8B%E5%89%91%C2%B7%E6%98%A5%E6%BD%AE%E3%80%8D%E6%A6%82%E7%8E%87UP%EF%BC%81",
+    "src": "assets/event-ca8c2b8d77b7e10f.webp",
+    "theme": {
+      "background": "#ffd4b9",
+      "dark": false,
+      "foreground": "#2f1b0c",
+      "link": "#783b00",
+      "seed": "#ec8125"
+    },
+    "themeAlgorithm": "mcu-celebi-score-hct-v1",
+    "themeArtworkSha256": "76a2db571f8f33581e26c8625c9083a5f2b74e4e2697f8313d6bf1594aa413ca",
+    "width": 1080
+  },
+  "https://sdk-webstatic.mihoyo.com/upload/ann/2026/12/14/4737584454254a4b09f54ca3cc1b33a0_1301133576985773167_transformed.png": {
+    "eventIds": [
+      "a2001bc9f40816b9df4d9f98"
+    ],
+    "hasText": true,
+    "height": 222,
+    "preferredFor": [],
+    "small": "assets/event-23ecaa2c69707773-small.webp",
+    "source": "https://announcement-api.mihoyo.com/common/nap_cn/announcement/api/getAnnContent?game=nap&game_biz=nap_cn&lang=zh-cn&bundle_id=nap_cn&platform=pc&region=prod_gf_cn&level=60&channel_id=1#:~:text=%E3%80%8C%E5%BF%83%E6%84%8F%E4%B8%8D%E5%8F%AF%E6%80%9D%E8%AE%AE%EF%BC%81%E3%80%8D%E6%B4%BB%E5%8A%A8%E8%AF%B4%E6%98%8E",
+    "src": "assets/event-23ecaa2c69707773.webp",
+    "theme": {
+      "background": "#f6d652",
+      "dark": false,
+      "foreground": "#251f07",
+      "link": "#5a4a00",
+      "seed": "#f4d451"
+    },
+    "themeAlgorithm": "mcu-celebi-score-hct-v1",
+    "themeArtworkSha256": "ef897c4bcf27dbd38a6dbea2e3d6129ec62607e00d8fedc23f82609d19af595d",
+    "width": 1016
+  },
+  "https://sdk-webstatic.mihoyo.com/upload/ann/2026/12/18/2054dc6cf4ca676c918c8541724a1c0e_2693164356727178292.jpg": {
+    "eventIds": [
+      "62a139cc5691889c52440021-a115e348ba"
+    ],
+    "hasText": true,
+    "height": 298,
+    "preferredFor": [],
+    "small": "assets/event-1b8af70068c90581-small.webp",
+    "source": "https://hkrpg-ann-api.mihoyo.com/common/hkrpg_cn/announcement/api/getAnnContent?game=hkrpg&game_biz=hkrpg_cn&lang=zh-cn&bundle_id=hkrpg_cn&platform=pc&region=prod_gf_cn&level=60&channel_id=1#:~:text=4.8%E7%89%88%E6%9C%AC%E6%B4%BB%E5%8A%A8%E8%B7%83%E8%BF%81%EF%BC%88%E5%85%B6%E4%B8%80%EF%BC%89",
+    "src": "assets/event-1b8af70068c90581.webp",
+    "theme": {
+      "background": "#ffc7c1",
+      "dark": false,
+      "foreground": "#311917",
+      "link": "#90201f",
+      "seed": "#eb1224"
+    },
+    "themeAlgorithm": "mcu-celebi-score-hct-v1",
+    "themeArtworkSha256": "4806b48b737e20eeed31fbe1adc5f98f19f2219778fec270edd45154b22436fb",
+    "width": 1600
+  },
+  "https://sdk-webstatic.mihoyo.com/upload/ann/2026/12/18/ce00458ceb0df1ae7cf94eee776b8d2f_2417338606280450853.jpg": {
+    "eventIds": [
+      "62a139cc5691889c52440021-3878d57e42"
+    ],
+    "hasText": true,
+    "height": 298,
+    "preferredFor": [],
+    "small": "assets/event-b42f86f760210419-small.webp",
+    "source": "https://hkrpg-ann-api.mihoyo.com/common/hkrpg_cn/announcement/api/getAnnContent?game=hkrpg&game_biz=hkrpg_cn&lang=zh-cn&bundle_id=hkrpg_cn&platform=pc&region=prod_gf_cn&level=60&channel_id=1#:~:text=4.8%E7%89%88%E6%9C%AC%E6%B4%BB%E5%8A%A8%E8%B7%83%E8%BF%81%EF%BC%88%E5%85%B6%E4%B8%80%EF%BC%89",
+    "src": "assets/event-b42f86f760210419.webp",
+    "theme": {
+      "background": "#4a3e76",
+      "dark": true,
+      "foreground": "#faf4ff",
+      "link": "#d7caff",
+      "seed": "#2e2259"
+    },
+    "themeAlgorithm": "mcu-celebi-score-hct-v1",
+    "themeArtworkSha256": "570031dce6468ac2994a03fe68fc94c74527f268b57a6830f23f655d7686f8c4",
+    "width": 1600
+  },
+  "https://sdk-webstatic.mihoyo.com/upload/ann/2026/12/18/de79e52cafc739516e688a5a354982e2_5273620865876325090.jpg": {
+    "eventIds": [
+      "62a139cc5691889c52440021-58ce3cb5f4"
+    ],
+    "hasText": true,
+    "height": 298,
+    "preferredFor": [],
+    "small": "assets/event-31d334f52778f7d0-small.webp",
+    "source": "https://hkrpg-ann-api.mihoyo.com/common/hkrpg_cn/announcement/api/getAnnContent?game=hkrpg&game_biz=hkrpg_cn&lang=zh-cn&bundle_id=hkrpg_cn&platform=pc&region=prod_gf_cn&level=60&channel_id=1#:~:text=4.8%E7%89%88%E6%9C%AC%E6%B4%BB%E5%8A%A8%E8%B7%83%E8%BF%81%EF%BC%88%E5%85%B6%E4%B8%80%EF%BC%89",
+    "src": "assets/event-31d334f52778f7d0.webp",
+    "theme": {
+      "background": "#edd99f",
+      "dark": false,
+      "foreground": "#261f07",
+      "link": "#584a1d",
+      "seed": "#fae7b4"
+    },
+    "themeAlgorithm": "mcu-celebi-score-hct-v1",
+    "themeArtworkSha256": "febaca36aad6da00b02dbc22e95bc6e2367e6009508045ec816a448935e3d43b",
+    "width": 1600
+  },
+  "https://sdk-webstatic.mihoyo.com/upload/ann/2026/12/21/3edbc8e02ee020c564aa957fa75adf4c_6696986525308493220_transformed.png": {
+    "eventIds": [
+      "26657b20b582ffd135186494"
+    ],
+    "hasText": true,
+    "height": 222,
+    "preferredFor": [],
+    "small": "assets/event-9209e38b396440c1-small.webp",
+    "source": "https://announcement-api.mihoyo.com/common/nap_cn/announcement/api/getAnnContent?game=nap&game_biz=nap_cn&lang=zh-cn&bundle_id=nap_cn&platform=pc&region=prod_gf_cn&level=60&channel_id=1#:~:text=%E3%80%8C%E3%80%8E%E5%97%AF%E5%91%A2%E3%80%8F%E4%BB%8E%E5%A4%A9%E9%99%8D%E3%80%8D%E6%B4%BB%E5%8A%A8%E8%AF%B4%E6%98%8E",
+    "src": "assets/event-9209e38b396440c1.webp",
+    "theme": {
+      "background": "#facf63",
+      "dark": false,
+      "foreground": "#281e06",
+      "link": "#5f4800",
+      "seed": "#d3ab43"
+    },
+    "themeAlgorithm": "mcu-celebi-score-hct-v1",
+    "themeArtworkSha256": "67476f4b5f2637627fc84c3e3a81f79ebefc6d933479ea84cdb59cc8b467d032",
+    "width": 1016
+  },
+  "https://sdk-webstatic.mihoyo.com/upload/ann/2026/12/21/418d46b7b59a99e1f527c7bb8a0e8436_7390501797091756039_transformed.png": {
+    "eventIds": [
+      "b2fe67d944aa4f45a52cc6c3"
+    ],
+    "hasText": true,
+    "height": 222,
+    "preferredFor": [],
+    "small": "assets/event-fa6cd498fd0ad23a-small.webp",
+    "source": "https://announcement-api.mihoyo.com/common/nap_cn/announcement/api/getAnnContent?game=nap&game_biz=nap_cn&lang=zh-cn&bundle_id=nap_cn&platform=pc&region=prod_gf_cn&level=60&channel_id=1#:~:text=%E3%80%8C%E6%BB%A1%E6%A0%BC%E9%9F%B3%E6%B5%AA%E5%A4%A7%E4%BD%9C%E6%88%98%E3%80%8D%E6%B4%BB%E5%8A%A8%E8%AF%B4%E6%98%8E",
+    "src": "assets/event-fa6cd498fd0ad23a.webp",
+    "theme": {
+      "background": "#3a2f9f",
+      "dark": true,
+      "foreground": "#f9f5ff",
+      "link": "#d1ccff",
+      "seed": "#4a41af"
+    },
+    "themeAlgorithm": "mcu-celebi-score-hct-v1",
+    "themeArtworkSha256": "45c7e8d4f3e85984350cacc07167f118802dc097f6afd90164b85cab10ee9910",
+    "width": 1016
+  },
+  "https://sdk-webstatic.mihoyo.com/upload/ann/2026/12/21/4f062e68f98098fb87a9b6c939e4fc7c_2635932494810992736_transformed.png": {
+    "eventIds": [
+      "aa530db59c4f462104f9946a"
+    ],
+    "hasText": true,
+    "height": 222,
+    "preferredFor": [],
+    "small": "assets/event-01e89f0ab84d744d-small.webp",
+    "source": "https://announcement-api.mihoyo.com/common/nap_cn/announcement/api/getAnnContent?game=nap&game_biz=nap_cn&lang=zh-cn&bundle_id=nap_cn&platform=pc&region=prod_gf_cn&level=60&channel_id=1#:~:text=%E3%80%8C%E6%98%9F%E9%80%94%E8%B5%B4%E7%BA%A6%E3%80%8D%E6%B4%BB%E5%8A%A8%E8%AF%B4%E6%98%8E",
+    "src": "assets/event-01e89f0ab84d744d.webp",
+    "theme": {
+      "background": "#ffcbc5",
+      "dark": false,
+      "foreground": "#311916",
+      "link": "#90201d",
+      "seed": "#df2023"
+    },
+    "themeAlgorithm": "mcu-celebi-score-hct-v1",
+    "themeArtworkSha256": "e27e28825dac0c4e065a0c565ef5697619c2b03260275550a1c90bfebfc7c414",
+    "width": 1016
+  },
+  "https://sdk-webstatic.mihoyo.com/upload/ann/2026/12/25/bafa768b54f5bbe32543a593e9aa9b65_4027649416955406620_transformed.jpg": {
+    "eventIds": [
+      "274be77f4fa752a517aa4a0d"
+    ],
+    "hasText": true,
+    "height": 222,
+    "preferredFor": [],
+    "small": "assets/event-945ab78154078fd3-small.webp",
+    "source": "https://announcement-api.mihoyo.com/common/nap_cn/announcement/api/getAnnContent?game=nap&game_biz=nap_cn&lang=zh-cn&bundle_id=nap_cn&platform=pc&region=prod_gf_cn&level=60&channel_id=1#:~:text=3.5%20%E7%89%88%E6%9C%AC%E3%80%8C%E5%9C%A8%E6%88%91%E4%BB%AC%E7%9A%84%E6%97%B6%E4%BB%A3%E9%87%8C%E3%80%8D%E5%89%8D%E7%9E%BB%E7%89%B9%E5%88%AB%E8%8A%82%E7%9B%AE%E9%A2%84%E5%91%8A",
+    "src": "assets/event-945ab78154078fd3.webp",
+    "theme": {
+      "background": "#5b24a6",
+      "dark": true,
+      "foreground": "#fcf4ff",
+      "link": "#dfc8ff",
+      "seed": "#6323b7"
+    },
+    "themeAlgorithm": "mcu-celebi-score-hct-v1",
+    "themeArtworkSha256": "9d78302db98c97e0d72e5efa1cbbf57c54b5d2012c4587f3cb95c7e177a81b43",
+    "width": 1590
+  },
+  "https://upload-bbs.miyoushe.com/upload/2026/11/19/288909600/cfff7b0ba3c0506c638d2867673980a2_6531378273101584003.jpg": {
+    "eventIds": [
+      "c3cf82ec358cf98c1f9cf229"
+    ],
+    "hasText": true,
+    "height": 900,
+    "preferredFor": [
+      "c3cf82ec358cf98c1f9cf229"
+    ],
+    "small": "assets/event-4d990868dd34b6dc-small.webp",
+    "source": "https://www.miyoushe.com/sr/article/79679146",
+    "src": "assets/event-4d990868dd34b6dc.webp",
+    "theme": {
+      "background": "#ffcbc5",
+      "dark": false,
+      "foreground": "#311916",
+      "link": "#90201d",
+      "seed": "#d90e1b"
+    },
+    "themeAlgorithm": "mcu-celebi-score-hct-v1",
+    "themeArtworkSha256": "0a728798407b4cb74dcf32ef5d94f8e1fac2b680bacc377016d46f1e10f518f8",
+    "width": 1600
+  },
+  "https://upload-bbs.miyoushe.com/upload/2026/11/23/73565430/2adeeb4eaf63ee471f1c1186d0b565a1_4696271046832753073.png": {
+    "eventIds": [
+      "3d8f548ddafbc3a5f6b7d544"
+    ],
+    "hasText": true,
+    "height": 320,
+    "preferredFor": [
+      "3d8f548ddafbc3a5f6b7d544"
+    ],
+    "small": "assets/event-4e27a9780531b7aa-small.webp",
+    "source": "https://www.miyoushe.com/bh3/article/79735863",
+    "src": "assets/event-4e27a9780531b7aa.webp",
+    "theme": {
+      "background": "#004166",
+      "dark": true,
+      "foreground": "#f2f7ff",
+      "link": "#acd6ff",
+      "seed": "#40a1e7"
+    },
+    "themeAlgorithm": "mcu-celebi-score-hct-v1",
+    "themeArtworkSha256": "3d2b8dc581490d495c2f56b7771b0008755a4504259b3f59a6ee26ca9887e2d2",
+    "width": 690
+  },
+  "https://upload-bbs.miyoushe.com/upload/2026/11/24/73565430/1ee3c43316094b9cbd041eddba6e62a8_2113883213537836423.png": {
+    "eventIds": [
+      "3ae3bbb4a9e6d84d392fddd1"
+    ],
+    "hasText": true,
+    "height": 320,
+    "preferredFor": [
+      "3ae3bbb4a9e6d84d392fddd1"
+    ],
+    "small": "assets/event-35d7c3e97c14675c-small.webp",
+    "source": "https://www.miyoushe.com/bh3/article/79752439",
+    "src": "assets/event-35d7c3e97c14675c.webp",
+    "theme": {
+      "background": "#aee7e6",
+      "dark": false,
+      "foreground": "#092323",
+      "link": "#165453",
+      "seed": "#94cdcc"
+    },
+    "themeAlgorithm": "mcu-celebi-score-hct-v1",
+    "themeArtworkSha256": "f707103da66e45f2c9580b11ef14e407d2a8ca7982273931f07008a47746fc44",
+    "width": 690
+  },
+  "https://upload-bbs.miyoushe.com/upload/2026/11/30/152039148/2a1f22757041e97d7b5dec04458b2dc4_6777048249435023018.png": {
+    "eventIds": [
+      "c186880306e019f33ab530e2-4510d2a3d0"
+    ],
+    "hasText": true,
+    "height": 320,
+    "preferredFor": [
+      "c186880306e019f33ab530e2-4510d2a3d0"
+    ],
+    "small": "assets/event-72d0f52003491834-small.webp",
+    "source": "https://www.miyoushe.com/zzz/article/79855979",
+    "src": "assets/event-72d0f52003491834.webp",
+    "theme": {
+      "background": "#003b8e",
+      "dark": true,
+      "foreground": "#f6f6ff",
+      "link": "#c1d1ff",
+      "seed": "#245cc1"
+    },
+    "themeAlgorithm": "mcu-celebi-score-hct-v1",
+    "themeArtworkSha256": "ea6e9c7385bba701572bdb2fed1f5dec7b150970734d4b7eb08698775ecb0ca4",
+    "width": 690
+  },
+  "https://upload-bbs.miyoushe.com/upload/2026/11/30/152039148/3fc44a96e12a292a947eddd13a837538_2083327890881567641.png": {
+    "eventIds": [
+      "f77e7949df8cec53f12c3f4a"
+    ],
+    "hasText": true,
+    "height": 320,
+    "preferredFor": [],
+    "small": "assets/event-7993aa34c29d7074-small.webp",
+    "source": "https://www.miyoushe.com/zzz/article/79857567",
+    "src": "assets/event-7993aa34c29d7074.webp",
+    "theme": {
+      "background": "#ffcbc3",
+      "dark": false,
+      "foreground": "#311915",
+      "link": "#902216",
+      "seed": "#dc513f"
+    },
+    "themeAlgorithm": "mcu-celebi-score-hct-v1",
+    "themeArtworkSha256": "b2a90a2cf0448ca5c11401662ba656923c7a5311efa9a6fadddcba600e09cae5",
+    "width": 690
+  },
+  "https://upload-bbs.miyoushe.com/upload/2026/11/30/152039148/5ece80cef0b4af3f1929c65a06f6672a_6264162557033647425.png": {
+    "eventIds": [
+      "c186880306e019f33ab530e2-bfd36a5e70"
+    ],
+    "hasText": true,
+    "height": 320,
+    "preferredFor": [
+      "c186880306e019f33ab530e2-bfd36a5e70"
+    ],
+    "small": "assets/event-daab4802d9cbb691-small.webp",
+    "source": "https://www.miyoushe.com/zzz/article/79855979",
+    "src": "assets/event-daab4802d9cbb691.webp",
+    "theme": {
+      "background": "#7b2f00",
+      "dark": true,
+      "foreground": "#fff4f1",
+      "link": "#ffc5ab",
+      "seed": "#ca6a39"
+    },
+    "themeAlgorithm": "mcu-celebi-score-hct-v1",
+    "themeArtworkSha256": "2fec964449c4ba5f3af977c519a0d42081397d00762953a8a3f2ef95673071cf",
+    "width": 690
+  },
+  "https://upload-bbs.miyoushe.com/upload/2026/11/30/152039148/737ced1a7d5ba3ff9fa1ad6faa868ade_3019371084517104985.png": {
+    "eventIds": [
+      "c186880306e019f33ab530e2-7526fd8e2c"
+    ],
+    "hasText": true,
+    "height": 320,
+    "preferredFor": [
+      "c186880306e019f33ab530e2-7526fd8e2c"
+    ],
+    "small": "assets/event-ae9e33d16b62d4bd-small.webp",
+    "source": "https://www.miyoushe.com/zzz/article/79855979",
+    "src": "assets/event-ae9e33d16b62d4bd.webp",
+    "theme": {
+      "background": "#d4d3ff",
+      "dark": false,
+      "foreground": "#1d1e30",
+      "link": "#3638b9",
+      "seed": "#5659e6"
+    },
+    "themeAlgorithm": "mcu-celebi-score-hct-v1",
+    "themeArtworkSha256": "e175d0441e10105be17b3ffa54bd283dac7f7f8f3cb3a3d0d67cc6e546cab354",
+    "width": 690
+  },
+  "https://upload-bbs.miyoushe.com/upload/2026/11/30/152039148/903ab674dff558502184be2770332cd5_7072919879661318461.png": {
+    "eventIds": [
+      "c186880306e019f33ab530e2-eca5373598"
+    ],
+    "hasText": true,
+    "height": 320,
+    "preferredFor": [
+      "c186880306e019f33ab530e2-eca5373598"
+    ],
+    "small": "assets/event-e20cf5fa4a88cef1-small.webp",
+    "source": "https://www.miyoushe.com/zzz/article/79855979",
+    "src": "assets/event-e20cf5fa4a88cef1.webp",
+    "theme": {
+      "background": "#00388e",
+      "dark": true,
+      "foreground": "#f6f6ff",
+      "link": "#c2d1ff",
+      "seed": "#246cf2"
+    },
+    "themeAlgorithm": "mcu-celebi-score-hct-v1",
+    "themeArtworkSha256": "31bc4241eb374b57e22e3b9f0c8c0ddc6100bf5e047dcff01a08b6e57e60b28a",
+    "width": 690
+  },
+  "https://upload-bbs.miyoushe.com/upload/2026/12/01/152039148/102a66a5b1acb67295aa9e4eabfd6ca3_6624789427474602368.png": {
+    "eventIds": [
+      "288dd694e4088557534140af"
+    ],
+    "hasText": true,
+    "height": 320,
+    "preferredFor": [],
+    "small": "assets/event-275a23a5446a048f-small.webp",
+    "source": "https://www.miyoushe.com/zzz/article/79886909",
+    "src": "assets/event-275a23a5446a048f.webp",
+    "theme": {
+      "background": "#ffc4e0",
+      "dark": false,
+      "foreground": "#2e1924",
+      "link": "#8a1a65",
+      "seed": "#f152b6"
+    },
+    "themeAlgorithm": "mcu-celebi-score-hct-v1",
+    "themeArtworkSha256": "c53c70b3939a6f965aa4b33c8bb4610258232a13ecc6a56a6619e302647faeed",
+    "width": 690
+  },
+  "https://upload-bbs.miyoushe.com/upload/2026/12/01/152039148/5ed0547fb192ed8b4b7ba64f2a607f75_5896932127168650806.png": {
+    "eventIds": [
+      "c1c3bbfcd177ea3e47ab03bf"
+    ],
+    "hasText": true,
+    "height": 320,
+    "preferredFor": [],
+    "small": "assets/event-65cc87e2dcc9664b-small.webp",
+    "source": "https://www.miyoushe.com/zzz/article/79887210",
+    "src": "assets/event-65cc87e2dcc9664b.webp",
+    "theme": {
+      "background": "#cad7fc",
+      "dark": false,
+      "foreground": "#181f30",
+      "link": "#3e4b69",
+      "seed": "#b2bcd9"
+    },
+    "themeAlgorithm": "mcu-celebi-score-hct-v1",
+    "themeArtworkSha256": "15627f7ec2799ef828d782f36cc968a62d40e40b1839401acea9592f52e546ed",
+    "width": 690
+  },
+  "https://upload-bbs.miyoushe.com/upload/2026/12/01/152039148/7fe804b658644d9fe280d0826c159a9c_289207360652876520.png": {
+    "eventIds": [
+      "6b63dae4ca61a763d68496f3"
+    ],
+    "hasText": true,
+    "height": 320,
+    "preferredFor": [],
+    "small": "assets/event-10b88efe766500b9-small.webp",
+    "source": "https://www.miyoushe.com/zzz/article/79887994",
+    "src": "assets/event-10b88efe766500b9.webp",
+    "theme": {
+      "background": "#592d98",
+      "dark": true,
+      "foreground": "#fcf4ff",
+      "link": "#dfc8ff",
+      "seed": "#b185f4"
+    },
+    "themeAlgorithm": "mcu-celebi-score-hct-v1",
+    "themeArtworkSha256": "b7e626a8ed3b734e9fbe05b1ea675b03bc329cf9355e562add633c67eac6c88a",
+    "width": 690
+  },
+  "https://upload-bbs.miyoushe.com/upload/2026/12/02/378227988/2aca0a0976f555f4a4998618bff0ddda_6338052277076974539.png": {
+    "eventIds": [
+      "c2dbf2462b51d0f9b8ba94dc"
+    ],
+    "hasText": true,
+    "height": 320,
+    "preferredFor": [],
+    "small": "assets/event-10fe4f655bb7faf8-small.webp",
+    "source": "https://www.miyoushe.com/planet/article/79947401",
+    "src": "assets/event-10fe4f655bb7faf8.webp",
+    "theme": {
+      "background": "#b5dfff",
+      "dark": false,
+      "foreground": "#0f212d",
+      "link": "#005173",
+      "seed": "#438cb7"
+    },
+    "themeAlgorithm": "mcu-celebi-score-hct-v1",
+    "themeArtworkSha256": "8d19e6935aff7a5ebe7d1326397ca6c6653a7d6a020ce51a99f5d7cf36ce4083",
+    "width": 690
+  },
+  "https://upload-bbs.miyoushe.com/upload/2026/12/02/378227988/2ccee65b26442e3fd787ac549ab53c7b_9096448450834473736.png": {
+    "eventIds": [
+      "b7a69594fbc345a39428d9cc"
+    ],
+    "hasText": true,
+    "height": 320,
+    "preferredFor": [],
+    "small": "assets/event-995f7c1c27f38e26-small.webp",
+    "source": "https://www.miyoushe.com/planet/article/79947391",
+    "src": "assets/event-995f7c1c27f38e26.webp",
+    "theme": {
+      "background": "#bded65",
+      "dark": false,
+      "foreground": "#1b220e",
+      "link": "#395300",
+      "seed": "#9ecc48"
+    },
+    "themeAlgorithm": "mcu-celebi-score-hct-v1",
+    "themeArtworkSha256": "08c8a17871b534352fba36c89f0903ac7489488338428bd30106b5543822beed",
+    "width": 690
+  },
+  "https://upload-bbs.miyoushe.com/upload/2026/12/02/378227988/6029c7e2a4ce805c070e2d2f022a144d_7224303654702503230.png": {
+    "eventIds": [
+      "1c08af84267d4452ebe38bd8"
+    ],
+    "hasText": true,
+    "height": 320,
+    "preferredFor": [],
+    "small": "assets/event-4742dc39a4e454e4-small.webp",
+    "source": "https://www.miyoushe.com/planet/article/79947441",
+    "src": "assets/event-4742dc39a4e454e4.webp",
+    "theme": {
+      "background": "#1e2fb0",
+      "dark": true,
+      "foreground": "#f8f5ff",
+      "link": "#caceff",
+      "seed": "#3646c6"
+    },
+    "themeAlgorithm": "mcu-celebi-score-hct-v1",
+    "themeArtworkSha256": "75f2241d3783cbaa754c50a58abcf1431e27b5a677cfe3b35fed0fc26b848697",
+    "width": 690
+  },
+  "https://upload-bbs.miyoushe.com/upload/2026/12/02/378227988/877baa6b1ec41d0c7fd43949bb360ed6_4410684995559740882.png": {
+    "eventIds": [
+      "7841f36e32bd321559f935f3"
+    ],
+    "hasText": true,
+    "height": 320,
+    "preferredFor": [],
+    "small": "assets/event-a423ba84c6a57b24-small.webp",
+    "source": "https://www.miyoushe.com/planet/article/79947427",
+    "src": "assets/event-a423ba84c6a57b24.webp",
+    "theme": {
+      "background": "#a3eab0",
+      "dark": false,
+      "foreground": "#122316",
+      "link": "#0b572b",
+      "seed": "#67ac77"
+    },
+    "themeAlgorithm": "mcu-celebi-score-hct-v1",
+    "themeArtworkSha256": "5b96d29391cda102be59551269053a075733752d387a2ef8940486a36d57b495",
+    "width": 690
+  },
+  "https://upload-bbs.miyoushe.com/upload/2026/12/04/378227988/3f051a7b1576fcd1bcf5de24a9270a91_2779822515226282734.jpg": {
+    "eventIds": [
+      "728e5889b96a347681b68b7b"
+    ],
+    "hasText": true,
+    "height": 320,
+    "preferredFor": [],
+    "small": "assets/event-33769df31fa2d5d3-small.webp",
+    "source": "https://www.miyoushe.com/planet/article/79967431",
+    "src": "assets/event-33769df31fa2d5d3.webp",
+    "theme": {
+      "background": "#fbdb64",
+      "dark": false,
+      "foreground": "#261f07",
+      "link": "#5a4a00",
+      "seed": "#f0d05a"
+    },
+    "themeAlgorithm": "mcu-celebi-score-hct-v1",
+    "themeArtworkSha256": "ebe647cbd9f784a6c7a98729b5c25be6724948e9944a4149d8b3a1beabb04b04",
+    "width": 690
+  },
+  "https://upload-bbs.miyoushe.com/upload/2026/12/07/152039148/8c9f7abc97345bfe094be28a48144d21_2873754063082158894.png": {
+    "eventIds": [
+      "212c992283bac72c6068a682"
+    ],
+    "hasText": true,
+    "height": 320,
+    "preferredFor": [],
+    "small": "assets/event-a504e8549bcd7c26-small.webp",
+    "source": "https://www.miyoushe.com/zzz/article/80088728",
+    "src": "assets/event-a504e8549bcd7c26.webp",
+    "theme": {
+      "background": "#ffcbc4",
+      "dark": false,
+      "foreground": "#311916",
+      "link": "#902119",
+      "seed": "#b0251c"
+    },
+    "themeAlgorithm": "mcu-celebi-score-hct-v1",
+    "themeArtworkSha256": "2e27580b85d0b5c2a53aaccfd89e7b8957cf6b364c73cd42df39f8cfb16c1429",
+    "width": 690
+  },
+  "https://upload-bbs.miyoushe.com/upload/2026/12/11/75276539/356f9b3bcf06186b807c76189941b85b_8675559842159753223.jpg": {
+    "eventIds": [
+      "dcc20073a87fb5e87a897134"
+    ],
+    "hasText": true,
+    "height": 320,
+    "preferredFor": [],
+    "small": "assets/event-84ca8138cbcb5080-small.webp",
+    "source": "https://www.miyoushe.com/ys/article/80247760",
+    "src": "assets/event-84ca8138cbcb5080.webp",
+    "theme": {
+      "background": "#e2cbff",
+      "dark": false,
+      "foreground": "#241c2e",
+      "link": "#574079",
+      "seed": "#6e5691"
+    },
+    "themeAlgorithm": "mcu-celebi-score-hct-v1",
+    "themeArtworkSha256": "c98a22154d70ef5210a3801af025015e7c6181abd1848bcc6c9a467ea5557d5b",
+    "width": 690
+  },
+  "https://upload-bbs.miyoushe.com/upload/2026/12/11/75276539/38b4be7679409bbb745439bb520e927d_6253104020223751150.png": {
+    "eventIds": [
+      "cb12f6840276e15a9c933801"
+    ],
+    "hasText": true,
+    "height": 390,
+    "preferredFor": [],
+    "small": "assets/event-f121a531eb1cd637-small.webp",
+    "source": "https://www.miyoushe.com/ys/article/80247756",
+    "src": "assets/event-f121a531eb1cd637.webp",
+    "theme": {
+      "background": "#ffcb95",
+      "dark": false,
+      "foreground": "#2d1c08",
+      "link": "#6a4312",
+      "seed": "#b3824c"
+    },
+    "themeAlgorithm": "mcu-celebi-score-hct-v1",
+    "themeArtworkSha256": "f822016261dd65e19be45ee88d384719b7b895495012284d81ad0003e3117629",
+    "width": 1080
+  },
+  "https://upload-bbs.miyoushe.com/upload/2026/12/11/75276539/82892f045c59fcbd7fe9c8ad1e03a7f3_3283744113888013666.jpg": {
+    "eventIds": [
+      "67808eac68cb31fbdb739a46"
+    ],
+    "hasText": true,
+    "height": 320,
+    "preferredFor": [],
+    "small": "assets/event-4f96f9da987ffa37-small.webp",
+    "source": "https://www.miyoushe.com/ys/article/80247769",
+    "src": "assets/event-4f96f9da987ffa37.webp",
+    "theme": {
+      "background": "#dcd5ff",
+      "dark": false,
+      "foreground": "#201d30",
+      "link": "#4a3aa2",
+      "seed": "#6557bf"
+    },
+    "themeAlgorithm": "mcu-celebi-score-hct-v1",
+    "themeArtworkSha256": "3394590474a9c06cab6a0d07fb0198f9f9b45ee026b64674a8cde0ee84908ee4",
+    "width": 690
+  },
+  "https://upload-bbs.miyoushe.com/upload/2026/12/11/75276539/b10f19954b101063c8d56c03ce5ca025_3691902313347876869.jpg": {
+    "eventIds": [
+      "e16867e49980709a2993ec25"
+    ],
+    "hasText": true,
+    "height": 320,
+    "preferredFor": [],
+    "small": "assets/event-d47cdf2b8ea818a7-small.webp",
+    "source": "https://www.miyoushe.com/ys/article/80247768",
+    "src": "assets/event-d47cdf2b8ea818a7.webp",
+    "theme": {
+      "background": "#ffd5b0",
+      "dark": false,
+      "foreground": "#2e1c09",
+      "link": "#6c4211",
+      "seed": "#ecb076"
+    },
+    "themeAlgorithm": "mcu-celebi-score-hct-v1",
+    "themeArtworkSha256": "0ad71e874769f6658c3ad382efb8870a6de4ce89cf296971fa8ecad44e4ba635",
+    "width": 690
+  },
+  "https://upload-bbs.miyoushe.com/upload/2026/12/11/75276539/fa16aa917420753f55fd8123a0a6678c_783665937358347177.jpg": {
+    "eventIds": [
+      "915cbbae6f13a369a9a4bb7a"
+    ],
+    "hasText": true,
+    "height": 320,
+    "preferredFor": [],
+    "small": "assets/event-cd28f459855a0fce-small.webp",
+    "source": "https://www.miyoushe.com/ys/article/80247770",
+    "src": "assets/event-cd28f459855a0fce.webp",
+    "theme": {
+      "background": "#ced9ff",
+      "dark": false,
+      "foreground": "#191f30",
+      "link": "#0044aa",
+      "seed": "#467aee"
+    },
+    "themeAlgorithm": "mcu-celebi-score-hct-v1",
+    "themeArtworkSha256": "ec322fa3452bb06dcd3b71834b649150f491b5240199a81518eb8e0071d23bea",
+    "width": 690
+  },
+  "https://upload-bbs.miyoushe.com/upload/2026/12/14/378227988/eb612df8dc31b4df81e4dda534479c36_3834707320513690869.jpg": {
+    "eventIds": [
+      "f809452505982ea62394d285"
+    ],
+    "hasText": true,
+    "height": 320,
+    "preferredFor": [
+      "f809452505982ea62394d285"
+    ],
+    "small": "assets/event-85c076d608c811ce-small.webp",
+    "source": "https://www.miyoushe.com/planet/article/80271633",
+    "src": "assets/event-85c076d608c811ce.webp",
+    "theme": {
+      "background": "#c8dbff",
+      "dark": false,
+      "foreground": "#162030",
+      "link": "#1e4c85",
+      "seed": "#1c4a83"
+    },
+    "themeAlgorithm": "mcu-celebi-score-hct-v1",
+    "themeArtworkSha256": "5484dafdad3bb39bdf9b68293c6bee20edb95423a10b9271d76cf0356d410ddf",
+    "width": 690
+  },
+  "https://upload-bbs.miyoushe.com/upload/2026/12/15/73565430/ec63d988a3d5039f51e7cd16fa911c95_4605193049520208014.png": {
+    "eventIds": [
+      "5f7bd13e071c13e1127db219"
+    ],
+    "hasText": true,
+    "height": 320,
+    "preferredFor": [
+      "5f7bd13e071c13e1127db219"
+    ],
+    "small": "assets/event-e8ed2d1015aeba6c-small.webp",
+    "source": "https://www.miyoushe.com/bh3/article/80279148",
+    "src": "assets/event-e8ed2d1015aeba6c.webp",
+    "theme": {
+      "background": "#0b3d84",
+      "dark": true,
+      "foreground": "#f5f6ff",
+      "link": "#bfd1ff",
+      "seed": "#1e4990"
+    },
+    "themeAlgorithm": "mcu-celebi-score-hct-v1",
+    "themeArtworkSha256": "a9bb6cbff1650cef421eed60405fb052d7f1799f6e713ef90a868b94a6cac91f",
+    "width": 690
+  },
+  "https://upload-bbs.miyoushe.com/upload/2026/12/15/75276539/5a39ba2dd5b4df49b5eadb89174f4a88_8123041583355327866.jpg": {
+    "eventIds": [
+      "024fdd4744b400975e722aac"
+    ],
+    "hasText": true,
+    "height": 320,
+    "preferredFor": [],
+    "small": "assets/event-cf52372907a32350-small.webp",
+    "source": "https://www.miyoushe.com/ys/article/80299010",
+    "src": "assets/event-cf52372907a32350.webp",
+    "theme": {
+      "background": "#3c4267",
+      "dark": true,
+      "foreground": "#f7f5ff",
+      "link": "#cacffc",
+      "seed": "#2c3256"
+    },
+    "themeAlgorithm": "mcu-celebi-score-hct-v1",
+    "themeArtworkSha256": "4ed043d149e09bc3c193c02d3438e32b5615d85c69c0b982a4f7e30fb0dcddbd",
+    "width": 690
+  },
+  "https://upload-bbs.miyoushe.com/upload/2026/12/16/76089447/1d33d2276d16ab661816ba4d5449fd26_2467554734272467500.png": {
+    "eventIds": [
+      "5eba2bd0023cac0bf6743800"
+    ],
+    "hasText": true,
+    "height": 320,
+    "preferredFor": [
+      "5eba2bd0023cac0bf6743800"
+    ],
+    "small": "assets/event-70abfa4f1271b529-small.webp",
+    "source": "https://www.miyoushe.com/wd/article/80430342",
+    "src": "assets/event-70abfa4f1271b529.webp",
+    "theme": {
+      "background": "#bce5ff",
+      "dark": false,
+      "foreground": "#0e222c",
+      "link": "#0d516d",
+      "seed": "#71a8c7"
+    },
+    "themeAlgorithm": "mcu-celebi-score-hct-v1",
+    "themeArtworkSha256": "c61d8734833aaba4d644dc3145601b67f680f7aee4dfd2a2e31d32ba54baa237",
+    "width": 690
+  },
+  "https://upload-bbs.miyoushe.com/upload/2026/12/16/76089447/b8d99f28c9c610c0d6d9e73b82b30bf2_1097450957474116884.png": {
+    "eventIds": [
+      "90664d7d2b730c4b8a2ea4df"
+    ],
+    "hasText": true,
+    "height": 320,
+    "preferredFor": [
+      "90664d7d2b730c4b8a2ea4df"
+    ],
+    "small": "assets/event-0e42b4684d33b64f-small.webp",
+    "source": "https://www.miyoushe.com/wd/article/80431253",
+    "src": "assets/event-0e42b4684d33b64f.webp",
+    "theme": {
+      "background": "#ffd6a6",
+      "dark": false,
+      "foreground": "#2c1d07",
+      "link": "#69440a",
+      "seed": "#e2ae6c"
+    },
+    "themeAlgorithm": "mcu-celebi-score-hct-v1",
+    "themeArtworkSha256": "fa53f15ed671f452e287e8dd9d726c4cce44717eb18402681c7be6f869d08201",
+    "width": 690
+  },
+  "https://upload-bbs.miyoushe.com/upload/2026/12/17/288909600/a8f00f3065098e1ac119a13b79953cc8_4933670708132840591.jpg": {
+    "eventIds": [
+      "0fb3afb330876a64ee1e744d"
+    ],
+    "hasText": true,
+    "height": 320,
+    "preferredFor": [
+      "0fb3afb330876a64ee1e744d"
+    ],
+    "small": "assets/event-d1adff60ddd79595-small.webp",
+    "source": "https://www.miyoushe.com/sr/article/80384904",
+    "src": "assets/event-d1adff60ddd79595.webp",
+    "theme": {
+      "background": "#503002",
+      "dark": true,
+      "foreground": "#fff5ed",
+      "link": "#fcc88d",
+      "seed": "#795323"
+    },
+    "themeAlgorithm": "mcu-celebi-score-hct-v1",
+    "themeArtworkSha256": "3b62ab85a93e99966983b63621da3b1934b751e88f1396c5c65b00702c89b9b5",
+    "width": 690
+  },
+  "https://upload-bbs.miyoushe.com/upload/2026/12/21/152039148/5d7b26a3b62a318b4b6c7713d643e6d8_6353243219285827864.png": {
+    "eventIds": [
+      "b2fe67d944aa4f45a52cc6c3"
+    ],
+    "hasText": true,
+    "height": 320,
+    "preferredFor": [],
+    "small": "assets/event-c5389176bf49a777-small.webp",
+    "source": "https://www.miyoushe.com/zzz/article/80431842",
+    "src": "assets/event-c5389176bf49a777.webp",
+    "theme": {
+      "background": "#3a33a1",
+      "dark": true,
+      "foreground": "#f9f5ff",
+      "link": "#d0cdff",
+      "seed": "#4a44b1"
+    },
+    "themeAlgorithm": "mcu-celebi-score-hct-v1",
+    "themeArtworkSha256": "6e32d10f6d06fab30f409f5cdef1ca6bae5e94535249b3cc1b1a1f07f20f5264",
+    "width": 690
+  },
+  "https://upload-bbs.miyoushe.com/upload/2026/12/21/152039148/f756bc224806df40f13a9278ac30e6b0_3144021865597924245.png": {
+    "eventIds": [
+      "26657b20b582ffd135186494"
+    ],
+    "hasText": true,
+    "height": 320,
+    "preferredFor": [],
+    "small": "assets/event-7a5c9d901a900ab5-small.webp",
+    "source": "https://www.miyoushe.com/zzz/article/80431255",
+    "src": "assets/event-7a5c9d901a900ab5.webp",
+    "theme": {
+      "background": "#ffcd6a",
+      "dark": false,
+      "foreground": "#291e06",
+      "link": "#634700",
+      "seed": "#e1ae42"
+    },
+    "themeAlgorithm": "mcu-celebi-score-hct-v1",
+    "themeArtworkSha256": "9dbc9238578066bcef7e109944353f1848344b1735111e4c38eb2f550cbcbd7c",
+    "width": 690
+  },
+  "https://upload-bbs.miyoushe.com/upload/2026/12/21/152039148/fc926ccf1ddbdbcc37be36222039fee4_2610064441283097639.png": {
+    "eventIds": [
+      "aa530db59c4f462104f9946a"
+    ],
+    "hasText": true,
+    "height": 320,
+    "preferredFor": [],
+    "small": "assets/event-22f3e16f25b442cb-small.webp",
+    "source": "https://www.miyoushe.com/zzz/article/80431542",
+    "src": "assets/event-22f3e16f25b442cb.webp",
+    "theme": {
+      "background": "#ffcf99",
+      "dark": false,
+      "foreground": "#2d1c08",
+      "link": "#674416",
+      "seed": "#cd9e68"
+    },
+    "themeAlgorithm": "mcu-celebi-score-hct-v1",
+    "themeArtworkSha256": "e65bfd9dd4c34ec31096c5ec1bbb7d33fe890707a935b48749959c74ebb44394",
+    "width": 690
+  },
+  "https://upload-bbs.miyoushe.com/upload/2026/12/21/288909600/567f7f6c6eed3e25cce5339e46676ecc_267481967583987117.png": {
+    "eventIds": [
+      "62a139cc5691889c52440021-58ce3cb5f4"
+    ],
+    "hasText": true,
+    "height": 320,
+    "preferredFor": [
+      "62a139cc5691889c52440021-58ce3cb5f4"
+    ],
+    "small": "assets/event-80702fa8a34f51a8-small.webp",
+    "source": "https://www.miyoushe.com/sr/article/80452264",
+    "src": "assets/event-80702fa8a34f51a8.webp",
+    "theme": {
+      "background": "#fada7e",
+      "dark": false,
+      "foreground": "#271f07",
+      "link": "#5d4900",
+      "seed": "#fcdc80"
+    },
+    "themeAlgorithm": "mcu-celebi-score-hct-v1",
+    "themeArtworkSha256": "fec225c9eb5f098f5103d68b37e9cdfbd0a90f0c0411e2c0792459c67cca1c48",
+    "width": 690
+  },
+  "https://upload-bbs.miyoushe.com/upload/2026/12/21/288909600/7654bf1d69a82775debe24bb177889c0_7274865439322039591.png": {
+    "eventIds": [
+      "dd5f6fbd9186f6f1587a7571"
+    ],
+    "hasText": true,
+    "height": 320,
+    "preferredFor": [
+      "dd5f6fbd9186f6f1587a7571"
+    ],
+    "small": "assets/event-27d802fe4c0e98c4-small.webp",
+    "source": "https://www.miyoushe.com/sr/article/80450324",
+    "src": "assets/event-27d802fe4c0e98c4.webp",
+    "theme": {
+      "background": "#3e32a0",
+      "dark": true,
+      "foreground": "#f9f5ff",
+      "link": "#d1ccff",
+      "seed": "#322495"
+    },
+    "themeAlgorithm": "mcu-celebi-score-hct-v1",
+    "themeArtworkSha256": "2db4d4b732a75b11820fd28562af35eeed68321ec5c2438d3124790ca260b6b6",
+    "width": 690
+  },
+  "https://upload-bbs.miyoushe.com/upload/2026/12/21/288909600/d84bceb629959829eecc1eba85be996b_3405114013666276079.png": {
+    "eventIds": [
+      "62a139cc5691889c52440021-3878d57e42"
+    ],
+    "hasText": true,
+    "height": 320,
+    "preferredFor": [
+      "62a139cc5691889c52440021-3878d57e42"
+    ],
+    "small": "assets/event-85f88f0e02238b55-small.webp",
+    "source": "https://www.miyoushe.com/sr/article/80452264",
+    "src": "assets/event-85f88f0e02238b55.webp",
+    "theme": {
+      "background": "#d8caff",
+      "dark": false,
+      "foreground": "#211d2f",
+      "link": "#5435a4",
+      "seed": "#6e51c0"
+    },
+    "themeAlgorithm": "mcu-celebi-score-hct-v1",
+    "themeArtworkSha256": "665740c831c36bd07d7ae515363c15ae92f26fce6a6896f3d21f48c4fb11b8c1",
+    "width": 690
+  },
+  "https://upload-bbs.miyoushe.com/upload/2026/12/21/288909600/dfa9ed3475525c1d2ced3884efc54b03_6053214394941669767.png": {
+    "eventIds": [
+      "62a139cc5691889c52440021-a115e348ba"
+    ],
+    "hasText": true,
+    "height": 320,
+    "preferredFor": [
+      "62a139cc5691889c52440021-a115e348ba"
+    ],
+    "small": "assets/event-394f01fcec5cb1c7-small.webp",
+    "source": "https://www.miyoushe.com/sr/article/80452264",
+    "src": "assets/event-394f01fcec5cb1c7.webp",
+    "theme": {
+      "background": "#ffcbc6",
+      "dark": false,
+      "foreground": "#311917",
+      "link": "#902020",
+      "seed": "#f01728"
+    },
+    "themeAlgorithm": "mcu-celebi-score-hct-v1",
+    "themeArtworkSha256": "da1d6b58dcb9248c5f98fb5abd714683acf72524dd5336ada4a9c7975690e3ac",
+    "width": 690
+  },
+  "https://upload-bbs.miyoushe.com/upload/2026/12/21/75276539/4f741112633f89da7a0058bf06232179_2341607195864962707.png": {
+    "eventIds": [
+      "a1c35ef971995bb3dfc95e9b"
+    ],
+    "hasText": true,
+    "height": 390,
+    "preferredFor": [],
+    "small": "assets/event-10ec337c78fff30a-small.webp",
+    "source": "https://www.miyoushe.com/ys/article/80431257",
+    "src": "assets/event-10ec337c78fff30a.webp",
+    "theme": {
+      "background": "#440396",
+      "dark": true,
+      "foreground": "#fcf4ff",
+      "link": "#dcc9ff",
+      "seed": "#7328e5"
+    },
+    "themeAlgorithm": "mcu-celebi-score-hct-v1",
+    "themeArtworkSha256": "c74e8d932fe956182ceaf5208456a9780d2b25daea5d40c5ac8cb155b50f4115",
+    "width": 1080
+  },
+  "https://upload-bbs.miyoushe.com/upload/2026/12/23/73565430/e22d8648534ef1b21d525975a97d4a6c_7470537437897763625.png": {
+    "eventIds": [
+      "c1eed853999b012bf585fdd5"
+    ],
+    "hasText": true,
+    "height": 320,
+    "preferredFor": [
+      "c1eed853999b012bf585fdd5"
+    ],
+    "small": "assets/event-aa2a765665b6f1f7-small.webp",
+    "source": "https://www.miyoushe.com/bh3/article/80477013",
+    "src": "assets/event-aa2a765665b6f1f7.webp",
+    "theme": {
+      "background": "#3a3a6e",
+      "dark": true,
+      "foreground": "#f8f5ff",
+      "link": "#cecdff",
+      "seed": "#28285b"
+    },
+    "themeAlgorithm": "mcu-celebi-score-hct-v1",
+    "themeArtworkSha256": "a5cc42215293d572e9cfc7b25f41f81e7f13fb19914a3e5722b707b3883a8374",
+    "width": 690
+  },
+  "https://upload-bbs.miyoushe.com/upload/2026/12/23/76089447/8458db78cacd706485b640210c6a4917_2670057013075121468.png": {
+    "eventIds": [
+      "a8b2ce02e80b0368c1af132f"
+    ],
+    "hasText": true,
+    "height": 320,
+    "preferredFor": [
+      "a8b2ce02e80b0368c1af132f"
+    ],
+    "small": "assets/event-27a65d17614d85b4-small.webp",
+    "source": "https://www.miyoushe.com/wd/article/80491844",
+    "src": "assets/event-27a65d17614d85b4.webp",
+    "theme": {
+      "background": "#ffcfcc",
+      "dark": false,
+      "foreground": "#311918",
+      "link": "#8e2328",
+      "seed": "#c2494a"
+    },
+    "themeAlgorithm": "mcu-celebi-score-hct-v1",
+    "themeArtworkSha256": "d76762778da1b98862085125a383a089212f5874499809e2cc344bf57a52007b",
+    "width": 690
+  },
+  "https://upload-bbs.miyoushe.com/upload/2026/12/23/76089447/cf7b154980c4589badbb96cd78f20dba_8340207078740449833.png": {
+    "eventIds": [
+      "4720e7aafc9a93efabb99e8e"
+    ],
+    "hasText": true,
+    "height": 320,
+    "preferredFor": [
+      "4720e7aafc9a93efabb99e8e"
+    ],
+    "small": "assets/event-888bd3b6178a3db6-small.webp",
+    "source": "https://www.miyoushe.com/wd/article/80468391",
+    "src": "assets/event-888bd3b6178a3db6.webp",
+    "theme": {
+      "background": "#b4e7e1",
+      "dark": false,
+      "foreground": "#092421",
+      "link": "#21534f",
+      "seed": "#649590"
+    },
+    "themeAlgorithm": "mcu-celebi-score-hct-v1",
+    "themeArtworkSha256": "77e37698a4287dc85bad31fe3cb3a700b6ed2190da704a52ebfd209b0f9dde91",
+    "width": 690
+  },
+  "https://upload-bbs.miyoushe.com/upload/2026/12/24/76089447/0478837a67cd7d7b698c5155147f4f79_8074710978946156626.png": {
+    "eventIds": [
+      "12f53485db1c60200efcc7bd"
+    ],
+    "hasText": true,
+    "height": 320,
+    "preferredFor": [
+      "12f53485db1c60200efcc7bd"
+    ],
+    "small": "assets/event-9840d76eb7795d11-small.webp",
+    "source": "https://www.miyoushe.com/wd/article/80510845",
+    "src": "assets/event-9840d76eb7795d11.webp",
+    "theme": {
+      "background": "#62371a",
+      "dark": true,
+      "foreground": "#fff4f0",
+      "link": "#ffc5a4",
+      "seed": "#cc916d"
+    },
+    "themeAlgorithm": "mcu-celebi-score-hct-v1",
+    "themeArtworkSha256": "65a9dcab1c9f96833b4d2ea2c776b312a31056e20bc3e9937c8d28b486178b52",
+    "width": 690
+  },
+  "https://upload-bbs.miyoushe.com/upload/2026/12/24/76089447/163d0611b4407f3dea2b1ae04493a4dd_8780461112303940070.png": {
+    "eventIds": [
+      "f7f163c6fb97025f2e0892a8"
+    ],
+    "hasText": true,
+    "height": 320,
+    "preferredFor": [
+      "f7f163c6fb97025f2e0892a8"
+    ],
+    "small": "assets/event-47038880524b84e5-small.webp",
+    "source": "https://www.miyoushe.com/wd/article/80511911",
+    "src": "assets/event-47038880524b84e5.webp",
+    "theme": {
+      "background": "#a6dfff",
+      "dark": false,
+      "foreground": "#0e222c",
+      "link": "#00526e",
+      "seed": "#3d88ab"
+    },
+    "themeAlgorithm": "mcu-celebi-score-hct-v1",
+    "themeArtworkSha256": "d817d91a011c335ef79c7f9b3cac9813e2d82ba126f4195975d27aebd33e12e5",
+    "width": 690
+  },
+  "https://upload-bbs.miyoushe.com/upload/2026/12/24/76089447/e78f6519db3b6e1646c07df23d96a2f0_2049739769109551702.png": {
+    "eventIds": [
+      "25f67e9d920a309bbf00ce68"
+    ],
+    "hasText": true,
+    "height": 320,
+    "preferredFor": [
+      "25f67e9d920a309bbf00ce68"
+    ],
+    "small": "assets/event-861d19c5bf5cb7de-small.webp",
+    "source": "https://www.miyoushe.com/wd/article/80511360",
+    "src": "assets/event-861d19c5bf5cb7de.webp",
+    "theme": {
+      "background": "#024b3e",
+      "dark": true,
+      "foreground": "#e1fdf2",
+      "link": "#a0decc",
+      "seed": "#326f60"
+    },
+    "themeAlgorithm": "mcu-celebi-score-hct-v1",
+    "themeArtworkSha256": "d6693341c0850d1c65d9952e3a7aaf39ea040e7cdbe2eddfc365a38fc431089e",
+    "width": 690
+  },
+  "https://upload-bbs.miyoushe.com/upload/2026/12/25/152039148/c147ada29bc4ddb94d647ba6e3a3e7c4_3247102379006545968.jpg": {
+    "eventIds": [
+      "a2001bc9f40816b9df4d9f98"
+    ],
+    "hasText": true,
+    "height": 320,
+    "preferredFor": [],
+    "small": "assets/event-af1d3c5024bc1e6b-small.webp",
+    "source": "https://www.miyoushe.com/zzz/article/80247776",
+    "src": "assets/event-af1d3c5024bc1e6b.webp",
+    "theme": {
+      "background": "#e6dc86",
+      "dark": false,
+      "foreground": "#232008",
+      "link": "#534d01",
+      "seed": "#f2e890"
+    },
+    "themeAlgorithm": "mcu-celebi-score-hct-v1",
+    "themeArtworkSha256": "257b6d657d8cd29229237d995607ac7f61c04b31e0e5fc77b2b042143943ef3f",
+    "width": 690
+  }
+}
