@@ -1,5 +1,20 @@
-.global { --nav-ease:cubic-bezier(.4,0,.6,1); --flyout-rate:240ms; --flyout-height:0px; --nav-link-ink:#000; position:sticky; top:0; z-index:12; background:var(--paper); background:color-mix(in srgb,var(--paper) 96%,transparent); }
-.global-inner { position:relative; z-index:2; max-width:1024px; padding-inline:22px; margin:auto; height:var(--nav); display:flex; align-items:center; justify-content:space-between; gap:20px; }
+/* Only the sticky/fixed box needs to stay below WebKit's 90% threshold.
+   Extend the painted surface and the controls back to their original edges. */
+.global {
+  --nav-inset:8vw;
+  --nav-width:1024px;
+  --nav-ease:cubic-bezier(.4,0,.6,1);
+  --flyout-rate:240ms;
+  --flyout-height:0px;
+  --nav-link-ink:#000;
+  position:sticky;
+  top:0;
+  z-index:12;
+  margin-inline:var(--nav-inset);
+}
+.global::before,#nav-flyout { position:absolute; inset-inline:calc(-1 * var(--nav-inset)); }
+.global::before { content:''; inset-block:0; background:var(--paper); background:color-mix(in srgb,var(--paper) 96%,transparent); }
+.global-inner { position:relative; z-index:2; margin-inline:max(-1 * var(--nav-inset),(100% - var(--nav-width)) / 2); padding-inline:22px; height:var(--nav); display:flex; align-items:center; justify-content:space-between; gap:20px; }
 .home { display:inline-flex; align-items:center; gap:8px; flex:none; }
 .home picture,.home img {display:block;}
 .home img {width:92px;height:auto;}
@@ -8,9 +23,9 @@
 #global-nav { flex:1; display:flex; justify-content:space-between; align-items:center; }
 .global-link { display:flex; align-items:center; height:var(--nav); white-space:nowrap; color:var(--nav-link-ink); opacity:.8; font-size:12px; line-height:1; font-weight:400; padding-inline:3px; transition:opacity .32s var(--nav-ease); }
 .global-link:hover,.global-link[aria-current],.active>.global-link { opacity:1; }
-#nav-flyout { position:absolute; top:var(--nav); left:0; width:100%; height:var(--flyout-height); background:var(--paper); overflow:hidden; visibility:hidden; transition:height var(--flyout-rate) var(--nav-ease) 80ms,visibility var(--flyout-rate) step-end 80ms; }
+#nav-flyout { top:var(--nav); height:var(--flyout-height); background:var(--paper); overflow:hidden; visibility:hidden; transition:height var(--flyout-rate) var(--nav-ease) 80ms,visibility var(--flyout-rate) step-end 80ms; }
 .sub-open #nav-flyout { visibility:visible; transition:height var(--flyout-rate) var(--nav-ease),visibility 0s; }
-#nav-flyout-content,.nav-leaving-content { margin:auto; width:100%; max-width:1024px; padding:32px 22px 72px; display:flex; align-items:flex-start; gap:88px; }
+#nav-flyout-content,.nav-leaving-content { margin:auto; width:100%; max-width:var(--nav-width); padding:32px 22px 72px; display:flex; align-items:flex-start; gap:88px; }
 .flyout-primary,.flyout-sections { display:grid; gap:8px; }
 .flyout-label { font-size:12px; color:var(--muted); margin-bottom:6px; }
 .flyout-main-link { font-size:24px; font-weight:600; line-height:1.22; }
@@ -24,7 +39,8 @@
 .global[data-nav-motion="swap"] #nav-flyout-content {animation:nav-crossfade .12s var(--nav-ease) both;}
 @keyframes nav-crossfade {from{opacity:0}to{opacity:1}}
 @keyframes nav-reveal { from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:translateY(0)} }
-.nav-curtain { position:fixed; inset:0; z-index:11; background:rgba(232,232,237,.4); backdrop-filter:blur(20px); opacity:0; visibility:hidden; transition:opacity .32s cubic-bezier(.4,0,.6,1) 80ms,visibility .32s step-end 80ms; }
+.nav-curtain { position:absolute; inset:0; z-index:11; background:rgba(232,232,237,.4); backdrop-filter:blur(20px); opacity:0; visibility:hidden; transition:opacity .32s cubic-bezier(.4,0,.6,1) 80ms,visibility .32s step-end 80ms; }
+@supports not selector(:has(*)) { .nav-curtain {position:fixed;} }
 .nav-curtain.active { opacity:1; visibility:visible; transition:opacity .32s cubic-bezier(.4,0,.6,1) 80ms,visibility .32s step-start 80ms; }
 @media (prefers-color-scheme:dark) {
   .global {--nav-link-ink:var(--ink);}
@@ -53,7 +69,7 @@
   .nav-back {position:absolute;left:4px;opacity:0;visibility:hidden;transform:translateX(4px);transition:opacity .24s var(--nav-ease),transform .24s var(--nav-ease),visibility .24s step-end;}
   .sub-open .nav-back {opacity:1;visibility:visible;transform:none;transition:opacity .24s var(--nav-ease) .16s,transform .24s var(--nav-ease) .16s,visibility .24s step-start .16s;}
   .menu-open.global::before {transition-delay:0s;}
-  .global::before {content:'';position:absolute;top:0;left:0;width:100%;height:calc(var(--nav) + var(--flyout-height));background:var(--paper);transition:height var(--flyout-rate) var(--nav-ease) 80ms;}
+  .global::before {bottom:auto;height:calc(var(--nav) + var(--flyout-height));background:var(--paper);transition:height var(--flyout-rate) var(--nav-ease) 80ms;}
   #global-nav {position:absolute;top:var(--nav);left:0;width:100%;height:var(--flyout-height);display:block;align-content:start;overflow:hidden auto;overscroll-behavior:contain;visibility:hidden;transition:height var(--flyout-rate) var(--nav-ease) 80ms,visibility var(--flyout-rate) step-end 80ms;}
   .menu-open #global-nav {visibility:visible;transition:height var(--flyout-rate) var(--nav-ease),visibility 0s;}
   .nav-row {margin-inline:48px 36px;display:flex;align-items:center;opacity:0;transform:translateY(-8px);transition-property:opacity,transform;transition-duration:min(calc(.16s + (var(--items) - var(--i))*20ms),.24s);transition-timing-function:var(--nav-ease);}

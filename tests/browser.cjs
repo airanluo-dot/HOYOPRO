@@ -207,11 +207,14 @@ async function main() {
     await require('./seed-expiry.cjs')(browser,base);
     const checkListCollapse = require('./list-collapse.cjs');
     const checkMobileNavigation = require('./mobile-navigation.cjs');
+    const checkViewportEdges = require('./viewport-edges.cjs');
     await checkMobileNavigation(browser,base);
+    await checkViewportEdges(browser,base);
     await checkListCollapse(browser,base);
     const safariEngine = await webkit.launch();
     try {
       await checkMobileNavigation(safariEngine,base);
+      await checkViewportEdges(safariEngine,base);
       await checkListCollapse(safariEngine,base);
     } finally { await safariEngine.close(); }
     await require('./workflow-status.cjs')(browser,base);

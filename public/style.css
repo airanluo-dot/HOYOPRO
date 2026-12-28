@@ -5,6 +5,9 @@
   --blue: #0066cc;
   --button: #0071e3;
   --paper: #fff;
+  --panel-tint: #0e1118;
+  --panel-strength: 48%;
+  --panel-duration: .4s;
   --wash: #f5f5f7;
   --rule: #d6d6da;
   --nav: 44px;
@@ -19,7 +22,7 @@
   -webkit-font-smoothing: antialiased;
 }
 *, *::before, *::after { box-sizing: border-box; }
-body { margin: 0; }
+body { margin:0; }
 button, select, input { font: inherit; }
 button, a, select { -webkit-tap-highlight-color: transparent; }
 button, select { cursor: pointer; }
@@ -34,6 +37,8 @@ h3 { font-weight: 620; letter-spacing: -.025em; }
 button:disabled { cursor: wait; opacity: .7; }
 :focus-visible { outline: 2px solid #0071e3; outline-offset: 4px; }
 html { scroll-padding-top: calc(var(--nav) + 16px); }
+/* Both absolute shades follow the full document, including after reflow. */
+body:has(> dialog, > .nav-curtain) { position:relative; min-height:100dvh; }
 body:has(dialog[open]) { overflow: hidden; }
 main:focus { outline: none; }
 .icon { height: 1em; width: 1em; flex-shrink: 0; vertical-align: -.12em; }
@@ -288,7 +293,7 @@ dialog::backdrop { background:rgba(14,17,24,.48); }
 
 @media(min-width:735px) and (max-width:1068px) { .actions { margin-top:14px; } }
 .detail-section .heading-pending {opacity:0;transform:translateY(30px);}
-dialog {opacity:0;transition:opacity .4s ease,display .4s allow-discrete,overlay .4s allow-discrete;}
+dialog {opacity:0;transition:opacity var(--panel-duration) ease,display var(--panel-duration) allow-discrete,overlay var(--panel-duration) allow-discrete;}
 dialog[open] {opacity:1;}
 dialog::backdrop {opacity:0;transition:opacity .4s ease,display .4s allow-discrete,overlay .4s allow-discrete;}
 dialog[open]::backdrop {opacity:1;}
@@ -317,6 +322,8 @@ html.list-resizing,html.list-resizing body {overflow-anchor:none;scroll-behavior
   :root {
     color-scheme: dark;
     --paper: #141416;
+    --panel-tint: #000;
+    --panel-strength: 64%;
     --wash: #1c1c1f;
     --ink: #f5f5f7;
     --muted: #b6b6bf;
@@ -351,5 +358,34 @@ html.list-resizing,html.list-resizing body {overflow-anchor:none;scroll-behavior
       --art-surface: color-mix(in srgb, var(--paper) 82%, var(--art-bg));
       --art-accent: color-mix(in srgb, white 64%, var(--art-bg));
     }
+  }
+}
+
+/* WebKit samples native backdrops even when transparent. Keep the click
+   target inside its 4px edge probes and paint the shade on the document. */
+@supports selector(:has(*)) and (color:color-mix(in srgb,black,white)) {
+  dialog::backdrop { inset:6px; background:transparent; }
+  body:has(dialog)::after {
+    content:"";
+    position:absolute;
+    inset:0;
+    z-index:101;
+    pointer-events:none;
+    background:color-mix(in srgb,var(--panel-tint) var(--panel-strength),transparent);
+    opacity:0;
+    visibility:hidden;
+    transition:opacity var(--panel-duration) ease,visibility 0s var(--panel-duration);
+  }
+  body:has(dialog[open])::after { opacity:1; visibility:visible; transition-delay:0s; }
+
+  /* Safari extends the root color into the bars. Keep the original paper
+     behind the page until fade-out ends so it receives the shade only once. */
+  :root:has(dialog) {
+    transition:background-color var(--panel-duration) ease,background-image 0s var(--panel-duration) allow-discrete;
+  }
+  :root:has(dialog[open]) {
+    background-color:color-mix(in srgb,var(--panel-tint) var(--panel-strength),var(--paper));
+    background-image:linear-gradient(var(--paper),var(--paper));
+    transition-delay:0s;
   }
 }

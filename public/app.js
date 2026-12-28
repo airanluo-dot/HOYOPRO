@@ -1044,7 +1044,8 @@ function runTicker() {
   }
 }
 document.addEventListener('click',e => {
-  if (e.target === panel) { panel.close(); return; }
+  // Outside the inset ::backdrop the modal's inert document targets <html>.
+  if (panel.open && (e.target === panel || e.target === page)) { panel.close(); return; }
   const record=e.target.closest('a[data-event]');
   if (record) {
     if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || !eventById.has(record.dataset.event)) return;
