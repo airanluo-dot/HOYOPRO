@@ -30,7 +30,8 @@ async function checkEdges(page, state) {
 }
 
 async function checkShade(page, dark) {
-  await page.waitForFunction(() => getComputedStyle(document.body,'::after').opacity === '1');
+  await page.waitForFunction(() => getComputedStyle(document.body,'::after').opacity === '1' &&
+    document.documentElement.getAnimations().every(a => a.playState !== 'running'));
   const shade = await page.evaluate(() => {
     const root = getComputedStyle(document.documentElement);
     const layer = getComputedStyle(document.body,'::after');
@@ -78,7 +79,8 @@ module.exports = async function checkViewportEdges(browser, base) {
     assert.ok(Math.abs(await page.evaluate(() => scrollY)-y) <= 1);
 
     await page.setViewportSize({width:1024,height:768});
-    await page.locator('#global-nav a').first().press('ArrowDown');
+    // WebKit can resize before the media-query listener enables desktop links.
+    await page.locator('#global-nav:not([inert]) a').first().press('ArrowDown');
     await page.locator('#nav-curtain.active').waitFor();
     await checkEdges(page,'Wide navigation');
     await page.keyboard.press('Escape');
@@ -93,7 +95,8 @@ module.exports = async function checkViewportEdges(browser, base) {
     await page.setViewportSize({width:545,height:374});
     await checkShade(page,true);
     await page.keyboard.press('Escape');
-    await page.waitForFunction(() => getComputedStyle(document.body,'::after').visibility === 'hidden');
+    await page.waitForFunction(() => getComputedStyle(document.body,'::after').visibility === 'hidden' &&
+      document.documentElement.getAnimations().every(a => a.playState !== 'running'));
     const canvas = await page.evaluate(() => {
       const root = getComputedStyle(document.documentElement);
       return [root.backgroundColor,root.backgroundImage];
